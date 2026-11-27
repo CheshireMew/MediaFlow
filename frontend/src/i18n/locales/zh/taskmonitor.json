@@ -27,7 +27,7 @@
     "expand": { "tooltip": "显示执行详情" },
     "collapse": { "tooltip": "隐藏执行详情" }
   },
-  "progress": { "label": "任务进度" },
+  "progress": { "label": "流程阶段进度" },
   "trace": {
     "title": "执行轨迹",
     "error": "错误：{{error}}",
@@ -87,7 +87,6 @@
     "resumed": "任务已恢复",
     "already_running": "任务已在运行",
     "already_active": "相同任务已在处理中",
-    "execution_spec_missing": "缺少任务执行配置",
     "pipeline_starting": "正在启动处理流程…",
     "pipeline_step_running": "正在执行步骤：{{step}}",
     "pipeline_step_failed": "步骤执行失败：{{step}}",

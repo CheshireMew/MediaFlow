@@ -3,6 +3,9 @@ from loguru import logger
 from backend.application.pipeline_steps.base import PipelineStep
 from backend.core.context import PipelineContext
 from backend.core.task_runtime import TaskRuntimeContext
+from backend.config import settings
+from backend.services.task_assets import task_output_path
+from pathlib import Path
 
 
 class DownloadStep(PipelineStep):
@@ -41,7 +44,7 @@ class DownloadStep(PipelineStep):
         result = await self._downloader.download(
             url, 
             proxy=params.get("proxy"),
-            output_dir=params.get("output_dir"),
+            output_dir=str(task_output_path(Path(params.get("output_dir") or settings.WORKSPACE_DIR) / "download", task_id, "download").parent),
             playlist_title=params.get("playlist_title"),
             playlist_items=params.get("playlist_items"),
             progress_callback=progress_cb,

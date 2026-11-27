@@ -64,12 +64,13 @@ class TranslateStep(PipelineStep):
         )
 
         # 3. Execution
+        worker_kwargs = build_translation_worker_kwargs(request,
+            progress_callback=runtime.build_progress_callback(), cancel_check=runtime.checkpoint)
+        if ctx.execution_spec.get("translation"):
+            worker_kwargs["execution_settings"] = ctx.execution_spec["translation"]
         translated_segments = await runtime.run_blocking(
             lambda: self._translator.translate_segments(
-                **build_translation_worker_kwargs(
-                    request,
-                    progress_callback=runtime.build_progress_callback(),
-                )
+                **worker_kwargs
             )
         )
         
@@ -81,7 +82,8 @@ class TranslateStep(PipelineStep):
             translated_segments,
             target_language=request.target_language,
             mode=mode,
-            context_ref=base_ref,
+            context_ref=ctx.original_ref(base_ref),
+            task_id=task_id,
         )
         translation_output = result.outputs.translation
         if translation_output is None:

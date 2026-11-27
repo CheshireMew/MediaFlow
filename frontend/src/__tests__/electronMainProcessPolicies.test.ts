@@ -19,6 +19,8 @@ describe("Electron desktop bridge policy", () => {
     expect(DESKTOP_BRIDGE_CAPABILITIES).toEqual([
       "openFile",
       "readFile",
+      "readFileSnapshot",
+      "writeFileIfUnchanged",
       "showSaveDialog",
       "selectDirectory",
       "showInExplorer",

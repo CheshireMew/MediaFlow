@@ -20,6 +20,8 @@ export interface HistorySlice {
 
 export interface DataSlice {
   document: EditorDocument;
+  documentSession: number;
+  lastSavedOperation: number;
   revisionClock: number;
   replaceRegionsWithUndo: (regions: SubtitleSegment[]) => void;
   replaceEditorDocument: (
@@ -27,7 +29,10 @@ export interface DataSlice {
     options?: { preserveSelection?: boolean },
   ) => void;
   setDocumentPreviewUrl: (url: string | null) => void;
-  markDocumentSaved: (subtitle: MediaReference) => void;
+  markDocumentSaved: (
+    subtitle: MediaReference,
+    snapshot: { session: number; revision: number; operation: number; diskVersion?: string },
+  ) => void;
   deleteSegments: (ids: string[]) => void;
   mergeSegments: (ids: string[]) => void;
   splitSegment: (currentTime: number, targetId?: string) => void;

@@ -17,6 +17,7 @@ class MediaReference(BaseModel):
     media_kind: str | None = None
     role: str | None = None
     origin: str | None = None
+    source_path: str | None = None
 
 
 class TaskArtifact(BaseModel):

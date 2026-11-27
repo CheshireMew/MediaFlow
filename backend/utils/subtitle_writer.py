@@ -10,37 +10,21 @@ from backend.models.subtitle_contracts import SubtitleSegment
 from backend.services.media_extensions import MEDIA_EXTENSIONS
 from backend.utils.subtitle_parser import SubtitleParser
 from backend.utils.text_shaper import shape
+from backend.utils.atomic_files import write_text_atomic
+from backend.utils.subtitle_codec import format_srt_time, serialize_srt
 
 
 class SubtitleWriter:
     @staticmethod
     def format_timestamp(seconds: float) -> str:
         """Convert seconds to SRT timestamp format (HH:MM:SS,mmm)."""
-        hours = int(seconds // 3600)
-        minutes = int((seconds % 3600) // 60)
-        secs = int(seconds % 60)
-        millis = round((seconds - int(seconds)) * 1000)
-        # Handle overflow from rounding up 999.5+
-        if millis >= 1000:
-            millis = 0
-            secs += 1
-            if secs >= 60:
-                secs = 0
-                minutes += 1
-                if minutes >= 60:
-                    minutes = 0
-                    hours += 1
-        return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+        return format_srt_time(seconds)
 
     @staticmethod
     def save_srt(segments: List[SubtitleSegment], audio_path: str) -> str:
         """Generate and save SRT file next to the input audio."""
-        srt_content = ""
-        for i, seg in enumerate(segments):
-            start_str = SubtitleWriter.format_timestamp(seg.start)
-            end_str = SubtitleWriter.format_timestamp(seg.end)
-            srt_content += f"{i + 1}\n{start_str} --> {end_str}\n{seg.text}\n\n"
-            
+        srt_content = serialize_srt(segments)
+
         path_obj = Path(audio_path)
         # Check if the path allows us to safely replace suffix
         # logic: if suffix is a known media type, replace it. 
@@ -57,9 +41,7 @@ class SubtitleWriter:
                 srt_path = Path(f"{audio_path}.srt")
 
         try:
-            with open(srt_path, "w", encoding="utf-8") as f:
-                f.write(srt_content)
-            return str(srt_path)
+            return write_text_atomic(srt_path, srt_content)
         except Exception as e:
             logger.error(f"Failed to save SRT file: {e}")
             return ""

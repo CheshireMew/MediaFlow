@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../api/client";
-import { ensureCliTranscriptionConfigured } from "../services/domain/executionAccess";
+import { ensureCliTranscriptionConfigured, ensureAiTranslationConfigured } from "../services/domain/executionAccess";
 import { NavigationService } from "../services/ui/navigation";
+import { handleExecutionSetupError } from "../services/ui/executionSetupError";
 import { toast } from "../utils/toast";
 
 vi.spyOn(apiClient, "getSettings");
@@ -26,7 +27,11 @@ describe("CLI executable preflight", () => {
       .mockResolvedValueOnce({ faster_whisper_cli_path: path, faster_whisper_cli_available: true })
       .mockResolvedValueOnce({ faster_whisper_cli_path: path, faster_whisper_cli_available: false });
     await ensureCliTranscriptionConfigured("cli");
-    await expect(ensureCliTranscriptionConfigured("cli")).rejects.toThrow(path);
+    const error = await ensureCliTranscriptionConfigured("cli").catch(error => error);
+    expect(error.message).toContain(path);
+    expect(NavigationService.navigate).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(handleExecutionSetupError(error)).toBe(true);
     expect(NavigationService.navigate).toHaveBeenCalledWith("settings", { settings_tab: "general" });
     expect(toast.warning).toHaveBeenCalled();
   });
@@ -35,4 +40,19 @@ describe("CLI executable preflight", () => {
     await ensureCliTranscriptionConfigured("builtin");
     expect(apiClient.getSettings).not.toHaveBeenCalled();
   });
+});
+
+
+it("AI preflight is side-effect-free until the UI chooses to guide the user", async () => {
+  vi.clearAllMocks();
+  vi.mocked(apiClient.getSettings).mockResolvedValue({ llm_providers: [] });
+  const error = await ensureAiTranslationConfigured().catch(error => error);
+  expect(error.code).toBe("AI_TRANSLATION_SETUP_REQUIRED");
+  expect(NavigationService.navigate).not.toHaveBeenCalled();
+  expect(toast.warning).not.toHaveBeenCalled();
+  expect(handleExecutionSetupError(error)).toBe(true);
+  expect(NavigationService.navigate).toHaveBeenCalledWith("settings", { settings_tab: "llm" });
+  expect(toast.warning).toHaveBeenCalledTimes(1);
+  expect(handleExecutionSetupError(new Error("network"))).toBe(false);
+  expect(toast.warning).toHaveBeenCalledTimes(1);
 });

@@ -5,6 +5,18 @@ from typing import Any
 from backend.models.task_message import TaskMessageParams, TaskProgressCallback
 
 
+async def await_worker(future):
+    """Retain ownership of executor work until its physical completion."""
+    try:
+        return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        try:
+            await asyncio.shield(future)
+        except Exception:
+            pass
+        raise
+
+
 class TaskRuntimeContext:
     """Task execution boundary with an explicitly supplied task manager."""
 
@@ -91,7 +103,12 @@ class TaskRuntimeContext:
         return _callback
 
     async def run_blocking(self, worker: Callable[[], Any]) -> Any:
-        return await self.loop.run_in_executor(None, worker)
+        from backend.core.owned_work import OwnedWorkRegistry
+
+        registry = getattr(self.task_manager, "work_registry", None)
+        if isinstance(registry, OwnedWorkRegistry):
+            return await registry.run(worker, checkpoint=self.checkpoint)
+        return await await_worker(self.loop.run_in_executor(None, worker))
 
     async def drain_progress(self) -> None:
         if self.task_id:

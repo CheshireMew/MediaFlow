@@ -80,17 +80,42 @@ def test_settings_manager_atomic_save_keeps_previous_file_on_write_failure(tmp_p
     monkeypatch.setattr(SettingsManager, "_file_path", settings_path)
     manager = SettingsManager()
 
-    def failing_dump(_data, file_obj, **_kwargs):
-        file_obj.write('{"language":')
-        raise RuntimeError("simulated partial write")
+    from backend.utils.atomic_files import atomic_output
 
-    monkeypatch.setattr("backend.services.settings_manager.json.dump", failing_dump)
+    def failing_write(target, content, **_kwargs):
+        with atomic_output(target, allow_empty=True, checkpoint=None) as staged:
+            staged.write_text(content[:10], encoding="utf-8")
+            raise RuntimeError("simulated partial write")
+
+    monkeypatch.setattr("backend.utils.atomic_files.write_text_atomic", failing_write)
 
     with pytest.raises(RuntimeError, match="simulated partial write"):
         manager._write_atomic(UserSettings(language="ja"))
 
     assert json.loads(settings_path.read_text(encoding="utf-8"))["language"] == "en"
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_cli_preference_failure_keeps_the_previous_live_runtime_path(tmp_path, monkeypatch):
+    from backend.config import settings
+    old_cli, new_cli = tmp_path / "old.exe", tmp_path / "new.exe"
+    old_cli.write_bytes(b"old")
+    new_cli.write_bytes(b"new")
+    settings_path = tmp_path / "user_settings.json"
+    settings_path.write_text(json.dumps({"faster_whisper_cli_path": str(old_cli), "llm_providers": []}))
+    monkeypatch.setattr(SettingsManager, "_file_path", settings_path)
+    monkeypatch.setattr(settings, "FASTER_WHISPER_CLI_PATH", str(old_cli))
+    manager = SettingsManager()
+    before = settings_path.read_bytes()
+
+    def fail_write(*args, **kwargs):
+        raise OSError("settings cannot commit")
+
+    monkeypatch.setattr(manager, "_write_atomic", fail_write)
+    with pytest.raises(OSError, match="settings cannot commit"):
+        manager.patch_preferences(UserPreferencesPatch(faster_whisper_cli_path=str(new_cli)))
+    assert settings_path.read_bytes() == before
+    assert settings.FASTER_WHISPER_CLI_PATH == str(old_cli)
 
 
 def test_settings_manager_raises_on_invalid_settings_file(tmp_path, monkeypatch):

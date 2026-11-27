@@ -128,9 +128,9 @@ describe("BootApp", () => {
     await act(async () => {
       resolveRuntimeInfo({
         status: "pong",
-        contract_version: 6,
+        contract_version: 7,
         bridge_version: "test-bridge",
-        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose"],
+        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
         backend: {
           status: "external",
           host: "127.0.0.1",
@@ -260,9 +260,9 @@ describe("BootApp", () => {
     vi.useFakeTimers();
     electronMock.getDesktopRuntimeInfo = vi.fn().mockResolvedValue({
       status: "pong",
-      contract_version: 6,
+      contract_version: 7,
       bridge_version: "test-bridge",
-      capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose"],
+      capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
       backend: {
         status: "managed",
         host: "127.0.0.1",
@@ -316,7 +316,7 @@ describe("BootApp", () => {
     expect(screen.getByTestId("remote-backend-ready").textContent).toBe("false");
     expect(screen.getByTestId("startup-status").textContent).toBe("fatal-error");
     expect(screen.getByTestId("startup-message").textContent).toContain(
-      "Desktop bridge contract mismatch. Required >= 6, received 0.",
+      "Desktop bridge contract mismatch. Required >= 7, received 0.",
     );
     expect(screen.queryByRole("button", { name: "retry" })).toBeNull();
     expect(getSettingsMock).not.toHaveBeenCalled();
@@ -326,9 +326,9 @@ describe("BootApp", () => {
     vi.useFakeTimers();
     electronMock.getDesktopRuntimeInfo = vi.fn().mockResolvedValue({
       status: "pong",
-      contract_version: 6,
+      contract_version: 7,
       bridge_version: "incomplete-bridge",
-      capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "onPrepareToClose"],
+      capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
       backend: {
         status: "managed",
         host: "127.0.0.1",
@@ -361,9 +361,9 @@ describe("BootApp", () => {
     electronMock.getDesktopRuntimeInfo = vi.fn()
       .mockResolvedValueOnce({
         status: "pong",
-        contract_version: 6,
+        contract_version: 7,
         bridge_version: "test-bridge",
-        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose"],
+        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
         backend: {
           status: "failed",
           error: "Backend process exited",
@@ -376,9 +376,9 @@ describe("BootApp", () => {
       })
       .mockResolvedValueOnce({
         status: "pong",
-        contract_version: 6,
+        contract_version: 7,
         bridge_version: "test-bridge",
-        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose"],
+        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
         backend: {
           status: "managed",
           host: "127.0.0.1",
@@ -418,9 +418,9 @@ describe("BootApp", () => {
       .mockRejectedValueOnce(new Error("IPC temporarily unavailable"))
       .mockResolvedValueOnce({
         status: "pong",
-        contract_version: 6,
+        contract_version: 7,
         bridge_version: "test-bridge",
-        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose"],
+        capabilities: ["getDesktopRuntimeInfo", "readWorkspaceState", "writeWorkspaceState", "onPrepareToClose", "readFileSnapshot", "writeFileIfUnchanged"],
         backend: {
           status: "managed",
           host: "127.0.0.1",

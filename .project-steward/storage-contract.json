@@ -1,6 +1,6 @@
 {
   "protocol": "project-steward-production-storage-contract",
-  "version": 2,
+  "version": 3,
   "project_id": "mediaflow",
   "policy": {
     "unknown_peak": "block",
@@ -13,7 +13,13 @@
       "id": "asr-model",
       "root_source": {
         "kind": "runtime-config",
-        "value": "MEDIAFLOW_RUNTIME_DIR/models/faster-whisper"
+        "value": "settings.ASR_MODEL_DIR",
+        "ownership": {
+          "scope": "project-owned-external",
+          "project_namespace": "mediaflow",
+          "approved_root_source": "runtime-config:MEDIAFLOW_RUNTIME_DIR",
+          "fallback": "block"
+        }
       },
       "artifact_classes": [
         "cache",
@@ -44,27 +50,46 @@
         "backend/services/asr/model_manager.py",
         "backend/config.py",
         "backend/configuration/environment.py",
-        "backend/configuration/runtime_paths.py"
+        "backend/configuration/runtime_paths.py",
+        "backend/services/asr/model_download_service.py"
       ],
       "test_files": [
         "tests/services/test_storage_policy.py",
         "tests/services/test_asr_model_manager.py"
       ],
       "enforcement": {
-        "file": "backend/services/asr/model_manager.py",
+        "file": "backend/services/asr/model_download_service.py",
         "tokens": [
           "managed_storage_run",
           "_resolve_modelscope_download_spec",
           "_resolve_huggingface_download_spec",
           "record_storage_reuse"
         ]
+      },
+      "consumer_sources": [
+        "backend/services/asr/model_manager.py:load_model"
+      ],
+      "manifest": {
+        "source": "backend/services/storage_policy.py:_write_manifest_atomic",
+        "terminal_states": [
+          "succeeded",
+          "failed",
+          "interrupted"
+        ],
+        "cleanup_authorization": "report-only"
       }
     },
     {
       "id": "runtime-tool",
       "root_source": {
         "kind": "runtime-config",
-        "value": "MEDIAFLOW_RUNTIME_DIR/tools"
+        "value": "settings.TOOL_DIR",
+        "ownership": {
+          "scope": "project-owned-external",
+          "project_namespace": "mediaflow",
+          "approved_root_source": "runtime-config:MEDIAFLOW_RUNTIME_DIR",
+          "fallback": "block"
+        }
       },
       "artifact_classes": [
         "cache",
@@ -97,7 +122,8 @@
         "backend/application/settings_service.py",
         "backend/config.py",
         "backend/configuration/environment.py",
-        "backend/configuration/runtime_paths.py"
+        "backend/configuration/runtime_paths.py",
+        "backend/services/runtime_tool_installer.py"
       ],
       "test_files": [
         "tests/services/test_storage_policy.py",
@@ -105,13 +131,26 @@
         "tests/application/test_settings_tool_installs.py"
       ],
       "enforcement": {
-        "file": "backend/application/settings_service.py",
+        "file": "backend/services/runtime_tool_installer.py",
         "tokens": [
           "managed_storage_run",
           "expected_sha256",
           "_record_tool_provenance",
           "record_storage_reuse"
         ]
+      },
+      "consumer_sources": [
+        "backend/core/adapters/faster_whisper.py:execute",
+        "backend/services/runtime_tool_installer.py:get_yt_dlp_version"
+      ],
+      "manifest": {
+        "source": "backend/services/storage_policy.py:_write_manifest_atomic",
+        "terminal_states": [
+          "succeeded",
+          "failed",
+          "interrupted"
+        ],
+        "cleanup_authorization": "report-only"
       }
     }
   ]

@@ -72,7 +72,7 @@ export function useTranscriberFileActions({
         clearResultAndSetFile(
           attachElectronFileSource(
             toElectronFile(
-              normalizeMediaReference(fileData, { type: "video/mp4" })!,
+              normalizeMediaReference(fileData)!,
             ),
             "file-selection",
           ),

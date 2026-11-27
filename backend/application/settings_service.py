@@ -1,3 +1,4 @@
+from backend.core.owned_work import run_owned
 from backend.models.settings_contracts import (
     CudaReadinessResponse,
     LLMProvider,
@@ -5,6 +6,7 @@ from backend.models.settings_contracts import (
     UserPreferencesPatch,
     UserSettings,
 )
+from backend.services.llm_clients import temporary_llm_client
 from backend.services.llm_io_logger import log_llm_messages, log_llm_response
 from backend.services.runtime_diagnostics import RuntimeDiagnosticsService
 from backend.services.runtime_tool_installer import RuntimeToolInstaller
@@ -13,9 +15,14 @@ OpenAI = None
 
 
 class SettingsApplicationService:
-    def __init__(self, settings_manager):
+    def __init__(self, settings_manager, work_registry=None):
         self._settings_manager = settings_manager
         self._tool_installer = RuntimeToolInstaller(settings_manager)
+        self._work_registry = work_registry
+
+    async def run_tool_update(self, tool: str):
+        worker = {"yt-dlp": self.update_yt_dlp, "faster-whisper-cli": self.install_faster_whisper_cli}[tool]
+        return await run_owned(worker, registry=self._work_registry, lane="tools")
 
     def get_settings(self) -> UserSettings:
         return self._settings_manager.get_settings()
@@ -47,13 +54,6 @@ class SettingsApplicationService:
             raise ValueError("API key is required")
         if not model.strip():
             raise ValueError("Model is required")
-        client_factory = OpenAI
-        if client_factory is None:
-            from openai import OpenAI as imported_openai
-
-            globals()["OpenAI"] = imported_openai
-            client_factory = imported_openai
-
         provider = LLMProvider(
             id="test-provider",
             name=name or "Test Provider",
@@ -62,19 +62,13 @@ class SettingsApplicationService:
             model=model,
             is_active=False,
         )
-        client = client_factory(
-            api_key=provider.api_key,
-            base_url=provider.base_url,
-            timeout=15.0,
-        )
-        messages = [{"role": "user", "content": "Reply with OK."}]
-        log_llm_messages("Provider connection test", messages)
-        response = client.chat.completions.create(
-            model=provider.model,
-            messages=messages,
-            max_tokens=3,
-        )
-        log_llm_response("Provider connection test", response)
+        with temporary_llm_client(provider, client_factory=OpenAI) as client:
+            messages = [{"role": "user", "content": "Reply with OK."}]
+            log_llm_messages("Provider connection test", messages)
+            response = client.chat.completions.create(
+                model=provider.model, messages=messages, max_tokens=3,
+            )
+            log_llm_response("Provider connection test", response)
         return {"status": "success", "message": "Connection successful"}
 
     def update_yt_dlp(self) -> dict[str, str | None]:

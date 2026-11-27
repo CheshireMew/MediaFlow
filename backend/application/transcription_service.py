@@ -5,6 +5,7 @@ from backend.models.transcription_contracts import TranscribeRequest, Transcribe
 from backend.models.task_message import TaskProgressCallback
 from backend.application.media_input import require_input_file
 from backend.models.application_errors import InvalidInputError
+from backend.core.owned_work import run_owned
 
 
 class ASRServiceProtocol(Protocol):
@@ -63,11 +64,10 @@ async def _transcription_segment_immediate(
     asr_service: ASRServiceProtocol,
     task_id: str | None,
     progress_callback: TaskProgressCallback | None,
+    work_registry=None,
 ) -> dict:
-    import asyncio
     from functools import partial
 
-    loop = asyncio.get_running_loop()
     func = partial(
         asr_service.transcribe_segment,
         **build_transcription_worker_kwargs(
@@ -78,7 +78,7 @@ async def _transcription_segment_immediate(
         start=req.start,
         end=req.end,
     )
-    result = await loop.run_in_executor(None, func)
+    result = await run_owned(func, registry=work_registry)
     if not result.success:
         raise RuntimeError(result.error or "Segment transcription failed")
     transcription_output = result.outputs.transcription
@@ -94,8 +94,9 @@ async def _transcription_segment_immediate(
 
 
 class TranscriptionApplicationService:
-    def __init__(self, asr_service: ASRServiceProtocol):
+    def __init__(self, asr_service: ASRServiceProtocol, work_registry=None):
         self._asr_service = asr_service
+        self._work_registry = work_registry
 
     async def transcribe_segment(
         self,
@@ -115,4 +116,5 @@ class TranscriptionApplicationService:
             asr_service=self._asr_service,
             task_id=task_id,
             progress_callback=progress_callback,
+            work_registry=self._work_registry,
         )

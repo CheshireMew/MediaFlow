@@ -1,4 +1,5 @@
-import asyncio
+from functools import partial
+from backend.core.owned_work import run_owned
 from typing import BinaryIO
 
 from backend.application.editor_preview_service import resolve_editor_preview_media
@@ -20,15 +21,17 @@ from backend.models.editor_contracts import (
 
 
 class EditorApplicationService:
-    def __init__(self, *, highlight_application, settings_application):
+    def __init__(self, *, highlight_application, settings_application, work_registry=None):
         self._highlight = highlight_application
         self._settings = settings_application
+        self._work = partial(run_owned, registry=work_registry, lane="interactive")
+        self._background_work = partial(run_owned, registry=work_registry)
 
     async def save_watermark_preview(self, filename: str | None, stream: BinaryIO):
-        return await asyncio.to_thread(save_watermark_preview, filename, stream)
+        return await self._work(save_watermark_preview, filename, stream)
 
     async def get_latest_watermark_preview(self):
-        return await asyncio.to_thread(get_latest_watermark_preview)
+        return await self._work(get_latest_watermark_preview)
 
     async def get_media_export_timeline(
         self,
@@ -36,7 +39,7 @@ class EditorApplicationService:
     ) -> MediaExportTimelineResponse:
         video_path = require_input_file(request.video_ref.path, label="video_ref.path")
         user_settings = self._settings.get_settings()
-        return await asyncio.to_thread(
+        return await self._work(
             build_media_export_timeline,
             str(video_path),
             speech_segments=request.speech_segments,
@@ -46,17 +49,24 @@ class EditorApplicationService:
     async def resolve_preview_media(
         self,
         request: EditorPreviewMediaRequest,
+        *, progress_callback=None,
     ) -> EditorPreviewMediaResponse:
         source_path = require_input_file(request.video_ref.path, label="video_ref.path")
-        source_ref, media_ref, remuxed = await asyncio.to_thread(
+        source_ref, media_ref, remuxed = await self._work(
             resolve_editor_preview_media,
             str(source_path),
+            progress_callback=progress_callback,
         )
         return EditorPreviewMediaResponse(
             source_ref=source_ref,
             media_ref=media_ref,
             remuxed=remuxed,
         )
+
+    def stream_preview_media(self, request: EditorPreviewMediaRequest):
+        from backend.application.editor_preview_stream import stream_preview_events
+
+        return stream_preview_events(self.resolve_preview_media, request)
 
     async def resolve_waveform(
         self,
@@ -67,7 +77,7 @@ class EditorApplicationService:
         from backend.application.waveform_service import resolve_waveform_binary
 
         source_path = require_input_file(request.video_ref.path, label="video_ref.path")
-        return await asyncio.to_thread(
+        return await self._work(
             resolve_waveform_binary,
             str(source_path),
             max_points=max_points,
@@ -79,7 +89,7 @@ class EditorApplicationService:
     ) -> HighlightDetectionResponse:
         source_path = require_input_file(request.video_ref.path, label="video_ref.path")
         try:
-            candidates, source, duration = await asyncio.to_thread(
+            candidates, source, duration = await self._background_work(
                 self._highlight.detect,
                 video_path=str(source_path),
                 subtitle_segments=request.subtitle_segments,

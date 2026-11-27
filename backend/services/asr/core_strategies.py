@@ -5,6 +5,7 @@ from loguru import logger
 from backend.core.asr_execution import is_out_of_memory
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.utils.segment_refiner import SegmentRefiner
+from backend.core.owned_work import check_work_control
 
 
 class CoreStrategies:
@@ -71,6 +72,7 @@ class CoreStrategies:
         collected = []
         try:
             for segment in segments:
+                check_work_control()
                 if progress_callback:
                     percent = min(100, int(segment.end / duration * 100)) if duration > 0 else 0
                     progress_callback(20 + percent * 0.7, "transcription_progress", {"percent": percent})

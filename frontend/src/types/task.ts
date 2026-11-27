@@ -43,6 +43,7 @@ export interface Task extends Omit<
   | "message_params"
   | "error"
   | "revision"
+  | "can_retry"
 > {
   type: TaskType;
   status: TaskStatus;
@@ -58,4 +59,12 @@ export interface Task extends Omit<
   result?: TaskResult | null;
   request_params?: TaskRequestParams | null;
   queue_state: TaskQueueState;
+  can_retry?: boolean;
+  detail_revision?: number;
 }
+
+export type TaskSummary = Omit<Task, "result" | "request_params">;
+export type TaskDetail = Task & {
+  result: TaskResult | null;
+  request_params: TaskRequestParams | null;
+};

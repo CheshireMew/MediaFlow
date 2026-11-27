@@ -50,6 +50,11 @@ class FakeTaskManager:
     def get_task(self, task_id):
         return self.tasks.get(task_id)
 
+    def get_active_tasks(self, task_type=None):
+        return [task for task in self.tasks.values()
+                if task.status in {"pending", "running", "paused"}
+                and (task_type is None or task.type == task_type)]
+
     async def get_task_record(self, task_id):
         return self.tasks.get(task_id)
 
@@ -61,11 +66,17 @@ class FakeTaskManager:
         for key, value in kwargs.items():
             setattr(self.tasks[task_id], key, value)
 
-    async def enqueue_task(self, task_id, runner, queued_message_code=None, queued_message_params=None):
+    async def enqueue_task(self, task_id, runner, queued_message_code=None, queued_message_params=None,
+                           *, expected_status="pending", expected_revision=None):
+        if self.tasks[task_id].status != expected_status:
+            return False
+        if expected_revision is not None:
+            assert self.tasks[task_id].revision == expected_revision
         self.enqueued.append((task_id, runner, queued_message_code, queued_message_params or {}))
         self.tasks[task_id].status = "pending"
         self.tasks[task_id].message_code = queued_message_code or "queued"
         self.tasks[task_id].message_params = queued_message_params or {}
+        return True
 
     def serialize_task(self, task):
         first_step = (task.request_params or {}).get("steps", [{}])[0]
@@ -114,6 +125,19 @@ def test_deduplication_key_keeps_all_pipeline_inputs():
     second = pipeline_request().model_dump(mode="json")
     second["steps"][0]["params"]["proxy"] = "http://127.0.0.1:7890"
     assert TaskRequestDeduplicator.get_comparison_key(first) != TaskRequestDeduplicator.get_comparison_key(second)
+
+
+def test_task_deduplication_does_not_materialize_completed_history():
+    from backend.models.task_model import Task
+    from backend.services.task_state_store import TaskStateStore
+
+    state = TaskStateStore(repository=None, event_publisher=None, queue_view=None, runtime_state=None)
+    state.replace_tasks({str(index): Task(id=str(index), type='pipeline', status='completed',
+        persistence_scope='history', lifecycle='history-only', request_params=pipeline_request().model_dump(mode='json'))
+        for index in range(100)})
+    service, _ = create_orchestrator(SimpleNamespace(get_active_tasks=state.get_active_tasks))
+    assert service.find_existing_task('pipeline', pipeline_request().model_dump(mode='json')) is None
+    assert not state._read_snapshots
 
 
 @pytest.mark.asyncio

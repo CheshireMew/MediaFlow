@@ -125,6 +125,24 @@ class CliPrewarmManager:
                 logger.warning("Failed to stop Faster-Whisper CLI prewarm process: {}", exc)
         thread.join(timeout=5)
 
+    def stop(self) -> None:
+        with self._lock:
+            threads = list(self._threads.items())
+            self._cancelled_profiles.update(key for key, _thread in threads)
+            processes = list(self._processes.values())
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        for _key, thread in threads:
+            thread.join(timeout=10)
+            if thread.is_alive():
+                raise RuntimeError("Faster-Whisper prewarm has not stopped")
+
     @classmethod
     def _is_fresh_locked(cls, profile_key: tuple[str, str, str]) -> bool:
         completed_at = cls._completed_profiles.get(profile_key)
@@ -190,14 +208,12 @@ class CliPrewarmManager:
                 if profile_key in self._cancelled_profiles:
                     logger.info("Faster-Whisper CLI prewarm aborted before spawn for {}", profile_key)
                     return
-
-            process = subprocess.Popen(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-            )
-            with self._lock:
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
                 self._processes[profile_key] = process
 
             returncode = process.wait(timeout=300)

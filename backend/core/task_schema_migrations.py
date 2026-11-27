@@ -26,7 +26,7 @@ from backend.models.media_contracts import TaskResult
 from backend.models.task_model import Task, task_timestamp_ms
 
 TASK_SCHEMA_COMPONENT = "task"
-TASK_SCHEMA_VERSION = 11
+TASK_SCHEMA_VERSION = 13
 SCHEMA_VERSION_TABLE = "mediaflow_schema_version"
 _TASK_MIGRATION_TABLE = "task__migration_v1"
 _TASK_MESSAGE_MIGRATION_TABLE = "task__migration_v3"
@@ -68,6 +68,7 @@ _TASK_COLUMN_DEFAULTS = {
     "cancelled": False,
     "request_params": None,
     "checkpoint": None,
+    "execution_spec": None,
 }
 
 
@@ -524,6 +525,7 @@ def _migrate_task_message_catalog_v7_to_v8(sync_connection) -> None:
         autoload_with=sync_connection,
     )
     retired_message_codes = (
+        "execution_spec_missing",
         "asr_finalizing",
         "translation_starting",
         "synthesis_preparing",
@@ -781,6 +783,51 @@ def _migrate_task_summary_v10_to_v11(sync_connection) -> None:
         )
 
 
+def _migrate_task_execution_spec_v11_to_v12(sync_connection) -> None:
+    columns = {item["name"] for item in inspect(sync_connection).get_columns(Task.__tablename__)}
+    if "execution_spec" not in columns:
+        sync_connection.execute(text(f'ALTER TABLE "{Task.__tablename__}" ADD COLUMN execution_spec JSON'))
+    sync_connection.execute(text(
+        "UPDATE task SET message_code = CASE status WHEN 'pending' THEN 'queued' ELSE status END, "
+        "message_params = '{}', revision = revision + 1 WHERE message_code = 'execution_spec_missing'"
+    ))
+
+
+def _migrate_task_synthesis_options_v12_to_v13(sync_connection) -> None:
+    """Remove the retired export option from persisted requests, including retries."""
+    task_table = Table(Task.__tablename__, MetaData(), autoload_with=sync_connection)
+    rows = sync_connection.execute(
+        select(task_table.c.id, task_table.c.request_params, task_table.c.execution_spec)
+    ).mappings().all()
+    for row in rows:
+        updates = {}
+        for column, payload in (
+            ("request_params", row["request_params"]),
+            ("execution_spec", row["execution_spec"]),
+        ):
+            if not isinstance(payload, dict):
+                continue
+            request = payload.get("request") if column == "execution_spec" else payload
+            if not isinstance(request, dict) or not isinstance(request.get("steps"), list):
+                continue
+            changed = False
+            for step in request["steps"]:
+                if not isinstance(step, dict) or step.get("step_name") != "synthesize":
+                    continue
+                params = step.get("params")
+                options = params.get("options") if isinstance(params, dict) else None
+                if isinstance(options, dict) and "auto_trim_silence" in options:
+                    options.pop("auto_trim_silence")
+                    changed = True
+            if changed:
+                updates[column] = payload
+        if updates:
+            sync_connection.execute(
+                task_table.update().where(task_table.c.id == row["id"])
+                .values(**updates, revision=task_table.c.revision + 1)
+            )
+
+
 _TASK_MIGRATIONS = {
     0: _migrate_task_schema_v0_to_v1,
     1: _migrate_task_payloads_v1_to_v2,
@@ -793,6 +840,8 @@ _TASK_MIGRATIONS = {
     8: _migrate_task_result_contract_v8_to_v9,
     9: _migrate_task_checkpoint_v9_to_v10,
     10: _migrate_task_summary_v10_to_v11,
+    11: _migrate_task_execution_spec_v11_to_v12,
+    12: _migrate_task_synthesis_options_v12_to_v13,
 }
 
 

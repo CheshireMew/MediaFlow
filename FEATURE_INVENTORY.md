@@ -11,7 +11,7 @@
 | 视频/音频转写 | 已支持 | 转写页、流水线 `transcribe` 步骤 | `frontend/src/pages/TranscriberPage.tsx`、`backend/application/pipeline_steps/transcribe.py` |
 | 内置 ASR 与 Faster-Whisper CLI | 已支持 | 设置页选择执行引擎 | `backend/services/asr/`、`backend/application/settings_service.py` |
 | 字幕翻译与术语表 | 已支持 | 翻译页、流水线 `translate` 步骤 | `frontend/src/pages/TranslatorPage.tsx`、`backend/application/pipeline_steps/translate.py`、`backend/api/v1/glossary.py` |
-| 字幕烧录、水印、裁剪与画面导出 | 已支持 | 合成页与编辑器导出 | `frontend/src/pages/SynthesisPage.tsx`、`backend/application/pipeline_steps/synthesize.py` |
+| 字幕烧录、水印、裁剪与画面导出 | 已支持 | 编辑器中的视频导出对话框 | `frontend/src/components/dialogs/SynthesisDialog.tsx`（`VideoExportDialog`）、`backend/application/pipeline_steps/synthesize.py` |
 | 时间线编辑、波形与片段导出 | 已支持 | 编辑器页面 | `frontend/src/pages/EditorPage.tsx`、`backend/application/clip_export_service.py`、`backend/application/waveform_service.py` |
 | 后台任务、队列、暂停与恢复 | 已支持 | 任务中心、HTTP/WebSocket 任务接口 | `backend/services/task_manager.py`、`backend/core/pipeline.py`、`frontend/src/context/TaskProvider.tsx` |
 | 自动执行流水线 | 已支持 | 设置中的自动执行开关 | `frontend/src/services/domain/executionService.ts`；音频只执行转写和翻译，视频才继续合成 |
@@ -25,6 +25,7 @@
 - 桌面桥协议也由同一合同管理；缺少要求能力时启动必须明确失败，不能静默降级。
 - 受管模型和工具写入由 `.project-steward/storage-contract.json` 约束；未知峰值、越界路径、超预算和未授权清理都会被阻止。
 - 任务 WebSocket 只传实时摘要，完整请求和结果通过任务 HTTP 接口按需读取。
+- 流水线百分比表示等权步骤的完成份额；下载、转写和翻译的原始进度各自在当前阶段消息中展示。该百分比不承诺已用或剩余时间，阶段之间不做耗时平均。
 - Windows 正式包内的 FFmpeg 由 `contracts/bundled-tools.json` 固定来源、版本和哈希；构建前必须完成来源准备与二进制校验，安装包必须携带第三方声明和许可证文件。
 
 ## 明确不属于当前产品的能力

@@ -66,6 +66,14 @@ describe("TranscriptionResults actions", () => {
     });
   });
 
+  it('sends an audio transcription to translation without a video reference', () => {
+    const onSendToTranslator = vi.fn();
+    render(<TranscriptionResults result={{ ...createSampleTranscriptionResult(), video_ref: null }}
+      isSmartSplitting={false} onSmartSplit={vi.fn()} onSendToEditor={vi.fn()} onSendToTranslator={onSendToTranslator} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
+    expect(onSendToTranslator).toHaveBeenCalledWith(expect.objectContaining({ video_ref: null, subtitle_ref: expect.objectContaining({ path: 'E:/sample.srt' }) }));
+  });
+
   it("passes structured media refs to translator action when available", () => {
     const onSendToTranslator = vi.fn();
 

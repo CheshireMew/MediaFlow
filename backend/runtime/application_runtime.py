@@ -1,6 +1,7 @@
 from loguru import logger
 
 from backend.core.container import Services
+from backend.core.shutdown import finish_shutdown
 
 
 class ApplicationRuntime:
@@ -53,19 +54,20 @@ class ApplicationRuntime:
 
         task_orchestrator = self._container.lazy(Services.TASK_ORCHESTRATOR)
         settings_manager = self._container.get(Services.SETTINGS_MANAGER)
-        settings_application = SettingsApplicationService(settings_manager)
-        highlight_application = HighlightApplicationService(settings_manager)
+        work_registry = self._container.get(Services.OWNED_WORK)
+        settings_application = SettingsApplicationService(settings_manager, work_registry=work_registry)
+        highlight_application = HighlightApplicationService(self._container.lazy(Services.LLM_CLIENTS))
         return ApiDependencies(
-            audio=AudioApplicationService(),
+            audio=AudioApplicationService(work_registry=work_registry),
             download=DownloadApplicationService(
                 analyzer=self._container.lazy(Services.ANALYZER),
                 cookie_manager=self._container.lazy(Services.COOKIE_MANAGER),
             ),
             transcription=TranscriptionApplicationService(
-                self._container.lazy(Services.ASR)
+                self._container.lazy(Services.ASR), work_registry=work_registry,
             ),
             translation=TranslationApplicationService(
-                self._container.lazy(Services.LLM_TRANSLATOR)
+                self._container.lazy(Services.LLM_TRANSLATOR), work_registry=work_registry,
             ),
             task_manager=self._container.get(Services.TASK_MANAGER),
             task_orchestrator=task_orchestrator,
@@ -77,6 +79,7 @@ class ApplicationRuntime:
             editor=EditorApplicationService(
                 highlight_application=highlight_application,
                 settings_application=settings_application,
+                work_registry=work_registry,
             ),
             asr_service=self._container.lazy(Services.ASR),
         )
@@ -102,13 +105,22 @@ class ApplicationRuntime:
             )
 
     async def stop(self) -> None:
-        if self._container.is_instantiated(Services.TASK_MANAGER):
-            await self._container.get(Services.TASK_MANAGER).shutdown_async()
-        if self._container.is_instantiated(Services.LLM_TRANSLATOR):
-            self._container.get(Services.LLM_TRANSLATOR).close()
-        if self._container.is_instantiated(Services.BROWSER):
-            await self._container.get(Services.BROWSER).stop()
+        import asyncio
+        from functools import partial
+
         from backend.core.database import shutdown_db
 
-        await shutdown_db()
-        self._container.reset()
+        steps = []
+        for key, method, threaded in (
+            (Services.TASK_MANAGER, "shutdown_async", False),
+            (Services.OWNED_WORK, "close", False),
+            (Services.ASR, "close", True),
+            (Services.LLM_TRANSLATOR, "close", False),
+            (Services.LLM_CLIENTS, "close", False),
+            (Services.BROWSER, "stop", False),
+        ):
+            if self._container.is_instantiated(key):
+                close = getattr(self._container.get(key), method)
+                steps.append((key.name, partial(asyncio.to_thread, close) if threaded else close))
+        steps.extend([("database", shutdown_db), ("container", self._container.reset)])
+        await finish_shutdown(steps)

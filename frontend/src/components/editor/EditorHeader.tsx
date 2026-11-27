@@ -77,6 +77,7 @@ export function EditorHeader({
                         variant="accent"
                         className="h-8 px-2.5 text-xs"
                         title={t('header.openFileTooltip')}
+                        aria-keyshortcuts="Control+O"
                     >
                         <span className="hidden min-[1100px]:inline">{t('header.openButton')}</span>
                     </ToolbarButton>
@@ -140,7 +141,8 @@ export function EditorHeader({
                     icon={Save}
                     variant="primary"
                     className="h-8 px-2.5 text-xs font-bold min-[1000px]:px-3.5"
-                    title={canSave ? t('header.saveButton') : t('header.saveRequiresVideoTooltip')}
+                    title={canSave ? `${t('header.saveButton')} (Ctrl+S)` : t('header.saveRequiresVideoTooltip')}
+                    aria-keyshortcuts="Control+S"
                 >
                     <span className="hidden min-[1000px]:inline">{t('header.saveButton')}</span>
                 </ToolbarButton>
@@ -151,7 +153,8 @@ export function EditorHeader({
                     icon={SaveAll}
                     variant="primary"
                     className="h-8 w-8"
-                    title={canSave ? t('header.saveAsTooltip') : t('header.saveRequiresVideoTooltip')}
+                    title={canSave ? `${t('header.saveAsTooltip')} (Ctrl+Shift+S)` : t('header.saveRequiresVideoTooltip')}
+                    aria-keyshortcuts="Control+Shift+S"
                 />
                 </>
             )}

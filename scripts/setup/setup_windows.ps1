@@ -14,6 +14,13 @@ function Invoke-Step($Name, [scriptblock]$Action) {
     & $Action
 }
 
+function Invoke-NativeCommand($Command, [object[]]$Arguments) {
+    & $Command @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Native command failed ($LASTEXITCODE): $Command $($Arguments -join ' ')"
+    }
+}
+
 function Get-PythonCommand {
     $python = Get-Command python -ErrorAction SilentlyContinue
     if ($python) {
@@ -29,10 +36,7 @@ function Get-PythonCommand {
 }
 
 function Assert-PythonVersion($PythonCommand) {
-    $versionOk = & $PythonCommand -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
-    if ($LASTEXITCODE -ne 0) {
-        throw "Python 3.10+ is required."
-    }
+    Invoke-NativeCommand $PythonCommand @('-c', 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)')
 }
 
 function Enable-ChinaMirrors {
@@ -56,19 +60,19 @@ Set-Location $root
 Invoke-Step "Checking Python" {
     $python = Get-PythonCommand
     Assert-PythonVersion $python
-    & $python --version
+    Invoke-NativeCommand $python @('--version')
 }
 
 Invoke-Step "Creating Python virtual environment" {
     if (-not (Test-Path $venvPython)) {
-        & (Get-PythonCommand) -m venv (Join-Path $root ".venv")
+        Invoke-NativeCommand (Get-PythonCommand) @('-m', 'venv', (Join-Path $root '.venv'))
     }
-    & $venvPython --version
+    Invoke-NativeCommand $venvPython @('--version')
 }
 
 Invoke-Step "Installing Python dependencies" {
-    & $venvPython -m pip install --upgrade pip setuptools wheel
-    & $venvPython -m pip install -e ".[dev]"
+    Invoke-NativeCommand $venvPython @('-m', 'pip', 'install', '--upgrade', 'pip', 'setuptools', 'wheel')
+    Invoke-NativeCommand $venvPython @('-m', 'pip', 'install', '-e', '.[dev]')
 }
 
 Invoke-Step "Checking Node.js and npm" {
@@ -77,24 +81,24 @@ Invoke-Step "Checking Node.js and npm" {
     if (-not $node -or -not $npm) {
         throw "Node.js/npm was not found. Install Node.js 22+ first, then rerun setup.bat."
     }
-    node --version
-    npm --version
+    Invoke-NativeCommand $node.Source @('--version')
+    Invoke-NativeCommand $npm.Source @('--version')
 }
 
 Invoke-Step "Installing YouTube playback components" {
-    & $venvPython scripts/setup/setup_youtube.py
-    if ($LASTEXITCODE -ne 0) { throw "YouTube playback component setup failed." }
+    Invoke-NativeCommand $venvPython @('scripts/setup/setup_youtube.py')
 }
 
 Invoke-Step "Installing frontend dependencies" {
+    $npmCommand = (Get-Command npm -ErrorAction Stop).Source
     if ($UseChinaMirror) {
         Enable-ChinaMirrors
     }
 
     if (Test-Path (Join-Path $frontendDir "package-lock.json")) {
-        npm ci --prefix frontend
+        Invoke-NativeCommand $npmCommand @('ci', '--prefix', 'frontend')
     } else {
-        npm install --prefix frontend
+        Invoke-NativeCommand $npmCommand @('install', '--prefix', 'frontend')
     }
 }
 

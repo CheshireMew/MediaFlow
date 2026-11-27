@@ -4,19 +4,20 @@ import pytest
 
 from backend.config import settings
 from backend.services.video.media_prober import MediaProber
+from backend.services.video.black_frame_detector import BlackFrameDetector
 
 
 def test_parse_leading_black_end_accepts_short_black_run_at_origin():
     output = "[Parsed_blackdetect_0] black_start:0 black_end:0.0349609 black_duration:0.0349609"
 
-    assert MediaProber.parse_leading_black_end(output) == 0.0349609
+    assert BlackFrameDetector.parse_leading_black_end(output) == 0.0349609
 
 
 def test_probe_media_resolves_all_synthesis_metadata_with_one_probe(monkeypatch):
     probe_calls: list[tuple[str, str]] = []
 
-    def fake_probe(path: str, *, cmd: str):
-        probe_calls.append((path, cmd))
+    def fake_probe(path: str):
+        probe_calls.append((path, settings.FFPROBE_PATH))
         return {
             "format": {"duration": "12.5"},
             "streams": [
@@ -30,7 +31,7 @@ def test_probe_media_resolves_all_synthesis_metadata_with_one_probe(monkeypatch)
             ],
         }
 
-    monkeypatch.setattr("backend.services.video.media_prober.ffmpeg.probe", fake_probe)
+    monkeypatch.setattr(MediaProber, "_probe", fake_probe)
 
     info = MediaProber.probe_media("source.mp4")
 
@@ -43,13 +44,13 @@ def test_probe_media_resolves_all_synthesis_metadata_with_one_probe(monkeypatch)
 def test_parse_leading_black_end_ignores_intentional_long_black_run():
     output = "[Parsed_blackdetect_0] black_start:0 black_end:1.2 black_duration:1.2"
 
-    assert MediaProber.parse_leading_black_end(output) == 0.0
+    assert BlackFrameDetector.parse_leading_black_end(output) == 0.0
 
 
 def test_parse_leading_black_end_ignores_later_black_run():
     output = "[Parsed_blackdetect_0] black_start:3.0 black_end:3.1 black_duration:0.1"
 
-    assert MediaProber.parse_leading_black_end(output) == 0.0
+    assert BlackFrameDetector.parse_leading_black_end(output) == 0.0
 
 
 def test_parse_trailing_black_start_accepts_only_black_run_reaching_probe_end():
@@ -58,13 +59,13 @@ def test_parse_trailing_black_start_accepts_only_black_run_reaching_probe_end():
         "[Parsed_blackdetect_0] black_start:12 black_end:30 black_duration:18"
     )
 
-    assert MediaProber.parse_trailing_black_start(output, probe_duration=30) == 12
+    assert BlackFrameDetector.parse_trailing_black_start(output, probe_duration=30) == 12
 
 
 def test_parse_trailing_black_start_ignores_internal_black_run():
     output = "[Parsed_blackdetect_0] black_start:12 black_end:20 black_duration:8"
 
-    assert MediaProber.parse_trailing_black_start(output, probe_duration=30) is None
+    assert BlackFrameDetector.parse_trailing_black_start(output, probe_duration=30) is None
 
 
 def test_detect_trailing_black_start_expands_until_long_tail_boundary(monkeypatch):
@@ -84,9 +85,9 @@ def test_detect_trailing_black_start_expands_until_long_tail_boundary(monkeypatc
             f"black_end:{probe_duration} black_duration:{probe_duration - 20}"
         )
 
-    monkeypatch.setattr(MediaProber, "_probe_trailing_black_window", fake_probe)
+    monkeypatch.setattr(BlackFrameDetector, "_probe_trailing_black_window", fake_probe)
 
-    assert MediaProber.detect_trailing_black_start("long-tail.mp4") == 900.0
+    assert BlackFrameDetector.detect_trailing_black_start("long-tail.mp4") == 900.0
     assert requested_durations == [30.0, 60.0, 120.0]
 
 
@@ -99,9 +100,9 @@ def test_detect_trailing_black_start_does_not_trim_an_entirely_black_video(monke
             f"black_end:{probe_duration} black_duration:{probe_duration}"
         )
 
-    monkeypatch.setattr(MediaProber, "_probe_trailing_black_window", fake_probe)
+    monkeypatch.setattr(BlackFrameDetector, "_probe_trailing_black_window", fake_probe)
 
-    assert MediaProber.detect_trailing_black_start("all-black.mp4") == 0.0
+    assert BlackFrameDetector.detect_trailing_black_start("all-black.mp4") == 0.0
 
 
 def test_detect_trailing_black_start_with_real_ffmpeg(tmp_path):
@@ -132,7 +133,7 @@ def test_detect_trailing_black_start_with_real_ffmpeg(tmp_path):
         capture_output=True,
     )
 
-    trailing_black_start = MediaProber.detect_trailing_black_start(
+    trailing_black_start = BlackFrameDetector.detect_trailing_black_start(
         str(video_path),
         initial_probe_duration=0.5,
     )

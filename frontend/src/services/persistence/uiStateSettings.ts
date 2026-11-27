@@ -16,7 +16,9 @@ let cachedUiState: UiState = {};
 let pendingWrite: Promise<void> | null = null;
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let dirty = false;
-let pendingRemovals = new Set<string>();
+const revisionsByKey = new Map<string, number>();
+let mutationRevision = 0;
+let automaticAttempts = 0;
 const initializedListeners = new Set<() => void>();
 const WRITE_DEBOUNCE_MS = 250;
 
@@ -58,7 +60,12 @@ function normalizeSettings(settings: ResolvedUserSettings): ResolvedUserSettings
 export function initializeUiStateSettings(settings: ResolvedUserSettings | null) {
   initialized = true;
   cachedSettings = settings ? normalizeSettings(settings) : null;
-  cachedUiState = normalizeUiState(settings?.ui_state);
+  const loaded = normalizeUiState(settings?.ui_state);
+  for (const key of revisionsByKey.keys()) {
+    if (key in cachedUiState) loaded[key] = cachedUiState[key];
+    else delete loaded[key];
+  }
+  cachedUiState = loaded;
   for (const listener of initializedListeners) {
     listener();
   }
@@ -74,7 +81,9 @@ export function resetUiStateSettingsForTests() {
   cachedUiState = {};
   pendingWrite = null;
   dirty = false;
-  pendingRemovals = new Set();
+  revisionsByKey.clear();
+  mutationRevision = 0;
+  automaticAttempts = 0;
 }
 
 export function subscribeUiStateSettingsInitialized(listener: () => void) {
@@ -98,7 +107,6 @@ export function writeUiStateValue<T>(key: string, value: T | null) {
     const nextUiState = { ...cachedUiState };
     delete nextUiState[key];
     cachedUiState = nextUiState;
-    pendingRemovals.add(key);
   } else {
     if (!isJsonValue(value)) {
       throw new TypeError(`UI state value for ${key} is not JSON serializable`);
@@ -107,15 +115,12 @@ export function writeUiStateValue<T>(key: string, value: T | null) {
       ...cachedUiState,
       [key]: value,
     };
-    pendingRemovals.delete(key);
   }
 
-  if (!initialized) {
-    return;
-  }
-
+  revisionsByKey.set(key, ++mutationRevision);
+  automaticAttempts = 0;
   dirty = true;
-  scheduleWrite();
+  if (initialized) scheduleWrite();
 }
 
 function scheduleWrite() {
@@ -135,48 +140,54 @@ export async function flushUiStateSettings(options?: { keepalive?: boolean }) {
   if (!initialized || !cachedSettings || !dirty) {
     return pendingWrite ?? Promise.resolve();
   }
-  if (pendingWrite) {
+  while (pendingWrite) {
     await pendingWrite;
     if (!dirty) {
       return;
     }
   }
 
-  const updates = { ...cachedUiState };
-  const removals = [...pendingRemovals];
-  dirty = false;
-  pendingRemovals.clear();
+  const keyRevisions = new Map(revisionsByKey);
+  const updates = Object.fromEntries([...keyRevisions.keys()]
+    .filter((key) => key in cachedUiState).map((key) => [key, cachedUiState[key]]));
+  const removals = [...keyRevisions.keys()].filter((key) => !(key in cachedUiState));
 
   pendingWrite = settingsService
     .patchUiState({ updates, remove: removals }, options)
     .then((updated) => {
       clearPersistenceFailure("preferences-write");
+      for (const [key, revision] of keyRevisions) {
+        if (revisionsByKey.get(key) === revision) revisionsByKey.delete(key);
+      }
+      dirty = revisionsByKey.size > 0;
+      automaticAttempts = 0;
       if (updated) {
         const normalized = normalizeSettings(updated);
-        cachedSettings = dirty
-          ? { ...normalized, ui_state: cachedUiState }
-          : normalized;
-        if (!dirty) {
-          cachedUiState = normalizeUiState(updated.ui_state);
-        }
+        cachedSettings = { ...normalized, ui_state: cachedUiState };
       }
     })
     .catch((error) => {
-      dirty = true;
-      for (const key of removals) {
-        pendingRemovals.add(key);
-      }
+      dirty = revisionsByKey.size > 0;
+      automaticAttempts += 1;
       console.warn("[UIState] Failed to persist UI state.", error);
       reportPersistenceFailure("preferences-write", error);
     })
     .finally(() => {
       pendingWrite = null;
-      if (dirty) {
+      if (dirty && automaticAttempts < 3) {
         scheduleWrite();
       }
     });
 
   await pendingWrite;
+}
+
+export async function flushUiStateSettingsForShutdown() {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await flushUiStateSettings();
+    if (!pendingWrite && !dirty) return true;
+  }
+  return !pendingWrite && !dirty;
 }
 
 if (typeof window !== "undefined") {

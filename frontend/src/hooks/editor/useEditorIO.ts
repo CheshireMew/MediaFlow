@@ -18,6 +18,8 @@ import { useEditorFileLoader } from "./useEditorFileLoader";
 import { useEditorSubtitleActions } from "./useEditorSubtitleActions";
 import { useEditorDocumentWriters } from "./useEditorDocumentWriters";
 import { toast } from "../../utils/toast";
+import { beginEditorDocumentLoad, cancelEditorDocumentLoad, useEditorPreviewPreparation } from "./editorDocumentLoad";
+import { isApiError } from "../../api/errors";
 
 export { isSupportedEditorSubtitlePath } from "./editorFileHelpers";
 
@@ -29,6 +31,8 @@ export function useEditorIO() {
     (state) => state.document.subtitle?.path ?? null,
   );
   const currentSubtitlePathRef = useRef(currentSubtitlePath);
+  const recoveryComplete = useRef(false);
+  const previewPreparation = useEditorPreviewPreparation();
   const {
     replaceEditorDocument,
     setDocumentPreviewUrl,
@@ -55,35 +59,32 @@ export function useEditorIO() {
       const subtitlePath = subtitleRef?.path ?? null;
 
       if (!videoRef || !videoPath) {
-        return false;
+        return subtitleRef ? loadSubtitleFromPath(subtitleRef, { preserveCurrentMedia: false }) : false;
       }
 
+      const isCurrent = beginEditorDocumentLoad();
       try {
         const shouldPreserveSelection = Boolean(
           subtitlePath && subtitlePath === currentSubtitlePathRef.current,
         );
 
         const resolvedVideoRef = videoRef;
-        const currentDocument = useEditorStore.getState().document;
-        const targetSubtitlePath = subtitlePath ?? null;
-        const isSameDocument =
-          currentDocument.video?.path === videoPath &&
-          currentDocument.subtitle?.path === targetSubtitlePath;
-        if (!isSameDocument && !(await confirmDocumentSwitch())) {
+        if (!(await confirmDocumentSwitch()) || !isCurrent()) {
           return false;
         }
 
         let loadedSubtitle: {
-          regions: Awaited<ReturnType<typeof loadEditorSubtitle>>;
+          regions: Awaited<ReturnType<typeof loadEditorSubtitle>>["regions"];
+          subtitleVersion: string | null;
           subtitle: MediaReference;
         } | null = null;
 
         if (subtitleRef && subtitlePath) {
           try {
             const parsed = await loadEditorSubtitle(subtitlePath);
-            if (parsed.length > 0) {
+            if (parsed.regions.length > 0) {
               loadedSubtitle = {
-                regions: parsed,
+                ...parsed,
                 subtitle: subtitleRef,
               };
             } else {
@@ -98,11 +99,16 @@ export function useEditorIO() {
         } else {
           loadedSubtitle = await findRelatedSubtitle(videoPath);
         }
-        const previewUrl = await resolveEditorPreviewMediaUrl(resolvedVideoRef);
+        const previewUrl = await resolveEditorPreviewMediaUrl(resolvedVideoRef, {
+          signal: isCurrent.signal,
+          onProgress: isCurrent.preparePreview(resolvedVideoRef),
+        });
+        if (!isCurrent()) return false;
         replaceEditorDocument(
           {
             video: resolvedVideoRef,
             subtitle: loadedSubtitle?.subtitle ?? null,
+            subtitleVersion: loadedSubtitle?.subtitleVersion ?? null,
             previewUrl,
             regions: loadedSubtitle?.regions ?? [],
           },
@@ -110,8 +116,12 @@ export function useEditorIO() {
         );
         return true;
       } catch (e) {
+        if (isCurrent.signal.aborted || (isApiError(e) && e.kind === "aborted")) return false;
         console.error("Failed to apply navigation payload for editor", e);
+        toast.error(t("document.previewLoadError"));
         return false;
+      } finally {
+        isCurrent.finish();
       }
     };
 
@@ -127,24 +137,30 @@ export function useEditorIO() {
         }
       }
 
-      if (currentFilePath) {
-        const document = useEditorStore.getState().document;
-        if (document.video) {
-          const previewUrl = await resolveEditorPreviewMediaUrl(document.video);
+      const document = useEditorStore.getState().document;
+      if (document.video || document.subtitle) {
+        const isCurrent = beginEditorDocumentLoad();
+        try {
+          const previewUrl = document.video ? await resolveEditorPreviewMediaUrl(document.video, {
+            signal: isCurrent.signal,
+            onProgress: isCurrent.preparePreview(document.video),
+          }) : null;
+          if (!isCurrent()) return;
           const subtitlePath = document.subtitle?.path;
           if (
             subtitlePath &&
             document.revision === document.savedRevision
           ) {
             try {
-              const regions = await loadEditorSubtitle(subtitlePath);
-              if (regions.length > 0) {
+              const parsed = await loadEditorSubtitle(subtitlePath);
+              if (!isCurrent()) return;
+              if (parsed.regions.length > 0) {
                 replaceEditorDocument(
                   {
                     video: document.video,
                     subtitle: document.subtitle,
                     previewUrl,
-                    regions,
+                    ...parsed,
                     documentId: document.documentId,
                   },
                   { preserveSelection: true },
@@ -159,10 +175,20 @@ export function useEditorIO() {
             }
           }
           setDocumentPreviewUrl(previewUrl);
+        } catch (error) {
+          if (!isCurrent.signal.aborted && !(isApiError(error) && error.kind === "aborted")) throw error;
+        } finally {
+          isCurrent.finish();
         }
       }
     };
-    void restoreSession();
+    let active = true;
+    if (!recoveryComplete.current) void restoreSession().catch((error: unknown) => {
+      console.error("[EditorIO] Failed to restore editor preview", error);
+      toast.error(t("document.previewLoadError"));
+    }).finally(() => {
+      if (active) recoveryComplete.current = true;
+    });
 
     const cleanup = NavigationService.subscribe((detail) => {
       if (detail.destination === "editor") {
@@ -173,11 +199,11 @@ export function useEditorIO() {
         });
       }
     });
-    return cleanup;
+    return () => { active = false; cleanup(); };
   }, [
-    currentFilePath,
     confirmDocumentSwitch,
     findRelatedSubtitle,
+    loadSubtitleFromPath,
     replaceEditorDocument,
     setDocumentPreviewUrl,
     t,
@@ -185,6 +211,8 @@ export function useEditorIO() {
 
   return {
     mediaUrl,
+    previewPreparation,
+    cancelPreviewPreparation: cancelEditorDocumentLoad,
     currentFilePath,
     openFile: handleOpenFile,
     openSubtitle: handleOpenSubtitle,

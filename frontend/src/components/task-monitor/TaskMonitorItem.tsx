@@ -40,6 +40,7 @@ import { formatTaskDisplayId } from "./taskIdDisplay";
 import { useConfirmation } from "../ui/confirmationContext";
 import { toast } from "../../utils/toast";
 import { translateTaskMessage } from "../../services/ui/taskMessage";
+import { useTaskDetailDemand } from '../../context/taskDetailsContext';
 
 type TaskMonitorItemProps = {
   task: Task;
@@ -113,6 +114,7 @@ export function TaskMonitorItem({
   onDelete,
   onResume,
 }: TaskMonitorItemProps) {
+  useTaskDetailDemand([expanded ? task.id : null]);
   const { t } = useTranslation("taskmonitor");
   const confirmAction = useConfirmation();
   const typeInfo = useTaskTypeInfo(task);
@@ -291,7 +293,7 @@ export function TaskMonitorItem({
                     style={{ width: `${clampProgress(task.progress)}%` }}
                   />
                 </div>
-                <div className="text-xs font-mono text-slate-400 w-8 text-right">
+                <div title={t("progress.label")} className="text-xs font-mono text-slate-400 w-8 text-right">
                   {Math.round(clampProgress(task.progress))}%
                 </div>
               </div>

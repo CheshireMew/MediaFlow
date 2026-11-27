@@ -5,6 +5,8 @@ from loguru import logger
 from pydantic import BaseModel
 
 from backend.services.llm_io_logger import log_llm_messages, log_llm_response
+from backend.core.task_control import TaskControlRequested
+from backend.services.translator.translation_batch_runner import checkpoint
 
 
 class TranslationResponseParser:
@@ -97,17 +99,24 @@ class TranslationResponseParser:
         messages: List[Dict[str, str]],
         response_model: Type[BaseModel],
         mode_label: str,
+        cancel_check=None,
     ) -> Optional[BaseModel]:
         request_label = f"{mode_label} raw retry"
         log_llm_messages(request_label, messages)
         try:
+            checkpoint(cancel_check)
             completion = client.chat.completions.create(
                 model=model_name,
                 messages=messages,
                 temperature=0.3,
+                max_retries=1,
             )
+            checkpoint(cancel_check)
             log_llm_response(request_label, completion)
+        except TaskControlRequested:
+            raise
         except Exception as error:
+            checkpoint(cancel_check)
             recovered = self.recover_structured_response_from_exception(
                 error,
                 response_model,

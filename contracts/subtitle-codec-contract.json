@@ -1,0 +1,160 @@
+{
+  "version": 2,
+  "rules": {
+    "rounding": "nearest millisecond, ties upward; negative times clamp to zero; nonfinite times reject",
+    "hours": "unbounded, minimum two digits",
+    "text": "preserve line breaks; remove HTML and ASS override tags; preserve literal braces",
+    "input": "SRT and VTT, optional sequence/cue ID, optional BOM, 1-3 fractional digits; normalize overflowing minutes/seconds and preserve nonpositive ranges for editing",
+    "output": "continuous 1-based sequence independent of document IDs; blank line between cues; no trailing blank line"
+  },
+  "timestamps": [
+    {
+      "seconds": 0,
+      "expected": "00:00:00,000"
+    },
+    {
+      "seconds": -0.1,
+      "expected": "00:00:00,000"
+    },
+    {
+      "seconds": 0.0005,
+      "expected": "00:00:00,001"
+    },
+    {
+      "seconds": 1.001,
+      "expected": "00:00:01,001"
+    },
+    {
+      "seconds": 59.9996,
+      "expected": "00:01:00,000"
+    },
+    {
+      "seconds": 3599.9996,
+      "expected": "01:00:00,000"
+    },
+    {
+      "seconds": 90061.2346,
+      "expected": "25:01:01,235"
+    },
+    {
+      "seconds": 360001.001,
+      "expected": "100:00:01,001"
+    }
+  ],
+  "parsing": [
+    {
+      "id": "multiline-tags",
+      "input": "1\n00:00:01,000 --> 00:00:02,000\n<i>Hello</i>\nworld",
+      "expected": [
+        {
+          "id": "1",
+          "start": 1,
+          "end": 2,
+          "text": "Hello\nworld"
+        }
+      ]
+    },
+    {
+      "id": "bom-crlf",
+      "input": "﻿7\r\n00:00:01,00 --> 00:00:02,50\r\nHello",
+      "expected": [
+        {
+          "id": "1",
+          "start": 1,
+          "end": 2.5,
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "id": "vtt-cue",
+      "input": "WEBVTT\n\nmy-cue\n00:01.250 --> 00:03.500 align:start\nhello vtt",
+      "expected": [
+        {
+          "id": "1",
+          "start": 1.25,
+          "end": 3.5,
+          "text": "hello vtt"
+        }
+      ]
+    },
+    {
+      "id": "long-hours",
+      "input": "100:00:01,001 --> 100:00:02,001\nlong",
+      "expected": [
+        {
+          "id": "1",
+          "start": 360001.001,
+          "end": 360002.001,
+          "text": "long"
+        }
+      ]
+    },
+    {
+      "id": "override-and-literal-brace",
+      "input": "1\n00:00:01,1 --> 00:00:02,2\n{\\i1}Hello\\N{literal}",
+      "expected": [
+        {
+          "id": "1",
+          "start": 1.1,
+          "end": 2.2,
+          "text": "Hello\n{literal}"
+        }
+      ]
+    },
+    {
+      "id": "invalid-minute",
+      "input": "1\n00:60:01,000 --> 01:01:02,000\nbad",
+      "expected": [{"id": "1", "start": 3601, "end": 3662, "text": "bad"}]
+    },
+    {
+      "id": "backwards",
+      "input": "1\n00:00:02,000 --> 00:00:01,000\nbad",
+      "expected": [{"id": "1", "start": 2, "end": 1, "text": "bad"}]
+    },
+    {
+      "id": "zero-duration-editable",
+      "input": "1\n00:00:01,000 --> 00:00:01,000\nKeep this text",
+      "expected": [{"id": "1", "start": 1, "end": 1, "text": "Keep this text"}]
+    },
+    {
+      "id": "comment-prefix-cue-id",
+      "input": "NOTEBOOK\n00:00:01.000 --> 00:00:02.000\nActual cue",
+      "expected": [{"id": "1", "start": 1, "end": 2, "text": "Actual cue"}]
+    },
+    {
+      "id": "empty-text",
+      "input": "1\n00:00:01,000 --> 00:00:02,000\n<i></i>",
+      "expected": []
+    },
+    {
+      "id": "comment",
+      "input": "WEBVTT\n\nNOTE example\n00:00:01.000 --> 00:00:02.000\ncomment\n\n00:00:03.000 --> 00:00:04.000\nactual",
+      "expected": [
+        {
+          "id": "1",
+          "start": 3,
+          "end": 4,
+          "text": "actual"
+        }
+      ]
+    }
+  ],
+  "serialization": {
+    "segments": [
+      {
+        "id": "document-id",
+        "start": 90061.2346,
+        "end": 90062.2346,
+        "text": "Hello\nworld"
+      },
+      {
+        "id": "987",
+        "start": 90063,
+        "end": 90064,
+        "text": "Second"
+      }
+    ],
+    "expected": "1\n25:01:01,235 --> 25:01:02,235\nHello\nworld\n\n2\n25:01:03,000 --> 25:01:04,000\nSecond"
+  }
+}

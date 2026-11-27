@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyWorkspaceJournal,
   parseWorkspaceWrite,
-} from "../../electron/ipc/workspace-state-handlers";
+} from "../../electron/persistence/workspaceCodec";
 
 function journalRecord(revision: number, value: unknown) {
   return JSON.stringify({

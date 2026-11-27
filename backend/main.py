@@ -5,12 +5,12 @@ from urllib.parse import urlparse
 from loguru import logger
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
-from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from backend.config import settings
 from backend.core.container import ServiceContainer, container
 from backend.runtime.backend_bootstrap import BackendBootstrap, backend_bootstrap
+from backend.runtime.logging_config import HealthProbeResponse, configure_console_logging, uvicorn_logging_config
 from backend.services.storage_policy import recover_interrupted_storage_runs
 
 RENDERER_DEV_ORIGIN_ENV = "MEDIAFLOW_RENDERER_DEV_ORIGIN"
@@ -55,6 +55,7 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette):
+        configure_console_logging()
         logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
         settings.prepare_runtime_environment()
         recover_interrupted_storage_runs()
@@ -111,7 +112,7 @@ def create_app(
             version=settings.APP_VERSION,
             error=error,
         )
-        return JSONResponse(
+        return HealthProbeResponse(
             response.model_dump(mode="json"),
             status_code=200 if status == "ready" else 503,
         )
@@ -143,5 +144,6 @@ if __name__ == "__main__":
         "backend.main:app", 
         host=settings.HOST, 
         port=settings.PORT, 
-        reload=settings.DEBUG
+        reload=settings.DEBUG,
+        log_config=uvicorn_logging_config(),
     )

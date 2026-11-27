@@ -25,7 +25,8 @@ from backend.services.asr.cli_prewarm import CliPrewarmManager
 from backend.services.asr.core_strategies import CoreStrategies
 from backend.services.asr.engine_executor import ASREngineExecutor
 from backend.services.asr.service import ASRService
-from backend.utils.audio_processor import AudioProcessor
+from backend.services.asr.audio_preparation import AsrAudioPreparer
+from backend.services.video.media_prober import MediaInfo, MediaProber
 from backend.utils.segment_refiner import SegmentRefiner
 
 
@@ -45,8 +46,8 @@ def test_real_service_routes_long_audio_to_batching(tmp_path, monkeypatch, durat
     audio = tmp_path / "source.flac"
     audio.write_bytes(b"test")
     monkeypatch.setattr(settings, "TEMP_DIR", tmp_path / "temp")
-    monkeypatch.setattr(AudioProcessor, "get_audio_duration", lambda _: duration)
-    monkeypatch.setattr(AudioProcessor, "prepare_for_transcription", lambda _src, out: (out.write_bytes(b"test"), out)[1])
+    monkeypatch.setattr(MediaProber, "probe_media", lambda _: MediaInfo(duration, 1920, 1080, True, channels=1))
+    monkeypatch.setattr(AsrAudioPreparer, "prepare_for_transcription", lambda _src, out, **kwargs: (out.write_bytes(b"test"), out)[1])
     manager = MagicMock()
     prewarm = MagicMock()
     adapter = MagicMock()

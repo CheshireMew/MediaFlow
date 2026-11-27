@@ -22,8 +22,10 @@ class PipelineRunner:
         steps: List[PipelineStepRequest],
         task_id: str = None,
         checkpoint: dict | None = None,
+        execution_spec: dict | None = None,
     ) -> Dict[str, Any]:
         ctx, start_step_index = PipelineContext.from_checkpoint(checkpoint)
+        ctx.execution_spec = execution_spec or {}
         expected_history = [step.step_name for step in steps[:start_step_index]]
         if start_step_index > len(steps) or ctx.history != expected_history:
             raise ValueError("Pipeline checkpoint does not match the persisted request")
@@ -49,6 +51,13 @@ class PipelineRunner:
                     runtime.checkpoint()
 
                 try:
+                    if execution_spec:
+                        from backend.services.task_execution_planner import verify_execution_spec
+
+                        current_checkpoint = ctx.to_checkpoint(i)
+                        current_checkpoint["artifact_identities"] = (checkpoint or {}).get("artifact_identities", [])
+                        await runtime.run_blocking(lambda: verify_execution_spec(
+                            execution_spec, current_checkpoint, step_index=i))
                     if task_id:
                         await runtime.update(
                             message_code="pipeline_step_running",
@@ -60,6 +69,7 @@ class PipelineRunner:
                     error_msg = None
 
                     try:
+                        previous_artifacts = {id(item) for item in ctx.artifacts}
                         step_instance = self._step_registry.get_step(step_req.step_name)
                         params_dict = step_req.params.model_dump(mode="json")
                         await step_instance.execute(ctx, params_dict, task_id)
@@ -74,10 +84,21 @@ class PipelineRunner:
 
                     if task_id:
                         await runtime.drain_progress()
+                        checkpoint_payload = ctx.to_checkpoint(i + 1)
+                        if execution_spec:
+                            from backend.services.task_assets import file_identity
+                            from pathlib import Path
+
+                            checkpoint_payload["artifact_identities"] = await runtime.run_blocking(lambda: [
+                                file_identity(item.ref.path, content=item.kind == "subtitle")
+                                for item in ctx.artifacts if item.role == "output"
+                                and (id(item) not in previous_artifacts or Path(item.ref.path).is_file())
+                            ])
                         await runtime.update(
                             progress=((i + 1) / len(steps)) * 100.0,
-                            checkpoint=ctx.to_checkpoint(i + 1),
+                            checkpoint=checkpoint_payload,
                         )
+                        checkpoint = checkpoint_payload
 
                 except (TaskPauseRequested, TaskCancelRequested):
                     raise

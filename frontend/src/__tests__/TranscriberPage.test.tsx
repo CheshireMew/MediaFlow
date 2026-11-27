@@ -139,4 +139,16 @@ describe("TranscriberPage", () => {
 
     expect(screen.getAllByText("Start Transcription")[0].closest("button")?.hasAttribute("disabled")).toBe(true);
   });
+
+  it('keeps the failure visible and enables another transcription attempt', () => {
+    const mock = useTranscriberMock.getMockImplementation()!();
+    mock.state.file = { name: 'sample.mp3', size: 1024 };
+    mock.state.currentTranscriptionTaskId = 'failed-task';
+    mock.state.currentTranscriptionTask = { id: 'failed-task', status: 'failed', progress: 43, error: 'Model execution failed', message_code: 'failed', message_params: {} };
+    useTranscriberMock.mockReturnValue(mock);
+    render(<TranscriberPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Model execution failed');
+    expect(screen.getByRole('button', { name: 'Start Transcription' })).toBeEnabled();
+    expect(screen.queryByText('progressCard.systemReady')).toBeNull();
+  });
 });

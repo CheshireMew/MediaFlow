@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { app, BrowserWindow, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, Menu, shell } from "electron";
 
 import { registerDialogHandlers } from "./ipc/dialog-handlers";
 import {
@@ -181,6 +181,9 @@ function registerAppLifecycle() {
     })().catch((error) => {
       quitInProgress = false;
       console.error("[Desktop] Graceful shutdown failed.", error);
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      const messages = getElectronMessages(app.getLocale());
+      dialog.showErrorBox(messages.shutdownFailureTitle, `${messages.shutdownFailureDescription}\n\n${String(error)}`);
     });
   });
 

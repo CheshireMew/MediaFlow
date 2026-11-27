@@ -47,6 +47,7 @@ function normalizeEditorSnapshot(
           {
             video,
             subtitle,
+            subtitleVersion: typeof rawDocument.subtitleVersion === "string" ? rawDocument.subtitleVersion : null,
             previewUrl:
               typeof rawDocument.previewUrl === "string"
                 ? rawDocument.previewUrl
@@ -127,6 +128,8 @@ subscribeWorkspaceStateInitialized(() => {
   isHydratingEditorSnapshot = true;
   useEditorStore.setState({
     ...snapshot,
+    documentSession: useEditorStore.getState().documentSession + 1,
+    lastSavedOperation: 0,
     revisionClock: Math.max(
       snapshot.document.revision,
       snapshot.document.savedRevision,

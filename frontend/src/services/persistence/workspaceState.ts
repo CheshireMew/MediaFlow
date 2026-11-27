@@ -1,4 +1,5 @@
 import { getDesktopApi } from "../desktop";
+import { createJsonSnapshotNormalizer } from './jsonSnapshot';
 import {
   clearPersistenceFailure,
   reportPersistenceFailure,
@@ -27,6 +28,7 @@ let cachedWorkspaceState: WorkspaceState = readStorage();
 let lastPersistedWorkspaceState: WorkspaceState = {};
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
+let initialization: Promise<void> | null = null;
 let dirty = false;
 let desktopPersistenceAvailable = false;
 let pendingWrite: Promise<void> | null = null;
@@ -37,18 +39,20 @@ let automaticWriteAttempts = 0;
 const dirtyKeys = new Set<string>();
 const mutationRevisionByKey = new Map<string, number>();
 const initializedListeners = new Set<() => void>();
+let normalizeJsonSnapshot = createJsonSnapshotNormalizer();
 
 function isRecord(value: unknown): value is WorkspaceState {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function createJsonWorkspaceSnapshot(state: WorkspaceState): WorkspaceState {
-  const serialized = JSON.stringify(state);
-  const parsed: unknown = JSON.parse(serialized);
-  if (!isRecord(parsed)) {
-    throw new Error("Workspace state must serialize to a JSON object.");
+function createJsonWorkspaceSnapshot(state: WorkspaceState, keys: ReadonlySet<string>): WorkspaceState {
+  const snapshot = { ...lastPersistedWorkspaceState };
+  for (const key of keys) {
+    const value = key in state ? normalizeJsonSnapshot(state[key]) : undefined;
+    if (value === undefined) delete snapshot[key];
+    else snapshot[key] = value;
   }
-  return parsed;
+  return snapshot;
 }
 
 function readStorage(): WorkspaceState {
@@ -135,6 +139,18 @@ function scheduleWrite() {
 }
 
 export async function initializeWorkspaceState() {
+  if (initialized) return;
+  if (initialization) return await initialization;
+  const operation = loadWorkspaceState();
+  initialization = operation;
+  try {
+    await operation;
+  } finally {
+    if (initialization === operation) initialization = null;
+  }
+}
+
+async function loadWorkspaceState() {
   const desktopApi = getDesktopApi();
   const desktopReader = desktopApi?.readWorkspaceState;
   desktopPersistenceAvailable = Boolean(desktopReader);
@@ -143,15 +159,14 @@ export async function initializeWorkspaceState() {
       const raw = await desktopReader(persistenceSessionId);
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
-        if (isRecord(parsed)) {
-          const pendingState = cachedWorkspaceState;
-          cachedWorkspaceState = { ...parsed };
-          for (const key of dirtyKeys) {
-            if (key in pendingState) cachedWorkspaceState[key] = pendingState[key];
-            else delete cachedWorkspaceState[key];
-          }
-          lastPersistedWorkspaceState = parsed;
+        if (!isRecord(parsed)) throw new Error("Workspace state must be a JSON object.");
+        const pendingState = cachedWorkspaceState;
+        cachedWorkspaceState = { ...parsed };
+        for (const key of dirtyKeys) {
+          if (key in pendingState) cachedWorkspaceState[key] = pendingState[key];
+          else delete cachedWorkspaceState[key];
         }
+        lastPersistedWorkspaceState = parsed;
       } else {
         lastPersistedWorkspaceState = {};
       }
@@ -159,6 +174,7 @@ export async function initializeWorkspaceState() {
     } catch (error) {
       console.warn("[WorkspaceState] Failed to load desktop workspace state.", error);
       reportPersistenceFailure("workspace-read", error);
+      throw error;
     }
   }
 
@@ -184,6 +200,7 @@ export function readWorkspaceStateValue<T>(key: string): T | null {
   return value === undefined ? null : (value as T);
 }
 
+/** Publish an immutable snapshot, replacing the objects/arrays whose content changed. */
 export function writeWorkspaceStateValue<T>(key: string, value: T | null) {
   if (value === null || value === undefined) {
     const next = { ...cachedWorkspaceState };
@@ -196,7 +213,7 @@ export function writeWorkspaceStateValue<T>(key: string, value: T | null) {
   mutationRevisionByKey.set(key, ++mutationRevision);
   dirty = true;
   automaticWriteAttempts = 0;
-  scheduleWrite();
+  if (initialized) scheduleWrite();
 }
 
 function markWorkspaceKeysPersisted(
@@ -222,21 +239,22 @@ export async function flushWorkspaceState(): Promise<void> {
     clearTimeout(writeTimer);
     writeTimer = null;
   }
-  if (pendingWrite) {
+  if (!initialized) return;
+  while (pendingWrite) {
     await pendingWrite;
   }
   if (!dirty) {
     return;
   }
+  const keysToWrite = new Set(dirtyKeys);
   let targetSnapshot: WorkspaceState;
   try {
-    targetSnapshot = createJsonWorkspaceSnapshot(cachedWorkspaceState);
+    targetSnapshot = createJsonWorkspaceSnapshot(cachedWorkspaceState, keysToWrite);
   } catch (error) {
     console.warn("[WorkspaceState] Workspace state is not JSON serializable.", error);
     reportPersistenceFailure("workspace-write", error);
     throw error;
   }
-  const keysToWrite = new Set(dirtyKeys);
   const keyRevisions = new Map(
     [...keysToWrite].map((key) => [key, mutationRevisionByKey.get(key) ?? 0]),
   );
@@ -310,8 +328,10 @@ export function resetWorkspaceStateForTests() {
     writeTimer = null;
   }
   cachedWorkspaceState = {};
+  normalizeJsonSnapshot = createJsonSnapshotNormalizer();
   lastPersistedWorkspaceState = {};
   initialized = false;
+  initialization = null;
   dirty = false;
   desktopPersistenceAvailable = false;
   pendingWrite = null;

@@ -8,6 +8,8 @@ from backend.models.media_contracts import MediaReference
 from backend.models.synthesis_contracts import SynthesisOptions, SynthesisRequest
 from backend.models.task_result_contracts import SynthesisOutput
 from backend.services.media_refs import create_media_ref
+from backend.services.task_assets import task_output_path
+from backend.utils.atomic_files import copy_atomic
 
 
 class SynthesizeStep(PipelineStep):
@@ -66,16 +68,17 @@ class SynthesizeStep(PipelineStep):
                 message_params={},
             )
 
+        worker_kwargs = build_synthesis_worker_kwargs(request,
+            progress_callback=runtime.build_progress_callback(progress_transform=float))
+        worker_kwargs["output_path"] = str(task_output_path(worker_kwargs["output_path"], task_id, "synthesize"))
         output_file = await runtime.run_blocking(
             lambda: self._synthesis.synthesize(
-                **build_synthesis_worker_kwargs(
-                    request,
-                    progress_callback=runtime.build_progress_callback(
-                        progress_transform=float
-                    ),
-                )
+                **worker_kwargs
             )
         )
+        runtime.checkpoint()
+        if requested_output_ref and requested_output_ref.path != output_file:
+            await runtime.run_blocking(lambda: copy_atomic(output_file, requested_output_ref.path))
         
         output_ref = create_media_ref(output_file, "video/mp4", role="output")
         if output_ref is None:

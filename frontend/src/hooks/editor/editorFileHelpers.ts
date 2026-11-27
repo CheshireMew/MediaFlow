@@ -1,7 +1,8 @@
-import { parseSRT } from "../../utils/subtitleParser";
+import { parseSRT, toSRT } from "../../utils/subtitleParser";
 import type { SubtitleSegment } from "../../types/task";
 import { fileService } from "../../services/fileService";
 import { TRANSLATION_TARGET_LANGUAGES } from "../../services/domain";
+import { logicalOutputPath } from "../../services/ui/generatedOutputPath";
 
 export const SUPPORTED_EDITOR_SUBTITLE_EXTENSIONS = [".srt"] as const;
 
@@ -19,12 +20,8 @@ export function pathToFileURL(filePath: string): string {
 }
 
 export async function loadEditorSubtitle(path: string) {
-  const content = await fileService.readFile(path);
-  if (!content) {
-    return [];
-  }
-
-  return parseSRT(content);
+  const snapshot = await fileService.readFileSnapshot(path);
+  return { regions: snapshot ? parseSRT(snapshot.content) : [], subtitleVersion: snapshot?.version ?? null };
 }
 
 export function buildRelatedSubtitleCandidates(videoPath: string): string[] {
@@ -32,20 +29,16 @@ export function buildRelatedSubtitleCandidates(videoPath: string): string[] {
     ...TRANSLATION_TARGET_LANGUAGES.map(({ suffix }) => suffix),
     "",
   ];
-  const basePath = videoPath.replace(/\.[^.]+$/, "");
-  return priorities.map((suffix) => `${basePath}${suffix}.srt`);
+  const paths = [videoPath];
+  const managed = videoPath.match(/^(.*[\\/]\.mediaflow-tasks[\\/][^\\/]+[\\/])[^\\/]+[\\/]([^\\/]+)$/);
+  if (managed) {
+    paths.unshift(`${managed[1]}translate/${managed[2]}`, `${managed[1]}transcribe/${managed[2]}`);
+    paths.push(logicalOutputPath(videoPath));
+  }
+  const bases = [...new Set(paths.map((path) => path.replace(/\.[^.]+$/, "")))];
+  return priorities.flatMap((suffix) => bases.map((base) => `${base}${suffix}.srt`));
 }
 
 export function serializeEditorSubtitles(regions: SubtitleSegment[]): string {
-  const formatTimestamp = (time: number) => {
-    const date = new Date(0);
-    date.setMilliseconds(time * 1000);
-    return date.toISOString().substr(11, 12).replace(".", ",");
-  };
-
-  return regions
-    .map((segment) => {
-      return `${segment.id}\n${formatTimestamp(segment.start)} --> ${formatTimestamp(segment.end)}\n${segment.text || ""}\n`;
-    })
-    .join("\n");
+  return toSRT(regions);
 }

@@ -37,6 +37,7 @@ class MockASRService:
             }
         )
         output_path = str(Path(audio_path).with_suffix(".srt"))
+        Path(output_path).write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n", encoding="utf-8")
         if progress_callback:
             progress_callback(50, "transcription_progress", {"percent": 50})
             progress_callback(100, "transcription_completed", {})

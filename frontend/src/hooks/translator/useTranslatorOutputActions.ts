@@ -1,3 +1,4 @@
+import { toSRT } from "../../utils/subtitleParser";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,18 +15,17 @@ import {
 } from "../../services/ui/mediaReference";
 import {
   buildTranslatorOutputPath,
-  formatTranslatorTimestamp,
   getTranslatorOutputSuffix,
 } from "./translatorFileHelpers";
 import {
   findRelatedVideoForSubtitle,
-  formatRelatedVideoCandidateSummary,
 } from "../../services/ui/relatedMedia";
 import { toast } from "../../utils/toast";
 import { useShallow } from "zustand/react/shallow";
+import { captureTranslatorDocumentVersion } from "./translatorDocumentOperation";
 
 export function createTranslatorEditorNavigationPayload(params: {
-  video: MediaReference;
+  video: MediaReference | null;
   subtitle: MediaReference;
 }) {
   return createNavigationMediaPayload({
@@ -55,6 +55,7 @@ export function useTranslatorOutputActions() {
 
   const exportSRT = useCallback(async () => {
     if (!sourceFilePath || !isDesktopRuntime()) return;
+    const isCurrent = captureTranslatorDocumentVersion();
 
     const suffix = getTranslatorOutputSuffix(targetLang, mode);
     const defaultPath = buildTranslatorOutputPath(sourceFilePath, suffix);
@@ -68,17 +69,13 @@ export function useTranslatorOutputActions() {
         ],
       });
 
-      if (savePath.canceled || !savePath.filePath) return;
+      if (savePath.canceled || !savePath.filePath || !isCurrent()) return;
 
       let content = "";
       if (savePath.filePath.toLowerCase().endsWith(".txt")) {
         content = targetSegments.map((seg) => seg.text).join("\n");
       } else {
-        targetSegments.forEach((seg, index) => {
-          const startStr = formatTranslatorTimestamp(seg.start);
-          const endStr = formatTranslatorTimestamp(seg.end);
-          content += `${index + 1}\n${startStr} --> ${endStr}\n${seg.text}\n\n`;
-        });
+        content = toSRT(targetSegments);
       }
 
       const didWrite = await fileService.writeFile(savePath.filePath, content);
@@ -86,11 +83,10 @@ export function useTranslatorOutputActions() {
         throw new Error(`Failed to write subtitle file: ${savePath.filePath}`);
       }
 
-      setTargetSubtitleRef(
+      if (!isCurrent()) return;
+      if (!savePath.filePath.toLowerCase().endsWith(".txt")) setTargetSubtitleRef(
         mediaReferenceFromPath(savePath.filePath, {
-          type: savePath.filePath.toLowerCase().endsWith(".txt")
-            ? "text/plain"
-            : "application/x-subrip",
+          type: "application/x-subrip",
           origin: "translator-export",
         }),
       );
@@ -105,28 +101,18 @@ export function useTranslatorOutputActions() {
     if (!sourceFilePath || targetSegments.length === 0 || !isDesktopRuntime()) {
       return;
     }
+    const isCurrent = captureTranslatorDocumentVersion();
 
-    const videoPath = await findRelatedVideoForSubtitle(sourceFilePath);
-
-    if (!videoPath) {
-      console.warn("Could not find associated video file.");
-      toast.warning(t("feedback.relatedVideoMissing", {
-        candidates: formatRelatedVideoCandidateSummary(sourceFilePath),
-      }));
-      return;
-    }
+    const videoPath = await findRelatedVideoForSubtitle(sourceFilePath, sourceFileRef?.source_path);
+    if (!isCurrent()) return;
 
     const suffix = getTranslatorOutputSuffix(targetLang, mode);
     const fallbackTargetSrtPath = buildTranslatorOutputPath(sourceFilePath, suffix);
-    const targetSrtPath = targetSubtitleRef?.path ?? fallbackTargetSrtPath;
+    const existingSubtitle = targetSubtitleRef?.path.toLowerCase().endsWith(".srt") ? targetSubtitleRef : null;
+    const targetSrtPath = existingSubtitle?.path ?? fallbackTargetSrtPath;
 
     try {
-      let content = "";
-      targetSegments.forEach((seg, index) => {
-        const startStr = formatTranslatorTimestamp(seg.start);
-        const endStr = formatTranslatorTimestamp(seg.end);
-        content += `${index + 1}\n${startStr} --> ${endStr}\n${seg.text || ""}\n\n`;
-      });
+      const content = toSRT(targetSegments);
 
       const didWrite = await fileService.writeFile(targetSrtPath, content);
       if (didWrite === false) {
@@ -138,20 +124,21 @@ export function useTranslatorOutputActions() {
       return;
     }
 
+    if (!isCurrent()) return;
     const resolvedTargetSubtitleRef =
-      targetSubtitleRef ??
+      existingSubtitle ??
       mediaReferenceFromPath(targetSrtPath, {
         type: "application/x-subrip",
         origin: "translator-editor-autosave",
       });
     setTargetSubtitleRef(resolvedTargetSubtitleRef);
 
-    const resolvedVideoRef = mediaReferenceFromPath(videoPath, {
+    const resolvedVideoRef = videoPath ? mediaReferenceFromPath(videoPath, {
       type: "video/mp4",
       media_kind: "video",
       role: "source",
-    });
-    if (!resolvedVideoRef || !resolvedTargetSubtitleRef) {
+    }) : null;
+    if (!resolvedTargetSubtitleRef) {
       return;
     }
     NavigationService.navigate(
@@ -161,7 +148,7 @@ export function useTranslatorOutputActions() {
         subtitle: resolvedTargetSubtitleRef,
       }),
     );
-  }, [mode, setTargetSubtitleRef, sourceFilePath, t, targetLang, targetSegments, targetSubtitleRef]);
+  }, [mode, setTargetSubtitleRef, sourceFilePath, sourceFileRef, t, targetLang, targetSegments, targetSubtitleRef]);
 
   return {
     exportSRT,

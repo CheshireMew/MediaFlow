@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import os
 import shutil
@@ -13,7 +14,7 @@ from typing import Any, Literal
 from loguru import logger
 
 from backend.config import settings
-
+from backend.utils.atomic_files import write_json_atomic
 
 StorageTerminalStatus = Literal["active", "succeeded", "failed", "interrupted", "reused"]
 _reservation_lock = threading.Lock()
@@ -176,17 +177,7 @@ def _scan_registered_roots(
 
 
 def _write_manifest_atomic(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
-    try:
-        with temp_path.open("w", encoding="utf-8") as output:
-            json.dump(payload, output, ensure_ascii=False, indent=2)
-            output.write("\n")
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temp_path, path)
-    finally:
-        temp_path.unlink(missing_ok=True)
+    write_json_atomic(path, payload, checkpoint=None)
 
 
 def _manifest_dir() -> Path:
@@ -244,11 +235,13 @@ class ManagedStorageRun:
         status: StorageTerminalStatus,
         *,
         error: str | None = None,
+        snapshot: dict | None = None,
     ) -> dict:
-        snapshot = _scan_registered_roots(
-            self._registered_roots,
-            exclude_paths=(self.manifest_path,),
-        )
+        if snapshot is None:
+            snapshot = _scan_registered_roots(
+                self._registered_roots,
+                exclude_paths=(self.manifest_path,),
+            )
         preflight = self._preflight_snapshot or snapshot
         previous = {
             str(entry["object_identity"]): entry for entry in preflight["files"]
@@ -271,6 +264,13 @@ class ManagedStorageRun:
         ]
         bytes_by_class: dict[str, int] = {}
         seen_added: set[str] = set()
+        retained_identities: set[str] = set()
+        retained_allocated_bytes = 0
+        for entry in target_inventory:
+            identity = str(entry["object_identity"])
+            if identity not in retained_identities:
+                retained_identities.add(identity)
+                retained_allocated_bytes += int(entry["allocated_bytes"])
         for entry in added_objects:
             identity = str(entry["object_identity"])
             if identity in seen_added:
@@ -309,15 +309,7 @@ class ManagedStorageRun:
             "retained_logical_bytes": sum(
                 int(item["logical_bytes"]) for item in target_inventory
             ),
-            "retained_allocated_bytes": sum(
-                int(item["allocated_bytes"])
-                for index, item in enumerate(target_inventory)
-                if str(item["object_identity"])
-                not in {
-                    str(previous_item["object_identity"])
-                    for previous_item in target_inventory[:index]
-                }
-            ),
+            "retained_allocated_bytes": retained_allocated_bytes,
             "cleanup_candidates": [],
             "error": error,
         }
@@ -416,6 +408,7 @@ def record_storage_reuse(
     reuse_identity: str,
     artifact_classes: tuple[str, ...],
 ) -> None:
+    root = root.resolve()
     registered_roots = registered_roots_inventory()
     matching_roots = [
         root_id
@@ -433,18 +426,33 @@ def record_storage_reuse(
         reuse_identity=reuse_identity,
         artifact_classes=artifact_classes,
     )
-    run._registered_roots = registered_roots
+    # Reading an existing artifact allocates no model/tool bytes. Inventory only
+    # that artifact, leaving full capacity accounting on the write admission path.
+    run._registered_roots = ((matching_roots[0], root),)
     run._target_root_id = matching_roots[0]
+    identity = hashlib.sha256(f"{producer_id}|{root}|{reuse_identity}".encode()).hexdigest()[:32]
+    run.manifest_path = _manifest_dir() / f"reuse-{identity}.json"
     try:
         run._preflight_snapshot = _scan_registered_roots(
-            registered_roots,
+            run._registered_roots,
             exclude_paths=(run.manifest_path,),
         )
     except OSError as exc:
         raise StorageBudgetError(
             f"Managed producer {producer_id} cannot prove current filesystem allocation: {exc}"
         ) from exc
-    _write_manifest_atomic(run.manifest_path, run._payload("reused"))
+    payload = run._payload("reused", snapshot=run._preflight_snapshot)
+    payload["inventory_scope"] = "reuse-target"
+    # One durable record per artifact identity; repeated reads don't accumulate
+    # manifests or rewrite unchanged inventories.
+    try:
+        previous = json.loads(run.manifest_path.read_text(encoding="utf-8"))
+        if (previous.get("status") == "reused" and previous.get("inventory") == payload["inventory"]
+                and previous.get("artifact_classes") == payload["artifact_classes"]):
+            return
+    except (OSError, ValueError, TypeError):
+        pass
+    _write_manifest_atomic(run.manifest_path, payload)
 
 
 def recover_interrupted_storage_runs() -> int:

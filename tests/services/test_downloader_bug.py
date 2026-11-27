@@ -1,5 +1,22 @@
 from backend.utils.subtitle_parser import SubtitleParser
 
+
+def test_vtt_conversion_preserves_adjacent_cues_without_blank_lines(tmp_path):
+    vtt_path = tmp_path / "adjacent.vtt"
+    vtt_path.write_bytes((
+        "WEBVTT\r\n\r\n"
+        "00:01.000 --> 00:02.000\r\nFirst line\r\n"
+        "00:03.000 --> 00:04.000 align:start\r\nSecond line\r\n"
+    ).encode("utf-8"))
+    converted = SubtitleParser.process_vtt_file(vtt_path)
+    assert converted is not None
+    segments = SubtitleParser.parse_srt(converted.read_text(encoding="utf-8"))
+    assert [(segment.start, segment.end, segment.text) for segment in segments] == [
+        (1.0, 2.0, "First line"),
+        (3.0, 4.0, "Second line"),
+    ]
+
+
 def test_clean_subtitles_skips_digits(tmp_path):
     """
     Test BUG: Subtitle text that is just a digit gets skipped.

@@ -26,10 +26,9 @@ class NetworkSniffer:
         """
         # Get context from browser service
         context = await self._browser_service.get_stealth_context(user_agent)
-        page = await context.new_page()
-        
         result = {}
         try:
+            page = await context.new_page()
             logger.info(f"[Sniffer] Inspecting page info: {url}")
             
             # Anti-detection: Random mouse movements
@@ -66,29 +65,29 @@ class NetworkSniffer:
         found_url = None
         extracted_title = "Video" # Default title
         context = await self._browser_service.get_stealth_context() 
-        page = await context.new_page()
-        viewport = context.pages[0].viewport_size if context.pages else None
-
-        async def handle_request_wrapper(route, request):
-            nonlocal found_url
-            r_url = request.url
-            # Kuaishou specific patterns (make generic later if needed)
-            if '.mp4' in r_url or 'video_id=' in r_url or 'aweme/v1/play' in r_url:
-                if ".html" not in r_url and "blob:" not in r_url:
-                    if len(r_url) > MIN_VIDEO_URL_LENGTH:
-                        found_url = r_url
-                        logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
-                        await route.abort() # Save bandwidth
-            elif '.m3u8' in r_url:
-                found_url = r_url
-                logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
-                await route.abort()
-            else:
-                 await route.continue_()
-
-        await page.route("**/*", handle_request_wrapper)
-        
         try:
+            page = await context.new_page()
+            viewport = context.pages[0].viewport_size if context.pages else None
+
+            async def handle_request_wrapper(route, request):
+                nonlocal found_url
+                r_url = request.url
+                # Kuaishou specific patterns (make generic later if needed)
+                if '.mp4' in r_url or 'video_id=' in r_url or 'aweme/v1/play' in r_url:
+                    if ".html" not in r_url and "blob:" not in r_url:
+                        if len(r_url) > MIN_VIDEO_URL_LENGTH:
+                            found_url = r_url
+                            logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
+                            await route.abort() # Save bandwidth
+                elif '.m3u8' in r_url:
+                    found_url = r_url
+                    logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
+                    await route.abort()
+                else:
+                     await route.continue_()
+
+            await page.route("**/*", handle_request_wrapper)
+        
             logger.info(f"[Sniffer] Navigating to {url}...")
             await page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
             

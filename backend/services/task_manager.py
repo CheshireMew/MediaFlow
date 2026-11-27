@@ -1,210 +1,129 @@
+"""Public task-system facade. Construction and state mutation live in their owners."""
 import asyncio
 from collections.abc import Awaitable, Callable
 
 from loguru import logger
 
-from backend.contracts import require_task_status_transition
-from backend.core.task_control import (
-    TaskCancelRequested,
-    TaskPauseRequested,
-)
-from backend.models.task_contracts import TaskSummaryView, TaskView
+from backend.core.task_control import TaskCancelRequested, TaskPauseRequested
+from backend.models.application_errors import ConflictError, DependencyUnavailableError
 from backend.models.task_message import TaskMessageParams
-from backend.models.task_model import Task
-from backend.services.task_command_coordinator import TaskCommandCoordinator
-from backend.services.task_control_service import TaskControlService
-from backend.services.task_event_publisher import TaskEventPublisher
-from backend.services.task_lifecycle_coordinator import TaskLifecycleCoordinator
-from backend.services.task_progress_coordinator import TaskProgressCoordinator
-from backend.services.task_queue_runner import TaskQueueRunner
-from backend.services.task_queue_view import TaskQueueView
-from backend.services.task_repository import TaskRepository
-from backend.services.task_runtime_state import TaskRuntimeState
+from backend.services.task_queue_runner import QueuedExecution
 
 
 class TaskManager:
-    def __init__(
-        self,
-        *,
-        repository: TaskRepository,
-        event_publisher: TaskEventPublisher,
-        queue_view: TaskQueueView,
-        control_service: TaskControlService,
-        runtime_state: TaskRuntimeState,
-    ):
-        self.tasks: dict[str, Task] = {}
-        self._repository = repository
-        self._event_publisher = event_publisher
-        self._queue_view = queue_view
+    def __init__(self, *, state, queue_runner, progress, control_service, lifecycle, commands, work_registry=None):
+        self._state = state
+        self._queue_runner = queue_runner
+        self._progress = progress
         self._control_service = control_service
-        self._runtime_state = runtime_state
-        self._stop_requests: dict[str, str] = self._runtime_state.stop_requests
-        self._queue_runner = TaskQueueRunner(self._runtime_state)
-        # Updates are ordered per task. Independent tasks must not wait on one
-        # another's SQLite checkpoint or notification work.
-        self._task_update_locks: dict[str, asyncio.Lock] = {}
-        self._history_trim_lock = asyncio.Lock()
-        self._progress = TaskProgressCoordinator(
-            repository=repository,
-            event_publisher=event_publisher,
-            get_tasks=lambda: self.tasks,
-            serialize_task=self.serialize_summary,
-            update_task=self.update_task,
-            get_task_update_lock=self._get_task_update_lock,
-        )
-        self._lifecycle = TaskLifecycleCoordinator(
-            repository=repository,
-            event_publisher=event_publisher,
-            get_tasks=lambda: self.tasks,
-            merge_tasks=self._merge_runtime_tasks,
-            get_snapshot=self.get_tasks_snapshot,
-            start_workers=self._start_workers,
-        )
-        self._commands = TaskCommandCoordinator(
-            repository=repository,
-            event_publisher=event_publisher,
-            queue_runner=self._queue_runner,
-            progress=self._progress,
-            get_tasks=lambda: self.tasks,
-            get_task_record=self.get_task_record,
-            pause_task=self.pause_task,
-            cancel_task=self.cancel_task,
-            clear_stop_request=self.clear_stop_request,
-            discard_task_lock=self._discard_task_update_lock,
-            clear_task_locks=self._task_update_locks.clear,
-        )
+        self._lifecycle = lifecycle
+        self._commands = commands
+        self.work_registry = work_registry
+        self._shutting_down = False
+        self._admission_lock = asyncio.Lock()
+        # Existing consumers may inspect these collaborators, but state lives only in _state.
+        self._repository = state._repository
+        self._event_publisher = state._event_publisher
+        self._queue_view = state._queue_view
+        self._runtime_state = state._runtime_state
 
-    def _get_task_update_lock(self, task_id: str) -> asyncio.Lock:
-        return self._task_update_locks.setdefault(task_id, asyncio.Lock())
+    @property
+    def tasks(self):
+        return self._state.tasks
 
-    def _discard_task_update_lock(self, task_id: str) -> None:
-        lock = self._task_update_locks.get(task_id)
-        if lock is not None and not lock.locked():
-            self._task_update_locks.pop(task_id, None)
+    @tasks.setter
+    def tasks(self, records):
+        self._state.replace_tasks(records)
+
+    def _get_task_update_lock(self, task_id):
+        return self._state.get_lock(task_id)
 
     async def init_async(self):
-        """Initialize DB, load tasks, and start queue workers."""
+        self._shutting_down = False
         await self._lifecycle.init()
 
     async def warm_start_async(self):
-        """
-        Fast startup path for desktop packaging:
-        initialize the DB and queue workers immediately, then load persisted
-        tasks in the background so health checks can pass without waiting for a
-        potentially large task table to be hydrated.
-        """
+        self._shutting_down = False
         await self._lifecycle.warm_start()
 
     async def ensure_started_async(self):
-        await self._lifecycle.ensure_started()
+        if not self._shutting_down:
+            await self._lifecycle.ensure_started()
 
     async def shutdown_async(self):
-        """Stop queue workers cleanly."""
-        await self._lifecycle.stop()
+        if self._shutting_down:
+            return
+        self._shutting_down = True
+        try:
+            await self._lifecycle.shutdown(self._control_service, self._queue_runner, self._progress, self._state)
+        finally:
+            self._state.clear_locks()
 
-        await self._progress.stop_accepting_and_flush_pending()
-        await self._queue_runner.shutdown()
-        await self._progress.checkpoint_dirty()
-        await self._event_publisher.shutdown()
-        self._queue_runner.clear()
-        self._progress.reset_after_shutdown()
-        self._task_update_locks.clear()
-
-    def submit_threadsafe_update(
-        self,
-        loop: asyncio.AbstractEventLoop,
-        task_id: str,
-        **kwargs,
-    ):
+    def submit_threadsafe_update(self, loop: asyncio.AbstractEventLoop, task_id: str, **kwargs):
         return self._progress.submit_threadsafe_update(loop, task_id, **kwargs)
 
     async def drain_threadsafe_updates(self, task_id: str | None = None):
         await self._progress.drain_threadsafe_updates(task_id)
 
-    def _start_workers(self):
-        self._event_publisher.start()
-        self._queue_runner.start(self)
-
-    def _merge_runtime_tasks(self, persisted_tasks: dict[str, Task]) -> None:
-        self.tasks = {**persisted_tasks, **self.tasks}
-
     async def load_runtime_tasks(self):
         await self._lifecycle.load_runtime_tasks()
 
-    async def get_history_snapshot(self) -> list[TaskSummaryView]:
+    async def get_history_snapshot(self):
         await self.wait_until_tasks_loaded()
-        persisted_tasks = await self._repository.load_history_summaries()
-        summaries = [
-            self._queue_view.serialize_summary(
-                task,
-                running_ids=self._runtime_state.running_ids,
-                queued_ids=self._runtime_state.queued_ids,
-                queued_order=self._runtime_state.queued_order,
-            )
-            for task in persisted_tasks
-        ]
-        summaries_by_id = {summary.id: summary for summary in summaries}
-        for task in self.tasks.values():
-            summaries_by_id[task.id] = self.serialize_summary(task)
-        return sorted(
-            summaries_by_id.values(),
-            key=lambda task: (task.created_at, task.id),
-            reverse=True,
-        )
+        return await self._state.get_history_snapshot()
 
-    def serialize_summary(self, task: Task) -> TaskSummaryView:
-        return self._queue_view.serialize_summary(
-            task,
-            running_ids=self._runtime_state.running_ids,
-            queued_ids=self._runtime_state.queued_ids,
-            queued_order=self._runtime_state.queued_order,
-        )
+    def serialize_summary(self, task):
+        return self._state.serialize_summary(task)
 
-    def serialize_task(self, task: Task) -> TaskView:
-        return self._queue_view.serialize_task(
-            task,
-            running_ids=self._runtime_state.running_ids,
-            queued_ids=self._runtime_state.queued_ids,
-            queued_order=self._runtime_state.queued_order,
-        )
+    def serialize_task(self, task):
+        return self._state.serialize_task(task)
 
-    def get_queue_summary(self) -> dict:
+    def get_queue_summary(self):
         return self._queue_view.get_queue_summary(
-            self._queue_runner.max_concurrent,
-            self._runtime_state.running_ids,
-            self._runtime_state.queued_ids,
-            tasks=self.tasks,
+            self._queue_runner.max_concurrent, self._runtime_state.running_ids,
+            self._runtime_state.queued_ids, tasks=self.tasks,
         )
 
-    def get_tasks_snapshot(self) -> list[TaskSummaryView]:
-        """Return serialized list of all tasks (for WebSocket snapshot)."""
-        return [self.serialize_summary(task) for task in self.tasks.values()]
+    def get_tasks_snapshot(self):
+        return self._state.get_tasks_snapshot()
 
-    async def wait_until_tasks_loaded(self) -> None:
+    async def wait_until_tasks_loaded(self):
         await self._lifecycle.wait_until_loaded()
 
     async def _wait_for_mutation_boundary(self) -> None:
+        if self._shutting_down:
+            raise RuntimeError("Task manager is shutting down")
         await self.wait_until_tasks_loaded()
+        if self.runtime_health_error:
+            raise DependencyUnavailableError(self.runtime_health_error, code="task_runtime_unavailable")
 
-    async def create_task(
-        self,
-        task_type: str,
-        initial_message_code: str = "queued",
-        initial_message_params: TaskMessageParams | None = None,
-        request_params: dict | None = None,
-        task_name: str | None = None,
-    ) -> str:
-        await self._wait_for_mutation_boundary()
-        new_task = await self._repository.create_task(
-            task_type=task_type,
-            initial_message_code=initial_message_code,
-            initial_message_params=initial_message_params,
-            request_params=request_params,
-            task_name=task_name,
-        )
-        self.tasks[new_task.id] = new_task
-        await self._event_publisher.publish_update(self.serialize_summary(new_task))
-        return new_task.id
+    @property
+    def runtime_health_error(self):
+        return self._lifecycle.load_error or self._queue_runner.health_error
+
+    async def create_task(self, *args, **kwargs):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._state.create_task(*args, **kwargs)
+
+    async def complete_preparation(self, task_id, execution_spec, *, expected_revision=None, checkpoint=None):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            task = self.get_task(task_id)
+            if expected_revision is not None and (task is None or task.status != "paused" or task.revision != expected_revision):
+                raise ConflictError("Task changed while preparing its execution; retry the action", code="task_control_conflict")
+            if task and task.status in {"pending", "paused"}:
+                updates = {"checkpoint": checkpoint} if checkpoint is not None else {}
+                await self._state.update_task(task_id, status=task.status, execution_spec=execution_spec, **updates)
+            return self.get_task(task_id)
+
+    async def fail_preparation(self, task_id, error):
+        async with self._admission_lock:
+            task = self.get_task(task_id)
+            if task and task.status in {"pending", "paused"}:
+                status = "failed" if task.status == "pending" else "paused"
+                await self._state.update_task(task_id, status=status, error=str(error),
+                                              message_code=status, message_params={})
 
     async def enqueue_task(
         self,
@@ -212,83 +131,67 @@ class TaskManager:
         runner: Callable[[], Awaitable[None]],
         queued_message_code: str | None = None,
         queued_message_params: TaskMessageParams | None = None,
-    ) -> None:
-        await self._wait_for_mutation_boundary()
+        *, expected_status: str = "pending", expected_revision: int | None = None,
+    ) -> bool:
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._enqueue_task(task_id, runner, queued_message_code, queued_message_params,
+                                            expected_status, expected_revision)
+
+    async def _enqueue_task(self, task_id, runner, queued_message_code, queued_message_params,
+                            expected_status, expected_revision) -> bool:
         task = self.get_task(task_id)
         if not task:
             raise ValueError(f"Task not found: {task_id}")
 
+        if task.status != expected_status:
+            return False
+        if expected_revision is not None and task.revision != expected_revision:
+            raise ConflictError("Task changed while preparing its execution; retry the action", code="task_control_conflict")
         if self._queue_runner.is_running(task_id) or self._queue_runner.is_queued(task_id):
-            return
+            return False
+        if expected_status == "pending" and self.has_stop_request(task_id):
+            return False
 
         self.clear_stop_request(task_id)
-        updates = {"status": "pending", "cancelled": False}
+        updates = {"status": "pending", "cancelled": False, "error": None}
         if queued_message_code is not None:
             updates["message_code"] = queued_message_code
             updates["message_params"] = queued_message_params or {}
-        self._queue_runner.prepare_enqueue(task_id, runner)
+        execution = self._queue_runner.prepare_enqueue(task_id, runner)
         try:
             await self.update_task(task_id, **updates)
         except Exception:
             self._queue_runner.discard_task(task_id)
             raise
-        await self._queue_runner.dispatch(task_id)
+        await self._queue_runner.dispatch(execution)
         logger.info(
             f"Queued task {task_id}. "
             f"pending={self._queue_runner.queued_count()} "
             f"running={self._queue_runner.running_count()}"
         )
+        return True
 
-    async def begin_task_execution(self, task_id: str) -> bool:
-        """Move one task from persisted pending/queued state to running atomically."""
-        async with self._get_task_update_lock(task_id):
-            task = self.tasks.get(task_id)
-            if task is None or task.status != "pending":
-                return False
+    async def begin_task_execution(self, task_id: str, execution: QueuedExecution) -> bool:
+        return await self._state.begin_task_execution(task_id, execution, self._queue_runner.is_current)
 
-            require_task_status_transition(task.status, "running")
-            updated_task = await self._repository.update_task(
-                task_id,
-                cached_task=task,
-                status="running",
-                cancelled=False,
-                message_code="pipeline_starting",
-                message_params={},
-            )
-            if updated_task is None:
-                return False
+    def has_stop_request(self, task_id):
+        return self._control_service.has_stop_request(task_id)
 
-            self.tasks[task_id] = updated_task
-            self._runtime_state.unmark_queued(task_id)
-            self._runtime_state.mark_running(task_id)
-            self._progress.mark_persisted(task_id)
-            await self._event_publisher.publish_update(self.serialize_summary(updated_task))
-            await self._publish_queue_positions()
-            return True
+    def get_stop_request(self, task_id):
+        return self._control_service.get_stop_request(task_id)
 
-    def has_stop_request(self, task_id: str) -> bool:
-        return self._control_service.has_stop_request(self._stop_requests, task_id)
+    def clear_stop_request(self, task_id):
+        self._control_service.clear_stop_request(task_id)
 
-    def get_stop_request(self, task_id: str) -> str | None:
-        return self._control_service.get_stop_request(self._stop_requests, task_id)
+    def set_stop_request(self, task_id, request):
+        self._control_service.set_stop_request(task_id, request)
 
-    def clear_stop_request(self, task_id: str) -> None:
-        self._control_service.clear_stop_request(self._stop_requests, task_id)
-
-    def set_stop_request(self, task_id: str, request: str) -> None:
-        self._stop_requests[task_id] = request
-
-    def is_task_running(self, task_id: str) -> bool:
+    def is_task_running(self, task_id):
         return self._queue_runner.is_running(task_id)
 
-    async def unqueue_task(self, task_id: str) -> None:
-        self._queue_runner.unqueue(task_id)
-        await self._publish_queue_positions()
-
-    async def _publish_queue_positions(self) -> None:
-        await self._event_publisher.publish_queue_positions(
-            list(self._runtime_state.queued_order)
-        )
+    async def unqueue_task(self, task_id):
+        await self._control_service.unqueue_task(task_id)
 
     def raise_if_control_requested(self, task_id: str | None) -> None:
         if not task_id:
@@ -299,98 +202,49 @@ class TaskManager:
         if request == "cancel":
             raise TaskCancelRequested("Task cancelled by user")
 
-    async def mark_controlled_stop(
-        self,
-        task_id: str,
-        request: str | None,
-        message_code: str | None = None,
-        message_params: TaskMessageParams | None = None,
-    ):
-        await self._control_service.mark_controlled_stop(
-            self,
-            self._stop_requests,
-            task_id,
-            request,
-            message_code=message_code,
-            message_params=message_params,
-        )
+    async def mark_controlled_stop(self, task_id, request, message_code=None, message_params=None):
+        await self._control_service.mark_controlled_stop(task_id, request, message_code, message_params)
 
     async def update_task(self, task_id: str, **kwargs):
         await self.ensure_started_async()
-        if kwargs.get("status") in {"completed", "failed", "cancelled", "paused"}:
-            await self.drain_threadsafe_updates(task_id)
-        async with self._get_task_update_lock(task_id):
-            current_task = self.tasks.get(task_id)
-            incoming_status = kwargs.get("status")
-            if current_task is not None and incoming_status is not None:
-                require_task_status_transition(current_task.status, str(incoming_status))
-            updated_task = await self._repository.update_task(
-                task_id,
-                cached_task=self.tasks.get(task_id),
-                **kwargs,
-            )
-            if updated_task:
-                self.tasks[task_id] = updated_task
-                self._progress.mark_persisted(task_id)
-                pruned_task_ids: list[str] = []
-                pruned_revisions: dict[str, int] = {}
-                if updated_task.persistence_scope == "history":
-                    async with self._history_trim_lock:
-                        pruned_revisions = await self._repository.trim_history()
-                        pruned_task_ids = list(pruned_revisions)
-                        for pruned_task_id in pruned_task_ids:
-                            self.tasks.pop(pruned_task_id, None)
-                            self._progress.discard_task(pruned_task_id)
+        await self._state.update_task(task_id, **kwargs)
 
-                if task_id not in pruned_task_ids:
-                    await self._event_publisher.publish_update(
-                        self.serialize_summary(updated_task)
-                    )
-                for pruned_task_id in pruned_task_ids:
-                    await self._event_publisher.publish_delete(
-                        pruned_task_id,
-                        pruned_revisions.get(pruned_task_id, 1),
-                    )
-                    self._discard_task_update_lock(pruned_task_id)
+    async def pause_task(self, task_id):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._control_service.pause_task(task_id)
 
-    async def pause_task(self, task_id: str) -> bool:
-        await self._wait_for_mutation_boundary()
-        return await self._control_service.pause_task(self, task_id)
+    async def cancel_task(self, task_id):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._control_service.cancel_task(task_id)
 
-    async def cancel_task(self, task_id: str) -> bool:
-        await self._wait_for_mutation_boundary()
-        return await self._control_service.cancel_task(self, task_id)
+    async def delete_task(self, task_id):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._commands.delete_task(task_id)
 
-    async def delete_task(self, task_id: str) -> bool:
-        await self._wait_for_mutation_boundary()
-        return await self._commands.delete_task(task_id)
+    async def delete_all_tasks(self):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._commands.delete_all_tasks()
 
-    async def finalize_task_delete(
-        self,
-        task_id: str,
-        *,
-        delete_revision: int,
-    ) -> bool:
-        return await self._commands.finalize_task_delete(
-            task_id,
-            delete_revision=delete_revision,
-        )
+    async def pause_all_tasks(self):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._commands.pause_all_tasks()
 
-    async def delete_all_tasks(self) -> int:
-        await self._wait_for_mutation_boundary()
-        return await self._commands.delete_all_tasks()
+    async def cancel_all_tasks(self):
+        async with self._admission_lock:
+            await self._wait_for_mutation_boundary()
+            return await self._commands.cancel_all_tasks()
 
-    async def pause_all_tasks(self) -> int:
-        await self._wait_for_mutation_boundary()
-        return await self._commands.pause_all_tasks()
+    def get_task(self, task_id):
+        return self._state.get_task(task_id)
 
-    async def cancel_all_tasks(self) -> int:
-        await self._wait_for_mutation_boundary()
-        return await self._commands.cancel_all_tasks()
+    def get_active_tasks(self, task_type: str | None = None):
+        return self._state.get_active_tasks(task_type)
 
-    def get_task(self, task_id: str) -> Task | None:
-        return self.tasks.get(task_id)
-
-    async def get_task_record(self, task_id: str) -> Task | None:
+    async def get_task_record(self, task_id):
         await self.wait_until_tasks_loaded()
-        return self.tasks.get(task_id) or await self._repository.get_task(task_id)
+        return await self._state.get_task_record(task_id)

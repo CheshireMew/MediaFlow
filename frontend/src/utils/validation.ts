@@ -82,9 +82,7 @@ export function fixOverlaps(segments: SubtitleSegment[]): SubtitleSegment[] {
       const duration = current.end - current.start;
       const newEnd = Number((newStart + duration).toFixed(3));
 
-      // Mutate the clone
-      current.start = newStart;
-      current.end = newEnd;
+      sorted[i] = { ...current, start: newStart, end: newEnd };
       hasChanges = true;
     }
   }

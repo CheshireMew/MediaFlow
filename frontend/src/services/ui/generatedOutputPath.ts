@@ -89,6 +89,13 @@ function splitPathForOutput(path: string) {
   };
 }
 
+export function logicalOutputPath(path: string): string {
+  return path.replace(
+    /([\\/])\.mediaflow-tasks[\\/][^\\/]+[\\/][^\\/]+[\\/]([^\\/]+)$/,
+    "$1$2",
+  );
+}
+
 export function buildSuffixedOutputPath(
   sourcePath: string,
   suffix: string,

@@ -7,7 +7,7 @@ const DESKTOP_RUNTIME_DIRNAME = "runtime";
 const MEDIAFLOW_RUNTIME_DIR_ENV = "MEDIAFLOW_RUNTIME_DIR";
 const MEDIAFLOW_BACKEND_PORT_ENV = "PORT";
 const WINDOWS_SHARED_RUNTIME_ROOT = "D:\\Tools\\MediaFlow\\runtime";
-const DESKTOP_RUNTIME_MIGRATION_MARKER = ".runtime-migration-v2-complete.json";
+const DESKTOP_RUNTIME_MIGRATION_MARKER = ".runtime-migration-v3-complete.json";
 const MANAGED_RUNTIME_DIRECTORIES = [
   "workspace",
   "output",
@@ -144,6 +144,22 @@ async function copyLegacyOwnedPath(source: string, target: string, runtimeRoot: 
   if (sourceStats.isFile() && existsSync(target)) return;
   await ensureMigrationCapacity(source, runtimeRoot);
   await fs.mkdir(path.dirname(target), { recursive: true });
+  if (sourceStats.isFile()) {
+    const temporary = `${target}.${process.pid}.migration.tmp`;
+    try {
+      await fs.copyFile(source, temporary);
+      const file = await fs.open(temporary, "r+");
+      try { await file.sync(); } finally { await file.close(); }
+      // Publish exclusively: preserve an authoritative target created meanwhile.
+      try { await fs.link(temporary, target); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    } finally {
+      await fs.unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
+    return;
+  }
   await fs.cp(source, target, {
     recursive: true,
     force: false,
@@ -167,6 +183,16 @@ export async function migrateDesktopRuntimeData() {
 
   const legacyUserDataRoot = app.getPath("userData");
   const legacyRuntimeRoot = path.join(legacyUserDataRoot, DESKTOP_RUNTIME_DIRNAME);
+
+  // Recover installations that already have the v2 marker as well as fresh
+  // migrations. Current-runtime data wins; neither legacy source is overwritten.
+  for (const sourceRoot of [runtimeRoot, legacyRuntimeRoot]) {
+    await copyLegacyOwnedPath(
+      path.join(sourceRoot, "data", "glossary.json"),
+      path.join(runtimeRoot, "user_data", "glossary.json"),
+      runtimeRoot,
+    );
+  }
 
   if (!samePath(legacyRuntimeRoot, runtimeRoot) && existsSync(legacyRuntimeRoot)) {
     for (const directory of MANAGED_RUNTIME_DIRECTORIES) {
@@ -193,7 +219,7 @@ export async function migrateDesktopRuntimeData() {
   await fs.writeFile(
     migrationMarker,
     `${JSON.stringify({
-      version: 2,
+      version: 3,
       source: legacyRuntimeRoot,
       target: runtimeRoot,
       migrated_directories: MANAGED_RUNTIME_DIRECTORIES,

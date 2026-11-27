@@ -18,6 +18,8 @@ from backend.services.asr.core_strategies import CoreStrategies
 from backend.services.asr.engine_executor import ASREngineExecutor
 from backend.services.asr.model_manager import ModelManager
 from backend.utils.audio_processor import AudioProcessor
+from backend.services.asr.audio_preparation import AsrAudioPreparer
+from backend.services.video.media_prober import MediaInfo, MediaProber
 from backend.utils.segment_refiner import SegmentRefiner
 from backend.utils.subtitle_text_splitter import (
     HARD_WORD_LIMIT_ENGLISH,
@@ -29,13 +31,13 @@ from backend.utils.subtitle_writer import SubtitleWriter
 
 @pytest.fixture
 def asr_dependencies(monkeypatch):
-    def prepare_fake_audio(source_path, output_path):
+    def prepare_fake_audio(source_path, output_path, **kwargs):
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(Path(source_path).read_bytes())
         return output_path
 
     monkeypatch.setattr(
-        AudioProcessor,
+        AsrAudioPreparer,
         "prepare_for_transcription",
         prepare_fake_audio,
     )
@@ -74,6 +76,28 @@ def test_format_timestamp():
     assert SubtitleWriter.format_timestamp(61.5) == "00:01:01,500"
     assert SubtitleWriter.format_timestamp(3661.001) == "01:01:01,001"
 
+
+@pytest.mark.parametrize("managed_audio", [False, True])
+def test_transcription_keeps_adjacent_subtitle_and_task_history(tmp_path, managed_audio):
+    from backend.services.task_assets import task_output_path
+
+    source = tmp_path / "demo.wav"
+    audio = task_output_path(source, "download", "download") if managed_audio else source
+    audio.parent.mkdir(parents=True, exist_ok=True)
+    audio.write_bytes(b"audio")
+    versions = []
+    for task_id, text in (("first", "first transcript"), ("second", "second transcript")):
+        result = ASRService._build_result(
+            [SubtitleSegment(id="1", start=0, end=1, text=text)],
+            audio_path=str(audio), duration=1, language="en", task_id=task_id, progress_callback=None,
+        )
+        assert result.success
+        versions.append(Path(result.artifacts[0].ref.path))
+        assert (tmp_path / "demo.srt").read_text(encoding="utf-8") == versions[-1].read_text(encoding="utf-8")
+    assert versions[0] != versions[1]
+    assert "first transcript" in versions[0].read_text(encoding="utf-8")
+    assert "second transcript" in versions[1].read_text(encoding="utf-8")
+
 def test_calculate_split_points():
     # Test moved to AudioProcessor
     total_duration = 3000
@@ -104,7 +128,7 @@ def test_missing_cli_is_reported_before_audio_processing(asr_service, monkeypatc
     monkeypatch.setattr(settings, "TOOL_DIR", tmp_path / "tools")
     monkeypatch.setattr(settings, "BIN_DIR", tmp_path / "bin")
     duration = MagicMock(side_effect=AssertionError("Audio processing must not start"))
-    monkeypatch.setattr(AudioProcessor, "get_audio_duration", duration)
+    monkeypatch.setattr(MediaProber, "probe_media", duration)
 
     result = asr_service.transcribe(audio_path=str(audio), engine="cli")
 
@@ -235,7 +259,7 @@ def test_cli_transcribe_waits_for_running_prewarm_for_same_profile(
     CliPrewarmManager._cancelled_profiles.discard(resolved_key)
 
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
-    monkeypatch.setattr("backend.services.asr.service.AudioProcessor.get_audio_duration", lambda path: 3.0)
+    monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr("backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH", str(cli_path))
     monkeypatch.setattr(
         "backend.services.asr.service.SubtitleWriter.save_srt",
@@ -320,7 +344,7 @@ def test_transcribe_does_not_inject_default_initial_prompt(
     cli_path.write_bytes(b"fake-cli")
 
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
-    monkeypatch.setattr("backend.services.asr.service.AudioProcessor.get_audio_duration", lambda path: 3.0)
+    monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr(
         "backend.services.asr.service.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",
@@ -364,7 +388,7 @@ def test_cli_transcribe_stages_input_with_short_temp_filename(
     cli_path.write_bytes(b"fake")
     temp_dir = tmp_path / "runtime-temp"
 
-    monkeypatch.setattr("backend.services.asr.service.AudioProcessor.get_audio_duration", lambda path: 3.0)
+    monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr("backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH", str(cli_path))
     monkeypatch.setattr("backend.services.asr.service.settings.TEMP_DIR", temp_dir)
     monkeypatch.setattr(
@@ -414,8 +438,8 @@ def test_cli_transcribe_preserves_empty_transcript_without_disabling_vad(
     cli_path.write_bytes(b"fake-cli")
 
     monkeypatch.setattr(
-        "backend.services.asr.service.AudioProcessor.get_audio_duration",
-        lambda path: 3.0,
+        "backend.services.asr.service.MediaProber.probe_media",
+        lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1),
     )
     monkeypatch.setattr(
         "backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH",
@@ -503,7 +527,7 @@ def test_stereo_phase_analysis_uses_bounded_windows_for_long_media(
         return MagicMock(stdout="lavfi.aphasemeter.phase=-0.900000\n")
 
     monkeypatch.setattr(
-        "backend.utils.audio_processor.subprocess.run",
+        "backend.services.asr.audio_preparation.run_process",
         fake_run,
     )
 
@@ -533,7 +557,7 @@ def test_split_audio_physically_uses_precise_wav_chunks(monkeypatch, tmp_path):
         Path(cmd[-1]).write_bytes(b"wav")
         return MagicMock()
 
-    monkeypatch.setattr("backend.utils.audio_processor.subprocess.run", fake_run)
+    monkeypatch.setattr("backend.services.audio_slicing.run_process", fake_run)
 
     chunks = AudioProcessor.split_audio_physically(
         str(source),
@@ -565,7 +589,7 @@ def test_decode_audio_range_streams_only_requested_interval(monkeypatch, tmp_pat
         calls.append((cmd, kwargs))
         return MagicMock(stdout=struct.pack("<ff", -0.5, 0.25), stderr=b"")
 
-    monkeypatch.setattr("backend.utils.audio_processor.subprocess.run", fake_run)
+    monkeypatch.setattr("backend.services.audio_slicing.run_process", fake_run)
 
     audio = AudioProcessor.decode_audio_range(str(source), 600.0, 1200.0)
 
@@ -601,7 +625,7 @@ def test_extract_segment_uses_precise_wav_trim(monkeypatch, tmp_path):
         Path(cmd[-1]).write_bytes(b"wav")
         return MagicMock()
 
-    monkeypatch.setattr("backend.utils.audio_processor.subprocess.run", fake_run)
+    monkeypatch.setattr("backend.services.audio_slicing.run_process", fake_run)
 
     output = AudioProcessor.extract_segment(
         str(source),
@@ -748,7 +772,7 @@ def test_transcribe_does_not_fallback_to_internal_engine_on_pause(
     cli_path.write_bytes(b"fake-cli")
 
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
-    monkeypatch.setattr("backend.services.asr.service.AudioProcessor.get_audio_duration", lambda path: 120.0)
+    monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(120.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr(
         "backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH",
         str(cli_path),
@@ -785,7 +809,7 @@ def test_builtin_cuda_runtime_error_retries_on_cpu(
     audio_path.write_bytes(b"fake-audio")
 
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
-    monkeypatch.setattr("backend.services.asr.service.AudioProcessor.get_audio_duration", lambda path: 12.0)
+    monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(12.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr(
         "backend.services.asr.service.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",

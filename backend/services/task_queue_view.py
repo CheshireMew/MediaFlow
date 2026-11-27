@@ -5,12 +5,13 @@ from backend.contracts import task_queue_state
 from backend.models.media_contracts import TaskArtifact
 from backend.models.task_contracts import TaskSummaryView, TaskView
 from backend.models.task_model import Task
+from backend.models.task_snapshot import TaskSnapshot
 from backend.services.task_projection import primary_operation, task_artifacts
 
 
 class TaskQueueView:
     @staticmethod
-    def _value(task: Task | Mapping[str, Any], name: str, default=None):
+    def _value(task: Task | TaskSnapshot | Mapping[str, Any], name: str, default=None):
         if isinstance(task, Mapping):
             return task.get(name, default)
         return getattr(task, name, default)
@@ -26,15 +27,17 @@ class TaskQueueView:
 
     def serialize_summary(
         self,
-        task: Task | Mapping[str, Any],
+        task: Task | TaskSnapshot | Mapping[str, Any],
         *,
         running_ids: set[str],
         queued_ids: set[str],
         queued_order: list[str],
     ) -> TaskSummaryView:
-        if isinstance(task, Task) and not task.primary_operation:
-            task.primary_operation = primary_operation(task.type, task.request_params)
-            task.summary_artifacts = [
+        operation = self._value(task, "primary_operation")
+        raw_artifacts = self._value(task, "summary_artifacts", []) or []
+        if not operation and not isinstance(task, Mapping):
+            operation = primary_operation(task.type, task.request_params)
+            raw_artifacts = [
                 artifact.model_dump(mode="json")
                 for artifact in task_artifacts(
                     request_params=task.request_params,
@@ -52,7 +55,6 @@ class TaskQueueView:
             queue_state = "queued"
             queue_position = self.get_queue_position(task_id, queued_ids, queued_order)
 
-        raw_artifacts = self._value(task, "summary_artifacts", []) or []
         artifacts = [
             TaskArtifact.model_validate(artifact)
             for artifact in raw_artifacts
@@ -72,17 +74,20 @@ class TaskQueueView:
             message_params=self._value(task, "message_params", {}) or {},
             error=self._value(task, "error"),
             primary_operation=str(
-                self._value(task, "primary_operation") or self._value(task, "type")
+                operation or self._value(task, "type")
             ),
             artifacts=artifacts,
             created_at=int(self._value(task, "created_at")),
             queue_state=queue_state,
             queue_position=queue_position,
+            can_retry=bool(self._value(task, "can_retry", False)) if isinstance(task, Mapping) else (
+                status == "failed" and task.type == "pipeline" and bool((task.request_params or {}).get("steps"))
+            ),
         )
 
     def serialize_task(
         self,
-        task: Task,
+        task: Task | TaskSnapshot,
         *,
         running_ids: set[str],
         queued_ids: set[str],
@@ -106,7 +111,7 @@ class TaskQueueView:
         running_ids: set[str],
         queued_ids: set[str],
         *,
-        tasks: Mapping[str, Task] | None = None,
+        tasks: Mapping[str, Task | TaskSnapshot] | None = None,
     ) -> dict:
         if tasks is not None:
             running_ids = {

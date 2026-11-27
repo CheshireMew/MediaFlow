@@ -14,6 +14,18 @@ function loadRegions(regions: SubtitleSegment[]) {
 }
 
 describe("useEditorStore", () => {
+  it("starts a new undo group after undo and invalidates the old redo branch", () => {
+    loadRegions([{ id: "1", start: 0, end: 1, text: "A" }]);
+    const store = useEditorStore.getState();
+    store.updateRegionText("1", "B");
+    store.undo();
+    store.updateRegionText("1", "C");
+    expect(useEditorStore.getState().future).toEqual([]);
+    store.undo();
+    expect(useEditorStore.getState().document.regions[0].text).toBe("A");
+    store.redo();
+    expect(useEditorStore.getState().document.regions[0].text).toBe("C");
+  });
   beforeEach(() => {
     useEditorStore.setState({
       document: createEmptyEditorDocument(),
@@ -47,6 +59,21 @@ describe("useEditorStore", () => {
     useEditorStore.getState().deleteSegments(["1"]);
     expect(useEditorStore.getState().document.regions).toHaveLength(1);
     expect(useEditorStore.getState().document.regions[0].id).toBe("2");
+  });
+
+  it('preserves word boundaries and existing whitespace when merging, with undo', () => {
+    const regions = [
+      { id: '1', start: 0, end: 1, text: 'Hello' },
+      { id: '2', start: 1, end: 2, text: 'world' },
+      { id: '3', start: 2, end: 3, text: '!' },
+      { id: '4', start: 3, end: 4, text: '\nNext line' },
+    ];
+    loadRegions(regions);
+    useEditorStore.getState().mergeSegments(['4', '2', '1', '3']);
+    expect(useEditorStore.getState().document.regions).toHaveLength(1);
+    expect(useEditorStore.getState().document.regions[0].text).toBe('Hello world!\nNext line');
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().document.regions).toEqual(regions);
   });
 
   it("should merge subtitle text without inserting spaces", () => {
@@ -192,7 +219,10 @@ describe("useEditorStore", () => {
   it("tracks save state by revision and returns to clean after undo", () => {
     loadRegions([{ id: "1", start: 0, end: 1, text: "before" }]);
     const subtitle = { path: "E:/video.srt", name: "video.srt" };
-    useEditorStore.getState().markDocumentSaved(subtitle);
+    const state = useEditorStore.getState();
+    state.markDocumentSaved(subtitle, {
+      session: state.documentSession, revision: state.document.revision, operation: 1,
+    });
     expect(isEditorDocumentDirty(useEditorStore.getState().document)).toBe(false);
 
     useEditorStore.getState().updateRegionText("1", "after");

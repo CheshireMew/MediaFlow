@@ -27,7 +27,7 @@
     "expand": { "tooltip": "Show execution details" },
     "collapse": { "tooltip": "Hide execution details" }
   },
-  "progress": { "label": "Task progress" },
+  "progress": { "label": "Workflow stage progress" },
   "trace": {
     "title": "Execution trace",
     "error": "Error: {{error}}",
@@ -87,7 +87,6 @@
     "resumed": "Task resumed",
     "already_running": "Task is already running",
     "already_active": "An identical task is already active",
-    "execution_spec_missing": "Task execution configuration is missing",
     "pipeline_starting": "Starting pipeline…",
     "pipeline_step_running": "Running step: {{step}}",
     "pipeline_step_failed": "Step failed: {{step}}",

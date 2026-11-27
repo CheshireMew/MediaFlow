@@ -40,26 +40,34 @@ def main():
         raise SystemExit(1) from exc
 
     from backend.config import settings
+    from backend.runtime.logging_config import configure_console_logging, uvicorn_logging_config
+
+    configure_console_logging()
 
     # Critical: Force ProactorEventLoop on Windows BEFORE uvicorn starts
     if sys.platform == "win32":
-        print(" [System] Enforcing WindowsProactorEventLoopPolicy for Playwright compatibility...")
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
     try:
         # Run Uvicorn via API, not CLI, to ensure our policy sticks
-        uvicorn.run(
-            "backend.main:app", 
-            host=settings.HOST, 
-            port=settings.PORT, 
-            reload=False # Disable reload to ensure Policy sticks in the main process
-        )
-    except (KeyboardInterrupt, SystemExit):
+        server = uvicorn.Server(uvicorn.Config(
+            "backend.main:app", host=settings.HOST, port=settings.PORT, reload=False,
+            log_config=uvicorn_logging_config(),
+        ))
+        if os.environ.get("MEDIAFLOW_DESKTOP_CONTROL") == "1":
+            from backend.runtime.desktop_control import start_desktop_control
+
+            start_desktop_control(server, sys.stdin)
+        server.run()
+        if server.lifespan.shutdown_failed or server.lifespan.startup_failed:
+            raise RuntimeError("Backend lifespan did not complete successfully")
+    except KeyboardInterrupt:
         pass
     except Exception as e:
         # Only print if it's not a cancellation
         if "CancelledError" not in str(type(e)):
             print(f"Server error: {e}")
+        raise
 
 if __name__ == "__main__":
     main()

@@ -147,6 +147,7 @@ container = ServiceContainer()
 
 # Service keys shared by assembly and runtime access.
 class Services:
+    OWNED_WORK = ServiceKey("owned_work")
     TASK_MANAGER = ServiceKey("task_manager")
     TASK_ORCHESTRATOR = ServiceKey("task_orchestrator")
     TASK_REQUEST_DEDUPLICATOR = ServiceKey("task_request_deduplicator")
@@ -156,6 +157,7 @@ class Services:
     ASR = ServiceKey("asr")
     DOWNLOADER = ServiceKey("downloader")
     LLM_TRANSLATOR = ServiceKey("llm_translator")
+    LLM_CLIENTS = ServiceKey("llm_clients")
     BROWSER = ServiceKey("browser")
     SNIFFER = ServiceKey("sniffer")
     SETTINGS_MANAGER = ServiceKey("settings_manager")

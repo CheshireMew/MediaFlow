@@ -1,10 +1,33 @@
 import subprocess
+import json
 
 import pytest
 from pydantic import ValidationError
 
 from backend.config import settings
 from backend.models.pipeline_contracts import PipelineRequest
+
+
+def test_preview_progress_endpoint_streams_the_final_media_reference(isolated_api_client, tmp_path, monkeypatch):
+    from backend.application import editor_service
+    from backend.models.media_contracts import MediaReference
+
+    source = tmp_path / 'source.mp4'
+    source.write_bytes(b'controlled preview input')
+    reference = MediaReference(path=str(source), name=source.name)
+    def prepare(_path, *, progress_callback):
+        progress_callback('converting', 40)
+        return reference, reference, False
+    monkeypatch.setattr(editor_service, 'resolve_editor_preview_media', prepare)
+    response = isolated_api_client.post('/api/v1/editor/preview/media/source/events', json={
+        'video_ref': reference.model_dump(mode='json', exclude_none=True),
+    })
+    assert response.status_code == 200
+    assert response.headers['content-type'].startswith('application/x-ndjson')
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert events[0]['event'] == 'progress'
+    assert events[-1]['event'] == 'result'
+    assert events[-1]['result']['media_ref']['path'] == str(source)
 
 
 @pytest.mark.parametrize(

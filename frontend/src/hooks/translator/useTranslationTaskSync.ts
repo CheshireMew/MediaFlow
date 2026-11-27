@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
+import { useTaskDetailDemand } from '../../context/taskDetailsContext';
 
 import type { Task } from "../../types/task";
+import { hasCurrentTaskDetails } from "../../services/tasks/taskRuntimeState";
 import type { SubtitleSegment } from "../../types/task";
 import type {
   TranslatorExecutionMode,
   TranslatorMode,
+  TranslatorTaskResult,
 } from "../../stores/translatorStore";
 import type { NullableExecutionMode } from "../../services/domain";
 import {
@@ -24,17 +27,17 @@ type UseTranslationTaskSyncParams = {
   tasks: Task[];
   tasksSettled: boolean;
   sourceFileRef: MediaReference | null;
+  sourceSegments?: SubtitleSegment[];
   mode: TranslatorMode;
   taskId: string | null;
   currentTargetSegments: SubtitleSegment[];
+  applyTaskResult: (result: TranslatorTaskResult) => void;
   setTaskId: (id: string | null) => void;
   setLocalError: (error: string | null) => void;
   setExecutionMode: (mode: NullableExecutionMode) => void;
-  setTargetSegments: (segments: SubtitleSegment[]) => void;
   setSourceFileRef: (reference: MediaReference | null) => void;
   setTargetSubtitleRef: (reference: MediaReference | null) => void;
   setActiveMode: (mode: TranslatorExecutionMode | null) => void;
-  setResultMode: (mode: TranslatorExecutionMode | null) => void;
   activeTaskModeRef: React.MutableRefObject<TranslatorExecutionMode>;
   previousTranslateModeRef: React.MutableRefObject<TranslatorMode>;
 };
@@ -43,26 +46,54 @@ export function useTranslationTaskSync({
   tasks,
   tasksSettled,
   sourceFileRef,
+  sourceSegments,
   mode,
   taskId,
   currentTargetSegments,
+  applyTaskResult,
   setTaskId,
   setLocalError,
   setExecutionMode,
-  setTargetSegments,
   setSourceFileRef,
   setTargetSubtitleRef,
   setActiveMode,
-  setResultMode,
   activeTaskModeRef,
   previousTranslateModeRef,
 }: UseTranslationTaskSyncParams) {
-  const recoveredCompletedTaskIdRef = useRef<string | null>(null);
+  const matchingResult = findCompletedTranslationTask(tasks, sourceFileRef, sourceSegments);
+  const matchingActive = findActiveTranslationTask(tasks, sourceFileRef, sourceSegments);
+  const detailCandidate = !taskId ? tasks.find(task => {
+    if (task.primary_operation !== 'translate' || hasCurrentTaskDetails(task)) return false;
+    if (getTranslationTaskMediaRefs(task).sourceSubtitleRef?.path !== sourceFileRef?.path) return false;
+    if (task.status === 'pending' || task.status === 'running' || task.status === 'paused') return !matchingActive;
+    return task.status === 'completed' && !currentTargetSegments.length && !matchingResult;
+  }) : undefined;
+  useTaskDetailDemand([taskId, detailCandidate?.id]);
+  const applyCompletedTask = useCallback((task: Task) => {
+    if (!hasCurrentTaskDetails(task)) return;
+    const output = getTranslationTaskOutput(task);
+    if (!output || output.segments.length === 0) {
+      setTaskId(task.id);
+      setLocalError(MISSING_TRANSLATION_RESULT_ERROR);
+      setExecutionMode("task_submission");
+      setActiveMode(null);
+      return;
+    }
+    const refs = getTranslationTaskMediaRefs(task);
+    applyTaskResult({
+      key: `${task.id}:${task.revision ?? 0}`,
+      taskId: task.id,
+      segments: output.segments,
+      ...refs,
+      mode: getTranslationTaskMode(task) ?? activeTaskModeRef.current,
+    });
+    setExecutionMode("task_submission");
+  }, [activeTaskModeRef, applyTaskResult, setActiveMode, setExecutionMode, setLocalError, setTaskId]);
 
   useEffect(() => {
     if (taskId) return;
 
-    const runningTask = findActiveTranslationTask(tasks, sourceFileRef);
+    const runningTask = findActiveTranslationTask(tasks, sourceFileRef, sourceSegments);
     if (!runningTask) return;
 
     const taskMode = getTranslationTaskMode(runningTask);
@@ -91,6 +122,7 @@ export function useTranslationTaskSync({
     setTaskId,
     setTargetSubtitleRef,
     sourceFileRef,
+    sourceSegments,
     taskId,
     tasks,
   ]);
@@ -100,53 +132,12 @@ export function useTranslationTaskSync({
       return;
     }
 
-    const completedTask = findCompletedTranslationTask(tasks, sourceFileRef);
+    const completedTask = findCompletedTranslationTask(tasks, sourceFileRef, sourceSegments);
     if (!completedTask) {
       return;
     }
-    if (recoveredCompletedTaskIdRef.current === completedTask.id) {
-      return;
-    }
-    recoveredCompletedTaskIdRef.current = completedTask.id;
-
-    const translationOutput = getTranslationTaskOutput(completedTask);
-    if (!translationOutput || translationOutput.segments.length === 0) {
-      setTaskId(completedTask.id);
-      setLocalError(MISSING_TRANSLATION_RESULT_ERROR);
-      setExecutionMode("task_submission");
-      return;
-    }
-    const segments = translationOutput.segments;
-
-    const taskMediaRefs = getTranslationTaskMediaRefs(completedTask);
-    const completedTaskMode =
-      getTranslationTaskMode(completedTask) ?? activeTaskModeRef.current;
-    setTargetSegments(segments);
-    if (taskMediaRefs.sourceSubtitleRef) {
-      setSourceFileRef(taskMediaRefs.sourceSubtitleRef);
-    }
-    setTargetSubtitleRef(taskMediaRefs.targetSubtitleRef);
-    setResultMode(completedTaskMode);
-    setTaskId(completedTask.id);
-    setLocalError(null);
-    setExecutionMode("task_submission");
-    setActiveMode(null);
-  }, [
-    activeTaskModeRef,
-    currentTargetSegments.length,
-    setActiveMode,
-    setExecutionMode,
-    setLocalError,
-    setResultMode,
-    setSourceFileRef,
-    setTargetSegments,
-    setTargetSubtitleRef,
-    setTaskId,
-    sourceFileRef,
-    taskId,
-    tasks,
-    tasksSettled,
-  ]);
+    applyCompletedTask(completedTask);
+  }, [applyCompletedTask, currentTargetSegments.length, sourceFileRef, sourceSegments, taskId, tasks, tasksSettled]);
 
   useEffect(() => {
     if (!taskId) return;
@@ -163,7 +154,6 @@ export function useTranslationTaskSync({
     }
 
     const taskMode = getTranslationTaskMode(task);
-    const taskMediaRefs = getTranslationTaskMediaRefs(task);
     if (taskMode) {
       activeTaskModeRef.current = taskMode;
     }
@@ -180,25 +170,7 @@ export function useTranslationTaskSync({
     }
 
     if (task.status === "completed") {
-      const translationOutput = getTranslationTaskOutput(task);
-      if (!translationOutput || translationOutput.segments.length === 0) {
-        setLocalError(MISSING_TRANSLATION_RESULT_ERROR);
-        setExecutionMode("task_submission");
-        setActiveMode(null);
-        return;
-      }
-      const segments = translationOutput.segments;
-      const completedTaskMode =
-        getTranslationTaskMode(task) ?? activeTaskModeRef.current;
-      setTargetSegments(segments);
-      if (taskMediaRefs.sourceSubtitleRef) {
-        setSourceFileRef(taskMediaRefs.sourceSubtitleRef);
-      }
-      setTargetSubtitleRef(taskMediaRefs.targetSubtitleRef);
-      setResultMode(completedTaskMode);
-      setLocalError(null);
-      setExecutionMode("task_submission");
-      setActiveMode(null);
+      applyCompletedTask(task);
       return;
     }
 
@@ -207,18 +179,6 @@ export function useTranslationTaskSync({
       setActiveMode(null);
       setExecutionMode("task_submission");
     }
-  }, [
-    activeTaskModeRef,
-    tasksSettled,
-    setActiveMode,
-    setLocalError,
-    setExecutionMode,
-    setResultMode,
-    setSourceFileRef,
-    setTargetSegments,
-    setTargetSubtitleRef,
-    setTaskId,
-    taskId,
-    tasks,
-  ]);
+  }, [activeTaskModeRef, applyCompletedTask, tasksSettled, setActiveMode, setLocalError,
+    setExecutionMode, setTaskId, taskId, tasks]);
 }

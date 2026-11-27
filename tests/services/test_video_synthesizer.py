@@ -1,8 +1,10 @@
 import subprocess
 
+import ffmpeg
 import pytest
 
 from backend.config import settings
+from backend.core.task_control import TaskCancelRequested
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.services.video.encoder_config import EncoderConfigResolver
 from backend.services.video.ffmpeg_runner import FfmpegRunner
@@ -10,6 +12,26 @@ from backend.services.video.filter_graph_builder import FilterGraphBuilder
 from backend.services.video.media_prober import MediaProber
 from backend.services.video.synthesis import SynthesisOrchestrator
 from backend.services.video.timeline import resolve_media_export_timeline
+
+
+@pytest.mark.parametrize("failure", [OSError, TaskCancelRequested])
+def test_failed_video_publication_preserves_target_and_cleans_staging(tmp_path, monkeypatch, failure):
+    from backend.utils import atomic_files
+
+    target = tmp_path / "export.mp4"
+    target.write_bytes(b"previous complete video")
+
+    def fail_replace(*_args):
+        raise failure("publication interrupted")
+
+    monkeypatch.setattr(atomic_files.os, "replace", fail_replace)
+    with pytest.raises(failure, match="publication interrupted"):
+        FfmpegRunner().run(
+            ffmpeg.input("color=c=blue:s=128x128:d=0.1", f="lavfi").video,
+            None, str(target), {"vcodec": "libx264", "pix_fmt": "yuv420p"}, 0.1, None,
+        )
+    assert target.read_bytes() == b"previous complete video"
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_synthesis_orchestrator_succeeds_for_video_without_audio(tmp_path):

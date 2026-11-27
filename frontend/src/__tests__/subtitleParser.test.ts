@@ -50,7 +50,7 @@ Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Second line`;
     id: "1",
     start: 1.2,
     end: 2.8,
-    text: "Hello world",
+    text: "Hello\nworld",
   });
   expect(parsed[1].text).toBe("Second line");
 });

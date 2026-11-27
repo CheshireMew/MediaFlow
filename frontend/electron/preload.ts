@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   openFile: (request: OpenFileDialogRequest) =>
     ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.openFile, request),
   readFile: (filePath: string) => ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.readTextFile, filePath),
+  readFileSnapshot: (filePath: string) => ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.readTextFileSnapshot, filePath),
+  writeFileIfUnchanged: (filePath: string, content: string, expectedVersion: string | null) =>
+    ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.writeTextFileIfUnchanged, filePath, content, expectedVersion),
   showSaveDialog: (options: SaveFileDialogRequest) =>
     ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.saveFileDialog, options),
   selectDirectory: (request?: SelectDirectoryRequest) =>

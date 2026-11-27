@@ -12,6 +12,7 @@ import {
 import { settingsService } from "../../services/domain";
 import { smartSplitSubtitleSegments } from "../../utils/subtitleSmartSplit";
 import { toast } from "../../utils/toast";
+import { captureEditorDocumentVersion } from "./editorDocumentLoad";
 
 // ─── Types ──────────────────────────────────────────────────────
 interface UseEditorActionsArgs {
@@ -33,7 +34,7 @@ interface UseEditorActionsReturn {
 }
 
 export function resolveSubtitleReferenceForSavedPath(params: {
-  video: MediaReference;
+  video: MediaReference | null;
   subtitle: MediaReference | null;
   savedPath: string | boolean;
 }): MediaReference {
@@ -49,6 +50,7 @@ export function resolveSubtitleReferenceForSavedPath(params: {
     return subtitle;
   }
 
+  if (!video) throw new Error("The saved subtitle did not return a file path");
   const subtitlePath = video.path.replace(/\.[^.]+$/, ".srt");
   return mediaReferenceFromPath(subtitlePath)!;
 }
@@ -81,8 +83,6 @@ export function useEditorActions({
   }, [saveSubtitleFile, regions, t]);
 
   const handleTranslate = useCallback(async () => {
-    if (!video) return;
-
     let savedPath: string | boolean = false;
 
     // 1. Force Save FIRST
@@ -122,8 +122,10 @@ export function useEditorActions({
     }
 
     setIsSmartSplitting(true);
+    const isCurrent = captureEditorDocumentVersion();
     try {
       const textLimit = await settingsService.getSmartSplitTextLimit();
+      if (!isCurrent()) return;
       const { segments, splitCount } = smartSplitSubtitleSegments(regions, {
         textLimit,
       });

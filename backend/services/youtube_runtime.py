@@ -48,6 +48,9 @@ def youtube_options() -> dict:
         # An in-app yt-dlp upgrade may require a newer EJS than the bundled copy.
         # yt-dlp checks the required version and caches the official matching scripts.
         "remote_components": {"ejs:github"},
+        # Match yt-dlp's new default: recent web players break EJS challenge
+        # solving on older compatible releases (yt-dlp/yt-dlp#18123).
+        "extractor_args": {"youtube": {"player_js_variant": ["tv"]}},
     }
     runtimes = {}
     for name in ("deno", "node"):
@@ -60,9 +63,7 @@ def youtube_options() -> dict:
     server = root / f"bgutil-{PROVIDER_VERSION}" / "server"
     if (server / "build" / "generate_once.js").is_file() and "node" in runtimes:
         # These are temporary playback attestations, not account cookies.
-        opts["extractor_args"] = {
-            "youtube": {"player_client": ["mweb"]},
-            "youtubepot-bgutilscript": {"server_home": [str(server)]},
-        }
+        opts["extractor_args"]["youtube"]["player_client"] = ["mweb"]
+        opts["extractor_args"]["youtubepot-bgutilscript"] = {"server_home": [str(server)]}
         os.environ.setdefault("XDG_CACHE_HOME", str(settings.CACHE_DIR))
     return opts

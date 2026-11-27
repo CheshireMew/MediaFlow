@@ -12,6 +12,7 @@ def create_media_ref(
     *,
     role: Optional[str] = None,
     origin: str = "task",
+    source_path: str | None = None,
 ) -> Optional[MediaReference]:
     if not file_path or not isinstance(file_path, str):
         return None
@@ -34,4 +35,5 @@ def create_media_ref(
         media_kind=media_kind,
         role=role,
         origin=origin,
+        source_path=source_path,
     )

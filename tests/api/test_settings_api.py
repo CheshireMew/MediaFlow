@@ -1,6 +1,11 @@
+import pytest
+
 from backend.api.v1.settings import ProviderConnectionRequest
 from backend.application.settings_service import SettingsApplicationService
-from backend.services.runtime_diagnostics import CudaReadinessResponse, RuntimeDependencyCheck
+from backend.services.runtime_diagnostics import (
+    CudaReadinessResponse,
+    RuntimeDependencyCheck,
+)
 
 
 def test_test_provider_connection_requires_fields():
@@ -37,6 +42,9 @@ def test_test_provider_connection_uses_openai_client(monkeypatch):
             calls["client_kwargs"] = kwargs
             self.chat = FakeChat()
 
+        def close(self):
+            calls["closed"] = True
+
     monkeypatch.setattr("backend.application.settings_service.OpenAI", FakeClient)
 
     request = ProviderConnectionRequest(
@@ -56,6 +64,29 @@ def test_test_provider_connection_uses_openai_client(monkeypatch):
     assert calls["client_kwargs"]["api_key"] == "secret"
     assert calls["kwargs"]["model"] == "gpt-test"
     assert calls["kwargs"]["max_tokens"] == 3
+    assert calls["closed"] is True
+
+
+def test_provider_connection_closes_the_client_when_the_request_fails(monkeypatch):
+    from types import SimpleNamespace
+    closed = []
+
+    class Client:
+        def __init__(self, **_kwargs):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.fail))
+
+        def fail(self, **_kwargs):
+            raise RuntimeError("provider failed")
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr("backend.application.settings_service.OpenAI", Client)
+    with pytest.raises(RuntimeError, match="provider failed"):
+        SettingsApplicationService(object()).test_provider_connection(
+            base_url="https://example.invalid", api_key="key", model="model",
+        )
+    assert closed == [True]
 
 
 def test_cuda_readiness_endpoint(client, monkeypatch):

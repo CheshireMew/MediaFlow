@@ -67,7 +67,7 @@ type SegmentRowData = {
         label: string,
         subtitlePath?: string | null,
     ) => void;
-    onUpdateTarget: (index: number, text: string) => void;
+    onUpdateTarget: (index: number, text: string, source: SubtitleSegment[], segment: SubtitleSegment) => void;
     sourceSegments: SubtitleSegment[];
     sourceSubtitlePath?: string | null;
     targetSegments: SubtitleSegment[];
@@ -77,46 +77,49 @@ type SegmentRowData = {
 function EditableTargetText({
     index,
     segment,
+    sourceSegments,
     label,
     onCommit,
 }: {
     index: number;
     segment: SubtitleSegment;
+    sourceSegments: SubtitleSegment[];
     label: string;
-    onCommit: (index: number, text: string) => void;
+    onCommit: SegmentRowData['onUpdateTarget'];
 }) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [draft, setDraft] = useState(segment.text);
     const latestDraftRef = useRef(segment.text);
     const committedTextRef = useRef(segment.text);
     const commitHandlerRef = useRef(onCommit);
-    const indexRef = useRef(index);
+    const bindingRef = useRef({ index, segment, sourceSegments });
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         commitHandlerRef.current = onCommit;
-        indexRef.current = index;
-    }, [index, onCommit]);
+    }, [onCommit]);
 
-    useEffect(() => {
-        if (segment.text === committedTextRef.current) return;
+    useLayoutEffect(() => {
+        const previous = bindingRef.current;
+        bindingRef.current = { index, segment, sourceSegments };
+        if (previous.segment === segment && previous.sourceSegments === sourceSegments) return;
         committedTextRef.current = segment.text;
-        if (document.activeElement === textareaRef.current) return;
+        latestDraftRef.current = segment.text;
         let cancelled = false;
         queueMicrotask(() => {
             if (cancelled) return;
-            latestDraftRef.current = segment.text;
             setDraft(segment.text);
         });
         return () => {
             cancelled = true;
         };
-    }, [segment.text]);
+    }, [index, segment, sourceSegments]);
 
     const commitDraft = useCallback(() => {
         const text = latestDraftRef.current;
         if (text === committedTextRef.current) return;
         committedTextRef.current = text;
-        commitHandlerRef.current(indexRef.current, text);
+        const binding = bindingRef.current;
+        commitHandlerRef.current(binding.index, text, binding.sourceSegments, binding.segment);
     }, []);
 
     useEffect(() => {
@@ -225,6 +228,7 @@ function SegmentRowComponent({
                             <EditableTargetText
                                 index={index}
                                 segment={tgtSeg}
+                                sourceSegments={sourceSegments}
                                 label={labels.targetLabel}
                                 onCommit={onUpdateTarget}
                             />
@@ -251,6 +255,15 @@ export const SegmentsTable = ({
     targetSubtitlePath,
 }: SegmentsTableProps) => {
     const { t } = useTranslation('translator');
+    const currentDocument = useRef({ sourceSegments, targetSegments, onUpdateTarget });
+    useLayoutEffect(() => {
+        currentDocument.current = { sourceSegments, targetSegments, onUpdateTarget };
+    }, [onUpdateTarget, sourceSegments, targetSegments]);
+    const commitTarget = useCallback<SegmentRowData['onUpdateTarget']>((index, text, source, segment) => {
+        const current = currentDocument.current;
+        if (current.sourceSegments !== source || current.targetSegments[index] !== segment) return;
+        current.onUpdateTarget(index, text);
+    }, []);
     const rowCount = Math.max(sourceSegments.length, targetSegments.length);
     const dynamicRowHeight = useDynamicRowHeight({
         defaultRowHeight: 118,
@@ -303,7 +316,7 @@ export const SegmentsTable = ({
         onColumnContextMenu: (event, label, subtitlePath) => {
             handleSubtitleColumnContextMenu(event, { label, subtitlePath });
         },
-        onUpdateTarget,
+        onUpdateTarget: commitTarget,
         sourceSegments,
         sourceSubtitlePath,
         targetSegments,
@@ -311,7 +324,7 @@ export const SegmentsTable = ({
     }), [
         handleSubtitleColumnContextMenu,
         labels,
-        onUpdateTarget,
+        commitTarget,
         sourceSegments,
         sourceSubtitlePath,
         targetSegments,

@@ -33,6 +33,18 @@ class EditorPreviewMediaResponse(BaseModel):
     remuxed: bool
 
 
+class EditorPreviewProgress(BaseModel):
+    phase: Literal["probing", "converting"]
+    progress: float = Field(default=0, ge=0, le=100)
+
+
+class EditorPreviewEvent(BaseModel):
+    event: Literal["progress", "result", "error"]
+    progress: EditorPreviewProgress | None = None
+    result: EditorPreviewMediaResponse | None = None
+    message: str | None = None
+
+
 class ImagePreviewResponse(BaseModel):
     png_path: str
     data_url: str

@@ -3,6 +3,7 @@ import queue
 import threading
 import time
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +15,8 @@ from backend.models.media_contracts import MediaReference, TaskArtifact, TaskRes
 from backend.models.task_contracts import TaskSummaryView
 from backend.models.task_result_contracts import PipelineOutputs, TranscriptionOutput
 from backend.services.task_event_publisher import TaskEventPublisher
+from fastapi import FastAPI, WebSocketDisconnect
+from backend.api.v1.ws import create_router
 
 
 class SlowMockASR:
@@ -46,6 +49,7 @@ class SlowMockASR:
                     {"percent": round(percent, 1)},
                 )
 
+        Path(output_path).write_text("1\n00:00:00,000 --> 00:00:01,000\nok\n", encoding="utf-8")
         return TaskResult(
             success=True,
             artifacts=[
@@ -195,6 +199,61 @@ def test_websocket_connection(isolated_api_client: TestClient):
             break
         time.sleep(0.01)
     assert len(notifier.active_connections) == 0
+
+
+@pytest.mark.parametrize("send_error", [WebSocketDisconnect(), RuntimeError("snapshot failed")])
+def test_initial_socket_disconnect_is_quiet_and_real_snapshot_failure_is_logged_once(monkeypatch, send_error):
+    socket_log = MagicMock()
+    notifier_log = MagicMock()
+    monkeypatch.setattr("loguru.logger", socket_log)
+    monkeypatch.setattr("backend.core.ws_notifier.logger", notifier_log)
+    notifier = WebSocketNotifier()
+    original_connect = notifier.connect
+
+    async def connect(websocket):
+        await original_connect(websocket)
+        websocket.send_json = AsyncMock(side_effect=send_error)
+
+    monkeypatch.setattr(notifier, "connect", connect)
+    disconnected = threading.Event()
+    original_disconnect = notifier.disconnect
+
+    def disconnect(websocket):
+        original_disconnect(websocket)
+        disconnected.set()
+
+    monkeypatch.setattr(notifier, "disconnect", disconnect)
+    task_manager = MagicMock()
+    task_manager.ensure_started_async = AsyncMock()
+    task_manager.get_tasks_snapshot.return_value = []
+    app = FastAPI()
+    app.include_router(create_router(notifier=notifier, task_manager=task_manager))
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/tasks") as websocket:
+            assert disconnected.wait(2)
+            websocket.close()
+    assert notifier.active_connections == []
+    notifier_log.error.assert_not_called()
+    if isinstance(send_error, WebSocketDisconnect):
+        socket_log.error.assert_not_called()
+    else:
+        socket_log.error.assert_called_once()
+        assert "snapshot failed" in socket_log.error.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_broadcast_removes_closed_client_without_error_or_warning(monkeypatch):
+    sink = MagicMock()
+    monkeypatch.setattr("backend.core.ws_notifier.logger", sink)
+    websocket = MagicMock()
+    websocket.accept = AsyncMock()
+    websocket.send_json = AsyncMock(side_effect=WebSocketDisconnect())
+    notifier = WebSocketNotifier()
+    await notifier.connect(websocket)
+    await notifier.broadcast({"type": "queue_positions", "positions": {}})
+    assert notifier.active_connections == []
+    sink.warning.assert_not_called()
+    sink.error.assert_not_called()
 
 @pytest.mark.asyncio
 async def test_task_update_broadcast():

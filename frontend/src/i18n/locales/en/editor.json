@@ -22,7 +22,7 @@
     "exportRequiresVideoTooltip": "Open a video before exporting",
     "exportButton": "Export",
     "saveButton": "Save",
-    "saveRequiresVideoTooltip": "Open media before saving subtitles",
+    "saveRequiresVideoTooltip": "Open a subtitle file or add subtitle text first",
     "saveAsTooltip": "Save As..."
   },
   "document": {
@@ -33,10 +33,12 @@
     "unsupportedSubtitle": "Only SRT subtitle files are supported in the editor.",
     "invalidSubtitle": "The subtitle file could not be parsed. Choose a valid SRT file.",
     "loadSubtitleError": "The subtitle file could not be loaded.",
+    "previewLoadError": "Unable to load media preview. Try again.",
     "missingVideoForSave": "Open a video before saving subtitles.",
     "subtitleFileFilter": "Subtitle files",
     "saveSuccess": "Subtitles saved to {{path}}",
     "saveError": "Subtitles could not be saved.",
+    "externalChange": "The subtitle changed on disk. Your edits are kept and the external file was not overwritten. Save As or reopen the subtitle.",
     "saveBeforeTranslateError": "Save the subtitles before sending them to translation."
   },
   "detailEditor": {
@@ -123,15 +125,20 @@
     "play": "Play",
     "pause": "Pause",
     "seek": "Playback position",
+    "seekShortcuts": "← / →: seek 5 seconds; Shift + ← / →: 30 seconds; J / L: 10 seconds; Home / End: start / end; 0–9: jump to 0%–90%",
     "playbackRate": "Playback speed",
     "normalSpeed": "Normal",
     "mute": "Mute",
     "unmute": "Unmute",
     "volume": "Volume",
+    "volumeShortcuts": "Volume (↑ / ↓: adjust 5%; M: mute / unmute)",
     "fullscreen": "Enter fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "mediaFailed": "Media failed to load",
     "noMedia": "No media loaded",
+    "probing": "Checking media…",
+    "converting": "Preparing playable preview…",
+    "cancelPreparation": "Cancel import",
     "openMedia": "Open Media",
     "replaceMedia": "Choose Another Media File",
     "dropHint": "Or drop a media file here"

@@ -51,6 +51,7 @@ export const createHistorySlice: StateCreator<
             },
             ...state.future,
           ],
+          revisionClock: state.revisionClock + 1,
         };
       }
       return {};
@@ -81,6 +82,7 @@ export const createHistorySlice: StateCreator<
           },
           past: newPast,
           future: newFuture,
+          revisionClock: state.revisionClock + 1,
         };
       }
       return {};

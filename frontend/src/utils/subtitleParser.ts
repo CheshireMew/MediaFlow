@@ -6,7 +6,7 @@ import type { SubtitleSegment } from "../types/task";
 function parseTimestamp(timestamp: string): number | null {
   const match = timestamp
     .trim()
-    .match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{2,3})$/);
+    .match(/^(?:(\d+):)?(\d{2}):(\d{2})[,.](\d{1,3})$/);
   if (!match) return null;
 
   const hours = Number(match[1] ?? 0);
@@ -21,19 +21,20 @@ function parseTimestamp(timestamp: string): number | null {
 
 function normalizeSubtitleText(text: string): string {
   return text
-    .replace(/\{[^}]*\}/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\{\\[^}]*\}/g, "")
     .replace(/\\N/gi, "\n")
     .replace(/\\n/g, "\n")
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
-    .join(" ")
+    .join("\n")
     .trim();
 }
 
 function parseTimestampLine(line: string): { start: number; end: number } | null {
   const match = line.match(
-    /((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{2,3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{2,3})/,
+    /((?:\d+:)?\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*((?:\d+:)?\d{2}:\d{2}[,.]\d{1,3})/,
   );
   if (!match) return null;
 
@@ -49,7 +50,7 @@ function parseTimestampLine(line: string): { start: number; end: number } | null
  * Supports comma (,) and period (.) as millisecond separators.
  */
 export function parseSRT(content: string): SubtitleSegment[] {
-  const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const blocks = normalized.trim().split(/\n\s*\n/);
 
   const segments: SubtitleSegment[] = [];
@@ -59,7 +60,7 @@ export function parseSRT(content: string): SubtitleSegment[] {
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
-    if (lines.length === 0) continue;
+    if (lines.length === 0 || /^(NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0])) continue;
 
     const timeLineIdx = lines.findIndex((line) => line.includes("-->"));
     if (timeLineIdx === -1) continue;
@@ -82,7 +83,7 @@ export function parseSRT(content: string): SubtitleSegment[] {
 }
 
 export function parseASS(content: string): SubtitleSegment[] {
-  const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const lines = normalized.split("\n");
   const segments: SubtitleSegment[] = [];
 
@@ -157,11 +158,13 @@ export function parseSubtitleContent(
  * Format seconds to SRT timestamp format (HH:MM:SS,mmm)
  */
 export function formatSRTTime(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
+  if (!Number.isFinite(seconds)) throw new Error("Subtitle timestamp must be finite");
+  const totalMs = Math.floor(Math.max(0, seconds) * 1000 + 0.5);
+  const h = Math.floor(totalMs / 3_600_000);
+  const m = Math.floor(totalMs / 60_000) % 60;
+  const sec = Math.floor(totalMs / 1000) % 60;
+  const ms = totalMs % 1000;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
 }
 
 /**

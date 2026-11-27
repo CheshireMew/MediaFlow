@@ -1,6 +1,6 @@
 {
   "task_contract_version": 10,
-  "desktop_bridge_contract_version": 6,
+  "desktop_bridge_contract_version": 7,
   "task_statuses": [
     "pending",
     "running",
@@ -43,7 +43,6 @@
     "resumed",
     "already_running",
     "already_active",
-    "execution_spec_missing",
     "pipeline_starting",
     "pipeline_step_running",
     "pipeline_step_failed",

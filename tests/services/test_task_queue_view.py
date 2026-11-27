@@ -28,6 +28,31 @@ def create_task(task_id: str, status: str) -> Task:
     )
 
 
+def test_projection_is_pure_even_when_legacy_projection_fields_are_missing():
+    task = create_task("legacy", "paused")
+    before = task.model_dump()
+    payload = TaskQueueView().serialize_task(task, running_ids=set(), queued_ids=set(), queued_order=[])
+    assert payload.primary_operation == "download"
+    assert task.model_dump() == before
+
+
+def test_hydration_does_not_retain_mutable_records_owned_by_the_caller():
+    from backend.services.task_state_store import TaskStateStore
+    state = TaskStateStore(repository=None, event_publisher=None, queue_view=None, runtime_state=None)
+    first = create_task("first", "paused")
+    state.replace_tasks({first.id: first})
+    first.status = "completed"
+    first.request_params["steps"].clear()
+    assert state.get_task(first.id).status == "paused"
+    assert state.get_task(first.id).request_params["steps"]
+    second = create_task("second", "paused")
+    state.merge_tasks({second.id: second})
+    second.status = "completed"
+    second.request_params["steps"].clear()
+    assert state.get_task(second.id).status == "paused"
+    assert state.get_task(second.id).request_params["steps"]
+
+
 def test_serialize_task_marks_active_backend_tasks_as_runtime():
     view = TaskQueueView()
     task = create_task("task-runtime", "running")
@@ -128,6 +153,7 @@ def test_serialize_pipeline_primary_operation_comes_from_first_step():
                 "media_kind": "audio",
                     "role": "input",
                 "origin": None,
+                    "source_path": None,
             },
         }
     ]

@@ -8,6 +8,7 @@ import { resetEditorStoreForTests } from "./testFixtures";
 import { installElectronMock } from "./testUtils/electronMock";
 import { createEditorDocument } from "../stores/editorDocument";
 import { ConfirmationProvider } from "../components/ui/ConfirmationProvider";
+import { editorService } from "../services/domain/editorService";
 
 describe("Editor recovery", () => {
   const expectEditorMediaState = (expected: {
@@ -33,6 +34,9 @@ describe("Editor recovery", () => {
   });
 
   beforeEach(() => {
+    vi.spyOn(editorService, "resolvePreviewMediaSource").mockImplementation(async ({ video_ref }) => ({
+      source_ref: video_ref, media_ref: video_ref, remuxed: false,
+    }));
     useEditorStore.setState({
       document: createEditorDocument({
         video: { path: "E:/old-video.mp4", name: "old-video.mp4" },
@@ -139,5 +143,18 @@ describe("Editor recovery", () => {
     expect(useEditorStore.getState().document.subtitle?.path).toBe(
       "E:/old-video.srt",
     );
+  });
+
+  it("opens subtitle-only navigation without keeping an unrelated old video", async () => {
+    installElectronMock({
+      getFileSize: vi.fn().mockResolvedValue(0),
+      readFile: vi.fn().mockResolvedValue('1\n00:00:00,000 --> 00:00:01,000\nStandalone subtitle\n'),
+    });
+    writePendingMediaNavigation({ target: 'editor', video_ref: null, subtitle_ref: { path: 'E:/standalone.srt', name: 'standalone.srt' } });
+    renderHook(() => useEditorIO(), { wrapper: ConfirmationProvider });
+    await waitFor(() => expect(useEditorStore.getState().document.subtitle?.path).toBe('E:/standalone.srt'));
+    expect(useEditorStore.getState().document.video).toBeNull();
+    expect(useEditorStore.getState().document.previewUrl).toBeNull();
+    expect(useEditorStore.getState().document.regions[0].text).toBe('Standalone subtitle');
   });
 });

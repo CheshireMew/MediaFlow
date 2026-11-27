@@ -13,10 +13,12 @@ import {
   shouldForwardBackendOutput,
 } from "./backendOutputPolicy";
 import type { DesktopBackendRuntimeInfo } from "../../src/contracts/desktopBridgeContract";
+import { stopOwnedBackend } from "./processShutdown";
 
 let backendProcess: ChildProcess | null = null;
 let backendRuntimeInfoPromise: Promise<DesktopBackendRuntimeInfo> | null = null;
 let managedBackendRuntimeInfo: DesktopBackendRuntimeInfo | null = null;
+let backendStopPromise: Promise<void> | null = null;
 
 const BACKEND_HOST = "127.0.0.1";
 
@@ -220,10 +222,12 @@ async function startManagedBackend(): Promise<DesktopBackendRuntimeInfo> {
   backendProcess = spawn(executable, [], {
     cwd: runtimeRoot,
     detached: false,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
     env: {
       ...process.env,
       ...buildDesktopBackendEnv(String(port)),
+      MEDIAFLOW_DESKTOP_CONTROL: "1",
     },
   });
 
@@ -256,6 +260,7 @@ async function startManagedBackend(): Promise<DesktopBackendRuntimeInfo> {
 }
 
 export function startBundledBackend() {
+  if (backendStopPromise) return Promise.reject(new Error("Backend is shutting down."));
   if (!backendRuntimeInfoPromise) {
     backendRuntimeInfoPromise = Promise.resolve()
       .then(() => (isDesktopDevMode() ? resolveExternalBackendInfo() : startManagedBackend()))
@@ -282,52 +287,31 @@ export async function getDesktopBackendRuntimeInfo() {
 }
 
 export async function stopBundledBackend() {
-  const processHandle = backendProcess;
-  if (!processHandle?.pid) {
-    backendProcess = null;
-    managedBackendRuntimeInfo = null;
-    backendRuntimeInfoPromise = null;
-    return;
-  }
-
-  const pid = processHandle.pid;
-  let exited = processHandle.exitCode !== null;
-  const exitPromise = new Promise<void>((resolve) => {
-    if (exited) {
-      resolve();
+  if (backendStopPromise) return await backendStopPromise;
+  const starting = backendRuntimeInfoPromise;
+  const stop = (async () => {
+    // Closing during startup still owns the process created by the pending start.
+    await starting;
+    const processHandle = backendProcess;
+    if (!processHandle?.pid) {
+      backendProcess = null;
+      managedBackendRuntimeInfo = null;
+      backendRuntimeInfoPromise = null;
       return;
     }
-    processHandle.once("exit", () => {
-      exited = true;
-      resolve();
-    });
-  });
-
-  try {
-    processHandle.kill("SIGTERM");
-    await Promise.race([exitPromise, wait(5_000)]);
-    if (!exited) {
-      if (process.platform === "win32") {
-        const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        await Promise.race([
-          new Promise<void>((resolve) => killer.once("exit", () => resolve())),
-          wait(5_000),
-        ]);
-      } else {
-        processHandle.kill("SIGKILL");
+    try {
+      await stopOwnedBackend(processHandle);
+    } finally {
+      if (backendProcess === processHandle && (processHandle.exitCode !== null || processHandle.signalCode !== null)) {
+        backendProcess = null;
       }
-      await Promise.race([exitPromise, wait(5_000)]);
+      if (!backendProcess) {
+        managedBackendRuntimeInfo = null;
+        backendRuntimeInfoPromise = null;
+      }
     }
-  } catch (error) {
-    console.error("[Backend] failed to stop:", error);
-  } finally {
-    if (backendProcess === processHandle) {
-      backendProcess = null;
-    }
-    managedBackendRuntimeInfo = null;
-    backendRuntimeInfoPromise = null;
-  }
+  })();
+  backendStopPromise = stop;
+  try { await stop; }
+  finally { if (backendStopPromise === stop) backendStopPromise = null; }
 }

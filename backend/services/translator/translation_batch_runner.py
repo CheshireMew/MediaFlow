@@ -1,11 +1,14 @@
 import threading
+from contextvars import copy_context
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Any, Callable, List, Optional
 
 from backend.config import settings
+from backend.core.task_control import TaskCancelRequested, TaskControlRequested
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.models.task_message import TaskProgressCallback
 from backend.services.translator.translation_models import TranslationBatch
+from backend.core.owned_work import check_work_control
 
 
 CONTEXT_OVERLAP = 3
@@ -62,6 +65,7 @@ def build_translation_batches(
 
 
 def checkpoint(cancel_check: Optional[Callable[[], None]]) -> None:
+    check_work_control()
     if cancel_check is not None:
         cancel_check()
 
@@ -76,6 +80,15 @@ def run_translation_batches(
     progress_callback: Optional[TaskProgressCallback] = None,
     cancel_check: Optional[Callable[[], None]] = None,
 ) -> List[SubtitleSegment]:
+    upstream_cancel_check = cancel_check
+    stopped = threading.Event()
+
+    def group_checkpoint() -> None:
+        if stopped.is_set():
+            raise TaskCancelRequested("Translation batch group stopped")
+        checkpoint(upstream_cancel_check)
+
+    cancel_check = group_checkpoint
     total_batches = len(batches)
     translated_batches: List[Optional[List[SubtitleSegment]]] = [None] * total_batches
     completed_batches = 0
@@ -112,6 +125,8 @@ def run_translation_batches(
             checkpoint(cancel_check)
             try:
                 result = translate_batch(batch, target_language, mode, cancel_check)
+            except TaskControlRequested:
+                raise
             except Exception as exc:
                 raise RuntimeError(
                     "Translation failed before single-line fallback could complete. "
@@ -122,7 +137,6 @@ def run_translation_batches(
         executor = ThreadPoolExecutor(max_workers=max_concurrency)
         batch_iter = iter(batches)
         pending: dict[Any, TranslationBatch] = {}
-        fast_abort = False
 
         def submit_next_batch() -> bool:
             checkpoint(cancel_check)
@@ -132,6 +146,7 @@ def run_translation_batches(
                 return False
 
             future = executor.submit(
+                copy_context().run,
                 translate_batch,
                 next_batch,
                 target_language,
@@ -159,8 +174,9 @@ def run_translation_batches(
                     batch = pending.pop(future)
                     try:
                         result = future.result()
+                    except TaskControlRequested:
+                        raise
                     except Exception as exc:
-                        fast_abort = True
                         for pending_future in pending:
                             pending_future.cancel()
                         raise RuntimeError(
@@ -172,11 +188,14 @@ def run_translation_batches(
 
                     while len(pending) < max_concurrency and submit_next_batch():
                         pass
-        except Exception:
-            fast_abort = True
+        except BaseException:
+            stopped.set()
             raise
         finally:
-            executor.shutdown(wait=not fast_abort, cancel_futures=True)
+            # Cancellation cannot finish while accepted batches still own HTTP
+            # requests or can publish cache/results. In-flight requests are bounded
+            # by the provider timeout and check the group token on return.
+            executor.shutdown(wait=True, cancel_futures=True)
 
     return [
         segment

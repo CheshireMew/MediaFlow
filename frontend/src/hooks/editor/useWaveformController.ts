@@ -144,10 +144,11 @@ export function useWaveformController({
           ),
         )
       : 250_000;
+    const controller = new AbortController();
     void editorService.getWaveformPeaks({
       video_ref: video,
       max_points: maxWaveformPoints,
-    }).then((waveform) => {
+    }, { signal: controller.signal }).then((waveform) => {
       if (cancelled) return;
       setLoadingState({ mediaUrl, progress: 90 });
       runtime = createWaveformRuntime({
@@ -196,6 +197,7 @@ export function useWaveformController({
     });
     return () => {
       cancelled = true;
+      controller.abort();
       runtime?.destroy();
       if (runtimeRef.current === runtime) runtimeRef.current = null;
       baseRegionColorsRef.current = new Map();

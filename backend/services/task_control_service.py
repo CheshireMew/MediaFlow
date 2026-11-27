@@ -1,31 +1,41 @@
 
 from backend.models.task_message import TaskMessageParams
+from backend.services.task_state_store import TaskStateStore
+from backend.services.task_queue_runner import TaskQueueRunner
+from backend.services.task_runtime_state import TaskRuntimeState
 
 
 class TaskControlService:
-    @staticmethod
-    def has_stop_request(stop_requests: dict[str, str], task_id: str) -> bool:
-        return task_id in stop_requests
+    def __init__(self, *, state: TaskStateStore, queue_runner: TaskQueueRunner, runtime_state: TaskRuntimeState):
+        self._state = state
+        self._queue = queue_runner
+        self._requests = runtime_state.stop_requests
 
-    @staticmethod
-    def get_stop_request(stop_requests: dict[str, str], task_id: str) -> str | None:
-        return stop_requests.get(task_id)
+    def has_stop_request(self, task_id: str) -> bool:
+        return task_id in self._requests
 
-    @staticmethod
-    def clear_stop_request(stop_requests: dict[str, str], task_id: str) -> None:
-        stop_requests.pop(task_id, None)
+    def get_stop_request(self, task_id: str) -> str | None:
+        return self._requests.get(task_id)
+
+    def clear_stop_request(self, task_id: str) -> None:
+        self._requests.pop(task_id, None)
+
+    def set_stop_request(self, task_id: str, request: str) -> None:
+        self._requests[task_id] = request
+
+    async def unqueue_task(self, task_id: str) -> None:
+        self._queue.unqueue(task_id)
+        await self._state.publish_queue_positions()
 
     async def mark_controlled_stop(
         self,
-        task_manager,
-        stop_requests: dict[str, str],
         task_id: str,
         request: str | None,
         message_code: str | None = None,
         message_params: TaskMessageParams | None = None,
     ) -> None:
         if request == "pause":
-            await task_manager.update_task(
+            await self._state.update_task(
                 task_id,
                 status="paused",
                 cancelled=False,
@@ -33,23 +43,23 @@ class TaskControlService:
                 message_params=message_params or {},
             )
         elif request == "cancel":
-            await task_manager.update_task(
+            await self._state.update_task(
                 task_id,
                 status="cancelled",
                 cancelled=True,
                 message_code=message_code or "cancelled",
                 message_params=message_params or {},
             )
-        self.clear_stop_request(stop_requests, task_id)
+        self.clear_stop_request(task_id)
 
-    async def pause_task(self, task_manager, task_id: str) -> bool:
-        task = task_manager.get_task(task_id)
+    async def pause_task(self, task_id: str) -> bool:
+        task = self._state.get_task(task_id)
         if not task:
             return False
 
-        if task_manager.is_task_running(task_id) or task.status == "running":
-            task_manager.set_stop_request(task_id, "pause")
-            await task_manager.update_task(
+        if self._queue.is_running(task_id) or task.status == "running":
+            self.set_stop_request(task_id, "pause")
+            await self._state.update_task(
                 task_id,
                 message_code="pause_requested",
                 message_params={},
@@ -57,9 +67,9 @@ class TaskControlService:
             return True
 
         if task.status == "pending":
-            task_manager.set_stop_request(task_id, "pause")
-            await task_manager.unqueue_task(task_id)
-            await task_manager.update_task(
+            self.set_stop_request(task_id, "pause")
+            await self.unqueue_task(task_id)
+            await self._state.update_task(
                 task_id,
                 status="paused",
                 cancelled=False,
@@ -70,14 +80,14 @@ class TaskControlService:
 
         return task.status == "paused"
 
-    async def cancel_task(self, task_manager, task_id: str) -> bool:
-        task = task_manager.get_task(task_id)
+    async def cancel_task(self, task_id: str) -> bool:
+        task = self._state.get_task(task_id)
         if not task:
             return False
 
-        if task_manager.is_task_running(task_id) or task.status == "running":
-            task_manager.set_stop_request(task_id, "cancel")
-            await task_manager.update_task(
+        if self._queue.is_running(task_id) or task.status == "running":
+            self.set_stop_request(task_id, "cancel")
+            await self._state.update_task(
                 task_id,
                 message_code="cancellation_requested",
                 message_params={},
@@ -85,9 +95,9 @@ class TaskControlService:
             return True
 
         if task.status == "pending":
-            task_manager.set_stop_request(task_id, "cancel")
-            await task_manager.unqueue_task(task_id)
-            await task_manager.update_task(
+            self.set_stop_request(task_id, "cancel")
+            await self.unqueue_task(task_id)
+            await self._state.update_task(
                 task_id,
                 status="cancelled",
                 cancelled=True,
@@ -97,8 +107,8 @@ class TaskControlService:
             return True
 
         if task.status == "paused":
-            task_manager.clear_stop_request(task_id)
-            await task_manager.update_task(
+            self.clear_stop_request(task_id)
+            await self._state.update_task(
                 task_id,
                 status="cancelled",
                 cancelled=True,

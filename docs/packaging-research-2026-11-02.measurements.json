@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-02",
+  "platform": "Windows",
+  "repository": "E:\\Code\\MediaFlow",
+  "git_head_short": "c4a4861",
+  "working_tree_has_preexisting_changes": true,
+  "new_build_performed": false,
+  "dependencies_installed": false,
+  "files_deleted": false,
+  "unit": "bytes; MiB = bytes / 1048576",
+  "historical_portable_exe": {
+    "path": "frontend/release/MediaFlow-Portable-0.1.0.exe",
+    "bytes": 190715659,
+    "last_write_local_date": "2026-07-05",
+    "current_source_correspondence_verified": false,
+    "correspondence_to_unpacked_directory_verified": false
+  },
+  "historical_unpacked_directory": {
+    "path": "frontend/release/win-unpacked",
+    "bytes": 732612399,
+    "file_count": 876,
+    "backend_executable_last_write_local_date": "2026-07-05",
+    "electron_and_root_files_bytes": 345808068,
+    "backend_bytes": 88225728,
+    "ffmpeg_and_ffprobe_bytes": 201913344,
+    "app_asar_and_unpacked_bytes": 77483099,
+    "external_font_bytes": 19073964,
+    "other_resource_bytes": 108196,
+    "all_locales_count": 55,
+    "all_locales_bytes": 47602020,
+    "en_US_zh_CN_ja_locales_bytes": 1899079,
+    "asar_node_modules_logical_bytes_including_unpacked_entries": 56151598,
+    "duplicate_font_bytes_in_asar": 19073964,
+    "duplicate_font_sha256": "0819604ad9357afbc6e7cc097328a16ed85143ee0848ffda09fda35a30da6506",
+    "historical_removable_logical_bytes_nodes_font_locales": 120928503,
+    "removal_estimate_is_not_current_or_compressed_size_savings": true,
+    "current_config_already_uses_single_external_font": true,
+    "external_runtime_paths_absent_for": [
+      "faster_whisper", "ctranslate2", "av", "onnxruntime", "playwright", "modelscope"
+    ]
+  },
+  "other_local_directories": {
+    "dist-desktop-backend/mediaflow-backend": { "bytes": 88225728, "file_count": 791 },
+    "frontend/dist": { "bytes": 20044680, "file_count": 65, "font_bytes": 19073964 },
+    "frontend/dist-electron": { "bytes": 267069, "file_count": 47, "historical_user_data_bytes": 109847 },
+    "bin": { "bytes": 9723719928, "file_count": 5144, "only_top_level_ffmpeg_and_ffprobe_selected_by_current_packaging": true }
+  },
+  "local_python_environment": {
+    "path_python": "D:\\Tools\\Python310\\python.exe",
+    "venv_python": "E:\\Code\\MediaFlow\\.venv\\Scripts\\python.exe",
+    "venv_python_version": "3.10.11",
+    "ci_python_version": "3.11",
+    "pdm_installed_in_project_venv": false,
+    "pyinstaller_installed_in_project_venv": false,
+    "distribution_sizes_are_installed_files_not_frozen_output_sizes": true,
+    "selected_installed_distributions": [
+      { "name": "playwright", "version": "1.58.0", "bytes": 106526348 },
+      { "name": "av", "version": "17.0.1", "bytes": 71593280 },
+      { "name": "ctranslate2", "version": "4.7.1", "bytes": 63738118 },
+      { "name": "numpy", "version": "2.2.6", "bytes": 51304495 },
+      { "name": "onnxruntime", "version": "1.23.2", "bytes": 41638935 },
+      { "name": "modelscope", "version": "1.36.2", "bytes": 40051463 }
+    ],
+    "playwright_bundled_node_version_executed": "v24.13.0"
+  },
+  "lock_observations": {
+    "pdm_lock_metadata_groups": ["default", "dev"],
+    "pyproject_declares_optional_build_group": true,
+    "ci_requests_build_group": true,
+    "pdm_lock_contains_pyinstaller_distribution": false,
+    "locked_playwright_version": "1.61.0",
+    "pdm_lock_check_executed": false
+  },
+  "checks": [
+    {
+      "command": "node scripts/verify-bundled-tools.mjs",
+      "cwd": "E:\\Code\\MediaFlow\\frontend",
+      "exit_code": 0,
+      "verified_binaries": 2,
+      "verified_resources": 1
+    },
+    {
+      "check": "SHA-256 comparison of embedded historical font and external historical font",
+      "equal": true
+    }
+  ],
+  "not_executed": [
+    "build_desktop.bat", "PyInstaller", "electron-builder",
+    "current production artifact launch", "clean Windows machine verification",
+    "no-NVIDIA reproduction", "new installer size measurement"
+  ]
+}

@@ -8,6 +8,7 @@ import yt_dlp
 from loguru import logger
 
 from backend.config import settings
+from backend.core.task_runtime import await_worker
 from backend.models.media_contracts import TaskResult
 from backend.models.task_result_contracts import DownloadOutput, PipelineOutputs
 from backend.models.task_message import TaskProgressCallback
@@ -82,7 +83,7 @@ class DownloaderService:
                 logger.error(f"Platform analysis failed, falling back to default: {e}")
 
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
+        return await await_worker(loop.run_in_executor(
             None,
             lambda: self._perform_download_sync(
                 url=final_url,
@@ -103,7 +104,7 @@ class DownloaderService:
                 local_source=local_source,
                 codec=codec,
             ),
-        )
+        ))
 
     def _perform_download_sync(
         self,
@@ -205,6 +206,7 @@ class DownloaderService:
                 filename=filename,
                 progress_hook=subtitle_hook,
             )
+            subtitle_opts["outtmpl"] = media_opts["outtmpl"]
             try:
                 logger.info(f"Starting subtitle download: {url}")
                 self._execute_yt_dlp_download_with_retry(
@@ -228,7 +230,7 @@ class DownloaderService:
                 info=media_info,
                 prepared_path=prepared_path,
                 subtitle_requested=download_subs,
-                preferred_stem=filename or title,
+                preferred_stem=None,
                 subtitle_error=subtitle_error,
             )
         except Exception as e:

@@ -35,6 +35,21 @@ def test_runtime_facades_stay_bounded_after_responsibility_split():
     assert find_budget_violations(REPOSITORY_ROOT) == []
 
 
+def test_task_collaborators_do_not_depend_on_the_complete_manager():
+    for name in ("task_queue_runner", "task_control_service", "task_lifecycle_coordinator",
+                 "task_progress_coordinator", "task_command_coordinator", "task_state_store"):
+        path = REPOSITORY_ROOT / "backend" / "services" / f"{name}.py"
+        assert "backend.services.task_manager" not in _python_imports(path)
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        assert not any(isinstance(node, ast.arg) and node.arg == "task_manager" for node in ast.walk(tree))
+
+
+def test_execution_access_reports_errors_without_ui_dependencies():
+    source = (REPOSITORY_ROOT / "frontend/src/services/domain/executionAccess.ts").read_text(encoding="utf-8")
+    for dependency in ("utils/toast", "ui/navigation", 'from "../../i18n"'):
+        assert dependency not in source
+
+
 def test_architecture_scan_covers_all_production_roots_and_excludes_tests(tmp_path: Path):
     included = [
         tmp_path / "backend" / "module.py",

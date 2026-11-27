@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import type { UserPreferencesPatch } from "../../types/api";
 import { isApiError } from "../../api/client";
@@ -29,6 +29,9 @@ export function resolveSettingsTab(search: string): SettingsTab {
 
 export function useSettingsData(search: string, t: TFunction<"settings">) {
   const [settings, setSettings] = useState<ResolvedUserSettings | null>(null);
+  const mutationRevision = useRef(0);
+  const appliedRevision = useRef(0);
+  const readRevision = useRef(0);
   const [notification, setNotification] = useState<Notification | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => resolveSettingsTab(search));
   const [smartSplitTextLimitInput, setSmartSplitTextLimitInput] = useState(
@@ -41,9 +44,13 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
   };
 
   const updatePreferences = async (patch: UserPreferencesPatch, successMessage?: string) => {
+    const revision = ++mutationRevision.current;
     try {
       const res = await settingsService.updatePreferences(patch);
-      setSettings(res);
+      if (revision >= appliedRevision.current) {
+        appliedRevision.current = revision;
+        setSettings(res);
+      }
       showNotification(successMessage || t("general.updateSuccess"));
       return res;
     } catch (error) {
@@ -58,9 +65,11 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
   };
 
   const fetchSettings = async () => {
+    const mutation = mutationRevision.current;
+    const read = ++readRevision.current;
     try {
       const data = await settingsService.getSettings();
-      setSettings(data);
+      if (mutation === mutationRevision.current && read === readRevision.current) setSettings(data);
     } catch (error) {
       console.error("Failed to load settings:", error);
       showNotification(t("loadFailed"), "error");
@@ -69,10 +78,12 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
 
   useEffect(() => {
     let cancelled = false;
+    const mutation = mutationRevision.current;
+    const read = ++readRevision.current;
     settingsService
       .getSettings()
       .then((data) => {
-        if (!cancelled) setSettings(data);
+        if (!cancelled && mutation === mutationRevision.current && read === readRevision.current) setSettings(data);
       })
       .catch((error) => {
         if (cancelled) return;

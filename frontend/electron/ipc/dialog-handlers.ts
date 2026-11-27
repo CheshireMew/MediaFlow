@@ -20,6 +20,9 @@ import {
   resolveDesktopWorkspaceDir,
 } from "../desktopRuntime";
 import { desktopFileAccess } from "./file-access";
+import { FileVersionConflictError, readTextFileSnapshot, writeTextFileAtomic } from "../persistence/atomicTextFile";
+import { createHash } from "crypto";
+import type { TextFileWriteResult } from "../../src/contracts/desktopFileSystemContract";
 
 function getStorePath() {
   return path.join(
@@ -223,7 +226,7 @@ export function registerDialogHandlers() {
     async (_event: IpcMainInvokeEvent, filePath: string, content: string) => {
       try {
         desktopFileAccess.assertRendererWriteAccess(filePath, "Write file");
-        await fs.promises.writeFile(filePath, content, "utf-8");
+        await writeTextFileAtomic(filePath, content);
         return true;
       } catch (error) {
         console.error("[IPC] writeTextFile error:", error);
@@ -231,6 +234,23 @@ export function registerDialogHandlers() {
       }
     },
   );
+
+  ipcMain.handle(DESKTOP_FILE_SYSTEM_CHANNELS.readTextFileSnapshot, async (_event, filePath: string) => {
+    desktopFileAccess.assertRendererReadAccess(filePath, "Read file snapshot");
+    return await readTextFileSnapshot(filePath);
+  });
+  ipcMain.handle(DESKTOP_FILE_SYSTEM_CHANNELS.writeTextFileIfUnchanged,
+    async (_event, filePath: string, content: string, expectedVersion: string | null): Promise<TextFileWriteResult> => {
+      try {
+        desktopFileAccess.assertRendererWriteAccess(filePath, "Write file");
+        if (expectedVersion !== null && typeof expectedVersion !== "string") throw new Error("A file version is required.");
+        await writeTextFileAtomic(filePath, content, expectedVersion);
+        return { status: "saved", version: createHash("sha256").update(content, "utf-8").digest("hex") };
+      } catch (error) {
+        if (error instanceof FileVersionConflictError) return { status: "conflict" };
+        return { status: "error", message: error instanceof Error ? error.message : String(error) };
+      }
+    });
 
   ipcMain.handle(
     DESKTOP_FILE_SYSTEM_CHANNELS.getFileSize,

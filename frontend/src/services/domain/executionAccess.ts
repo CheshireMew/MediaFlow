@@ -1,8 +1,5 @@
 import type { TranscriptionEngine } from "../../types/api";
-import { toast } from "../../utils/toast";
-import { NavigationService } from "../ui/navigation";
 import { settingsService } from "./settingsService";
-import i18n from "../../i18n";
 
 const AI_TRANSLATION_SETUP_REQUIRED = "AI_TRANSLATION_SETUP_REQUIRED";
 const CLI_TRANSCRIPTION_SETUP_REQUIRED = "CLI_TRANSCRIPTION_SETUP_REQUIRED";
@@ -11,7 +8,7 @@ export class AiTranslationSetupRequiredError extends Error {
   code = AI_TRANSLATION_SETUP_REQUIRED;
 
   constructor() {
-    super(i18n.t("setup.aiRequired", { ns: "common" }));
+    super("AI translation provider configuration is required");
     this.name = "AiTranslationSetupRequiredError";
   }
 }
@@ -19,9 +16,12 @@ export class AiTranslationSetupRequiredError extends Error {
 export class CliTranscriptionSetupRequiredError extends Error {
   code = CLI_TRANSCRIPTION_SETUP_REQUIRED;
 
-  constructor(message = i18n.t("setup.cliRequired", { ns: "common" })) {
-    super(message);
+  readonly path: string;
+
+  constructor(path = "") {
+    super(path ? `Configured CLI executable is unavailable: ${path}` : "CLI executable configuration is required");
     this.name = "CliTranscriptionSetupRequiredError";
+    this.path = path;
   }
 }
 
@@ -56,8 +56,6 @@ export async function ensureAiTranslationConfigured(): Promise<void> {
     return;
   }
 
-  toast.warning(i18n.t("setup.aiRequired", { ns: "common" }), 3500);
-  NavigationService.navigate("settings", { settings_tab: "llm" });
   throw new AiTranslationSetupRequiredError();
 }
 
@@ -75,11 +73,5 @@ export async function ensureCliTranscriptionConfigured(
     return;
   }
 
-  const message = i18n.t(cliPath ? "setup.cliInvalid" : "setup.cliRequired", {
-    ns: "common",
-    path: cliPath,
-  });
-  toast.warning(message, 5000);
-  NavigationService.navigate("settings", { settings_tab: "general" });
-  throw new CliTranscriptionSetupRequiredError(message);
+  throw new CliTranscriptionSetupRequiredError(cliPath);
 }

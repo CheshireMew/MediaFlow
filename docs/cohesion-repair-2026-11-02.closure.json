@@ -1,0 +1,2903 @@
+{
+  "status": "verified",
+  "workspace": "E:\\Code\\MediaFlow",
+  "date": "2026-11-02",
+  "conditions": [
+    {
+      "id": "C01",
+      "requirement": "Shared codec outputs and timing rules across backend and all renderer save/export/copy/transcriber consumers",
+      "status": "verified",
+      "evidence": [
+        "tests/services/test_subtitle_codec_contract.py",
+        "frontend/src/__tests__/subtitleCodecContract.test.ts"
+      ]
+    },
+    {
+      "id": "C02",
+      "requirement": "Shared SRT/VTT parsing cases and multiline round trips",
+      "status": "verified",
+      "evidence": [
+        "contracts/subtitle-codec-contract.json",
+        "tests/services/test_subtitle_codec_contract.py",
+        "frontend/src/__tests__/subtitleCodecContract.test.ts"
+      ]
+    },
+    {
+      "id": "C03",
+      "requirement": "State-owned mutation/locking/persistence, read-only facade records, narrow queue callbacks and runtime assembly",
+      "status": "verified",
+      "evidence": [
+        "tests/test_task_manager.py",
+        "tests/api/test_task_queue_api.py",
+        "tests/test_architecture_boundaries.py",
+        "tests/services/test_architecture_repair.py"
+      ]
+    },
+    {
+      "id": "C04",
+      "requirement": "One metadata probe and consistent failure/cancellation, metadata reuse, focused audio/video responsibilities",
+      "status": "verified",
+      "evidence": [
+        "tests/services/test_media_probe_boundary.py",
+        "tests/services/test_media_prober.py",
+        "tests/services/test_asr.py",
+        "tests/services/test_video_synthesizer.py"
+      ]
+    },
+    {
+      "id": "C05",
+      "requirement": "Shared standard/proofread execution and cache path, separate intelligent timing; cancellation and identity retained",
+      "status": "verified",
+      "evidence": [
+        "tests/services/test_llm_translator.py",
+        "tests/services/test_translation_request_lifecycle.py"
+      ]
+    },
+    {
+      "id": "C06",
+      "requirement": "Side-effect-free preflight; UI-owned localization, warnings and setup navigation",
+      "status": "verified",
+      "evidence": [
+        "frontend/src/__tests__/cliExecutionAccess.test.ts",
+        "frontend/src/__tests__/useTranslationTask.test.tsx",
+        "tests/test_architecture_boundaries.py"
+      ]
+    },
+    {
+      "id": "C07",
+      "requirement": "Typed import applied atomically and idempotently from recovery and completion; manual edits persist",
+      "status": "verified",
+      "evidence": [
+        "frontend/src/__tests__/translatorResultImport.test.ts",
+        "frontend/src/__tests__/useTranslationTask.test.tsx",
+        "frontend/src/__tests__/architectureRepair.test.tsx",
+        "frontend/e2e/app.spec.ts"
+      ]
+    }
+  ],
+  "backend": {
+    "selection": "tests -m not integration and not slow",
+    "passed": 455,
+    "failures": 0,
+    "skipped": 0,
+    "nodeids": [
+      "tests.api.test_architecture_repair_chain::test_queued_export_uses_submission_snapshot_and_preserves_previous_result",
+      "tests.api.test_architecture_repair_chain::test_translation_failure_stops_automatic_synthesis",
+      "tests.api.test_audio_api::test_detect_silence_requires_audio_reference",
+      "tests.api.test_audio_api::test_detect_silence_uses_canonical_audio_reference",
+      "tests.api.test_cookies_api::test_bootstrapped_api_registers_cookie_save_and_status_routes",
+      "tests.api.test_editor_api::test_retired_editor_task_endpoints_do_not_exist[/api/v1/editor/synthesize]",
+      "tests.api.test_editor_api::test_retired_editor_task_endpoints_do_not_exist[/api/v1/editor/clips/export]",
+      "tests.api.test_editor_api::test_synthesis_pipeline_rejects_legacy_watermark_path",
+      "tests.api.test_editor_api::test_clip_export_pipeline_rejects_invalid_segment_range",
+      "tests.api.test_editor_api::test_media_export_timeline_uses_existing_whisper_segments",
+      "tests.api.test_health::test_health_check_does_not_claim_readiness_before_bootstrap",
+      "tests.api.test_pipeline_api::test_prepare_pipeline_request_applies_download_default_to_the_download_step",
+      "tests.api.test_pipeline_api::test_prepare_pipeline_request_does_not_change_non_download_steps",
+      "tests.api.test_pipeline_api::test_prepare_pipeline_request_preserves_explicit_download_output_dir",
+      "tests.api.test_pipeline_api::test_prepare_pipeline_request_uses_contract_defaults_without_user_settings",
+      "tests.api.test_settings_api::test_test_provider_connection_requires_fields",
+      "tests.api.test_settings_api::test_test_provider_connection_uses_openai_client",
+      "tests.api.test_settings_api::test_cuda_readiness_endpoint",
+      "tests.api.test_settings_api::test_settings_writes_use_explicit_patch_endpoints",
+      "tests.api.test_settings_api::test_cli_preferences_reject_missing_file_and_report_live_availability",
+      "tests.api.test_settings_tool_update_api::test_update_yt_dlp_endpoint",
+      "tests.api.test_task_queue_api::test_task_api_uses_the_stable_error_contract",
+      "tests.api.test_task_queue_api::test_queue_summary_limits_concurrency_to_two",
+      "tests.api.test_task_queue_api::test_pause_and_resume_transition_task_state",
+      "tests.api.test_task_queue_api::test_load_runtime_tasks_marks_interrupted_work_as_paused_and_snapshot_reflects_it",
+      "tests.api.test_transcribe_integration::test_transcribe_flow_integration",
+      "tests.api.test_transcribe_integration::test_retired_background_transcribe_endpoint_does_not_exist",
+      "tests.api.test_transcribe_integration::test_transcribe_segment_forwards_the_canonical_asr_contract",
+      "tests.api.test_translate_api::test_get_language_suffix_uses_frontend_compatible_codes",
+      "tests.api.test_translate_api::test_get_language_suffix_rejects_unknown_values",
+      "tests.api.test_translate_api::test_get_translation_output_suffix_uses_proofread_suffix",
+      "tests.api.test_translate_api::test_retired_background_translate_endpoint_does_not_exist",
+      "tests.api.test_ws::test_websocket_connection",
+      "tests.api.test_ws::test_task_update_broadcast",
+      "tests.api.test_ws::test_task_event_publication_does_not_wait_for_slow_websocket_clients",
+      "tests.api.test_ws::test_websocket_pushes_queue_position_and_pause_resume_updates",
+      "tests.api.test_ws::test_websocket_pushes_cancel_updates_for_running_and_queued_tasks",
+      "tests.api.test_ws::test_websocket_pushes_pause_all_updates_for_running_and_queued_tasks",
+      "tests.api.test_ws::test_websocket_delete_sequence_for_running_and_queued_tasks",
+      "tests.application.test_clip_export_service::test_export_clips_burned_uses_synthesis_timeline",
+      "tests.application.test_clip_export_service::test_export_clips_source_uses_exact_render_without_subtitles_or_watermark",
+      "tests.application.test_clip_export_service::test_source_export_uses_stream_copy_without_starting_encoder",
+      "tests.application.test_clip_export_service::test_source_stream_copy_runs_in_parallel_and_preserves_requested_order",
+      "tests.application.test_clip_export_service::test_clip_export_segment_rejects_invalid_time_ranges[-1.0-1.0]",
+      "tests.application.test_clip_export_service::test_clip_export_segment_rejects_invalid_time_ranges[1.0-1.0]",
+      "tests.application.test_clip_export_service::test_clip_export_segment_rejects_invalid_time_ranges[2.0-1.0]",
+      "tests.application.test_clip_export_service::test_clip_export_segment_rejects_invalid_time_ranges[nan-1.0]",
+      "tests.application.test_clip_export_service::test_clip_export_segment_rejects_invalid_time_ranges[0.0-inf]",
+      "tests.application.test_clip_export_service::test_export_clips_rejects_range_beyond_media_before_creating_output",
+      "tests.application.test_clip_export_service::test_export_clips_publishes_batch_only_after_every_clip_succeeds",
+      "tests.application.test_clip_export_service::test_export_clips_probes_source_once_for_entire_batch",
+      "tests.application.test_clip_export_service::test_repeated_exports_publish_to_distinct_batch_directories",
+      "tests.application.test_clip_export_service::test_source_export_is_exact_and_ignores_incompatible_mkv_attachments",
+      "tests.application.test_editor_preview_service::test_resolve_editor_preview_media_uses_original_for_browser_playable_video",
+      "tests.application.test_editor_preview_service::test_resolve_editor_preview_media_remuxes_transport_stream",
+      "tests.application.test_editor_preview_service::test_resolve_editor_preview_media_coalesces_concurrent_remuxes",
+      "tests.application.test_editor_preview_service::test_resolve_editor_preview_media_prunes_expired_cache_entries",
+      "tests.application.test_highlight_service::test_detect_highlights_uses_llm_provider",
+      "tests.application.test_highlight_service::test_detect_highlights_requires_subtitles",
+      "tests.application.test_settings_tool_installs::test_yt_dlp_install_commits_package_and_provenance",
+      "tests.application.test_settings_tool_installs::test_yt_dlp_install_restores_previous_package_when_commit_fails",
+      "tests.application.test_settings_tool_installs::test_yt_dlp_and_ejs_commit_or_roll_back_together[False]",
+      "tests.application.test_settings_tool_installs::test_yt_dlp_and_ejs_commit_or_roll_back_together[True]",
+      "tests.application.test_settings_tool_installs::test_updater_fetches_ejs_version_required_by_downloaded_wheel",
+      "tests.application.test_settings_tool_installs::test_faster_whisper_install_restores_previous_directory_when_commit_fails",
+      "tests.application.test_synthesis_service::test_synthesis_worker_kwargs_forward_missing_subtitle_when_disabled",
+      "tests.application.test_synthesis_service::test_synthesis_request_rejects_unknown_and_invalid_options",
+      "tests.application.test_task_orchestrator::test_deduplication_key_keeps_all_pipeline_inputs",
+      "tests.application.test_task_orchestrator::test_submit_pipeline_creates_new_attempt_after_completed_task",
+      "tests.application.test_task_orchestrator::test_concurrent_matching_submissions_create_one_active_task",
+      "tests.application.test_task_orchestrator::test_resume_pipeline_rebuilds_runner_from_persisted_request",
+      "tests.application.test_task_orchestrator::test_retry_failed_pipeline_creates_new_attempt_and_preserves_history",
+      "tests.application.test_translation_service::test_build_translation_task_result_emits_output_artifact",
+      "tests.application.test_translation_service::test_build_translation_task_result_prefers_normalized_context_ref",
+      "tests.application.test_translation_service::test_build_translation_task_result_uses_shortened_output_path_for_long_context",
+      "tests.application.test_watermark_preview_service::test_watermark_preview_uses_short_temp_input_path",
+      "tests.application.test_waveform_service::test_resolve_waveform_streams_peaks_and_reuses_cache",
+      "tests.application.test_waveform_service::test_resolve_waveform_coalesces_concurrent_requests",
+      "tests.application.test_waveform_service::test_resolve_waveform_returns_flat_peaks_without_audio",
+      "tests.application.test_waveform_service::test_waveform_binary_downsamples_by_extrema_without_json",
+      "tests.core.test_app_runtime::test_app_runtime_starts_cli_prewarm_from_saved_asr_preferences",
+      "tests.core.test_app_runtime::test_app_runtime_does_not_start_cli_prewarm_for_builtin_engine",
+      "tests.core.test_app_runtime::test_app_runtime_reaches_ready_boundary_only_after_task_runtime_is_warm",
+      "tests.core.test_app_runtime::test_app_runtime_does_not_prewarm_asr_when_task_runtime_startup_fails",
+      "tests.core.test_app_runtime::test_runtime_contract_validation_does_not_resolve_registered_services",
+      "tests.core.test_app_runtime::test_api_dependency_wiring_keeps_heavy_services_lazy",
+      "tests.core.test_pipeline_context::test_pipeline_context_stores_only_structured_media_references",
+      "tests.core.test_pipeline_context::test_pipeline_output_validation_requires_the_artifact_from_the_same_step",
+      "tests.core.test_pipeline_context::test_v1_checkpoint_restarts_instead_of_restoring_unattributed_artifacts",
+      "tests.core.test_pipeline_integration::test_pipeline_orchestration_flow",
+      "tests.core.test_pipeline_integration::test_pipeline_transcribe_step_forwards_cli_engine",
+      "tests.core.test_pipeline_integration::test_pipeline_orchestration_with_audio_download",
+      "tests.core.test_pipeline_integration::test_translation_pipeline_publishes_translated_segments_contract",
+      "tests.core.test_pipeline_runner::test_pipeline_step_request_resolves_params_from_the_step_catalog",
+      "tests.core.test_pipeline_runner::test_pipeline_runner_success",
+      "tests.core.test_pipeline_runner::test_pipeline_runner_cancellation",
+      "tests.core.test_pipeline_runner::test_pipeline_runner_step_failure",
+      "tests.core.test_pipeline_runner::test_pipeline_runner_resume_skips_steps_captured_by_the_checkpoint",
+      "tests.core.test_pipeline_runner::test_pipeline_context_projects_step_progress_without_regression",
+      "tests.core.test_synthesize_step::test_synthesize_step_derives_watermark_path_only_for_ffmpeg_adapter",
+      "tests.core.test_synthesize_step::test_pipeline_synthesize_rejects_legacy_watermark_path",
+      "tests.core.test_task_payload_migration::test_request_media_reference_wins_over_legacy_path_alias",
+      "tests.core.test_task_payload_migration::test_result_input_refs_move_to_request_and_outputs_are_deduplicated",
+      "tests.core.test_task_payload_migration::test_payload_normalization_is_content_idempotent",
+      "tests.runtime.test_backend_bootstrap::test_bootstrap_reports_ready_only_after_runtime_and_routes_are_loaded",
+      "tests.runtime.test_backend_bootstrap::test_bootstrap_keeps_a_stable_failure_for_process_level_recovery",
+      "tests.runtime.test_desktop_control::test_desktop_control_requests_shutdown_on_command_or_parent_eof",
+      "tests.runtime.test_desktop_control::test_prewarm_close_waits_for_owned_process_and_thread",
+      "tests.services.platforms.test_bilibili::test_bilibili_analyze_multi_page",
+      "tests.services.platforms.test_bilibili::test_bilibili_analyze_ugc_season",
+      "tests.services.platforms.test_bilibili::test_bilibili_malformed_response",
+      "tests.services.platforms.test_bilibili::test_bilibili_api_error",
+      "tests.services.platforms.test_bilibili::test_bilibili_missing_critical_fields",
+      "tests.services.platforms.test_xiaoyuzhou::test_matches_only_public_episode_urls",
+      "tests.services.platforms.test_xiaoyuzhou::test_analyze_reads_structured_episode_metadata",
+      "tests.services.platforms.test_xiaoyuzhou::test_analyze_falls_back_to_open_graph_audio",
+      "tests.services.platforms.test_xiaoyuzhou::test_analyze_explains_when_public_audio_is_missing",
+      "tests.services.platforms.test_xiaoyuzhou::test_default_factory_registers_xiaoyuzhou_handler",
+      "tests.services.test_analyzer::test_analyze_single_video",
+      "tests.services.test_analyzer::test_analyze_playlist",
+      "tests.services.test_analyzer::test_analyze_preserves_upstream_title_without_guessing_encoding",
+      "tests.services.test_analyzer::test_analyze_normalizes_x_pro_url_before_ytdlp",
+      "tests.services.test_analyzer::test_analyze_surfaces_classified_ytdlp_error",
+      "tests.services.test_analyzer::test_analyze_classifies_captured_ytdlp_error_when_info_is_none",
+      "tests.services.test_architecture_repair::test_download_identity_includes_stable_source_and_format",
+      "tests.services.test_architecture_repair::test_download_execution_resolves_a_fresh_direct_url_each_time",
+      "tests.services.test_architecture_repair::test_download_resume_reuses_only_the_current_tasks_directory",
+      "tests.services.test_architecture_repair::test_input_snapshots_and_execution_settings_survive_database_reload",
+      "tests.services.test_architecture_repair::test_checkpoint_detects_changed_subtitle_with_same_size_and_timestamp",
+      "tests.services.test_architecture_repair::test_distinct_task_outputs_preserve_history_and_explicit_alias",
+      "tests.services.test_architecture_repair::test_atomic_text_failure_preserves_last_complete_file",
+      "tests.services.test_architecture_repair::test_real_encoder_failure_preserves_last_complete_video",
+      "tests.services.test_architecture_repair::test_failed_translation_never_returns_source_as_success[2]",
+      "tests.services.test_architecture_repair::test_failed_translation_never_returns_source_as_success[1]",
+      "tests.services.test_architecture_repair::test_translation_batches_use_one_frozen_provider_and_glossary",
+      "tests.services.test_architecture_repair::test_failed_state_write_recovers_without_losing_worker",
+      "tests.services.test_architecture_repair::test_hydration_failure_blocks_readiness_then_retries",
+      "tests.services.test_architecture_repair::test_platform_analysis_does_not_close_shared_browser",
+      "tests.services.test_architecture_repair::test_browser_starts_once_for_concurrent_requests",
+      "tests.services.test_architecture_repair::test_browser_shutdown_waits_for_the_active_request_context",
+      "tests.services.test_architecture_repair::test_disconnect_cancels_and_drains_silent_real_child",
+      "tests.services.test_architecture_repair::test_owned_work_is_bounded_and_shutdown_drains_threads",
+      "tests.services.test_architecture_repair::test_model_validation_returns_original_json_safe_422",
+      "tests.services.test_architecture_repair::test_v11_message_migration_preserves_task_row",
+      "tests.services.test_architecture_repair::test_failed_history_summary_exposes_retry_without_private_request",
+      "tests.services.test_asr::test_format_timestamp",
+      "tests.services.test_asr::test_calculate_split_points",
+      "tests.services.test_asr::test_asr_service_uses_injected_prewarm_manager",
+      "tests.services.test_asr::test_missing_cli_is_reported_before_audio_processing",
+      "tests.services.test_asr::test_builtin_direct_strategy_forwards_vad_filter",
+      "tests.services.test_asr::test_cli_prewarm_runs_real_profile_once",
+      "tests.services.test_asr::test_cli_prewarm_does_not_download_missing_model",
+      "tests.services.test_asr::test_cli_transcribe_waits_for_running_prewarm_for_same_profile",
+      "tests.services.test_asr::test_cli_prewarm_expires_completed_profile",
+      "tests.services.test_asr::test_transcribe_does_not_inject_default_initial_prompt",
+      "tests.services.test_asr::test_cli_transcribe_stages_input_with_short_temp_filename",
+      "tests.services.test_asr::test_cli_transcribe_preserves_empty_transcript_without_disabling_vad",
+      "tests.services.test_asr::test_prepare_for_transcription_recovers_antiphase_stereo",
+      "tests.services.test_asr::test_prepare_for_transcription_keeps_in_phase_stereo_audible",
+      "tests.services.test_asr::test_stereo_phase_analysis_uses_bounded_windows_for_long_media",
+      "tests.services.test_asr::test_split_audio_physically_uses_precise_wav_chunks",
+      "tests.services.test_asr::test_decode_audio_range_streams_only_requested_interval",
+      "tests.services.test_asr::test_long_audio_honors_explicitly_disabled_vad",
+      "tests.services.test_asr::test_extract_segment_uses_precise_wav_trim",
+      "tests.services.test_asr::test_merge_segments_rescues_sentence_continuations",
+      "tests.services.test_asr::test_refine_segments_uses_word_timestamps_to_rescue_sentence_tail_after_pause",
+      "tests.services.test_asr::test_normalize_segments_rebalances_overlong_english_cue",
+      "tests.services.test_asr::test_normalize_segments_can_preserve_semantic_sentence_units_for_translation",
+      "tests.services.test_asr::test_backend_text_splitter_prefers_safe_cjk_pause_before_amount",
+      "tests.services.test_asr::test_transcribe_does_not_fallback_to_internal_engine_on_pause",
+      "tests.services.test_asr::test_builtin_cuda_runtime_error_retries_on_cpu",
+      "tests.services.test_asr_long_cues::test_cli_paragraph_without_word_times_is_bounded_in_final_result[json]",
+      "tests.services.test_asr_long_cues::test_cli_paragraph_without_word_times_is_bounded_in_final_result[srt]",
+      "tests.services.test_asr_long_cues::test_missing_word_times_in_middle_do_not_create_an_indivisible_paragraph",
+      "tests.services.test_asr_long_cues::test_missing_english_alignment_keeps_the_space_after_a_real_word",
+      "tests.services.test_asr_model_manager::test_modelscope_progress_reporter_aggregates_bytes",
+      "tests.services.test_asr_model_manager::test_ensure_model_downloaded_reports_modelscope_progress",
+      "tests.services.test_asr_model_manager::test_ensure_model_downloaded_reports_huggingface_fallback_progress",
+      "tests.services.test_asr_model_manager::test_huggingface_preflight_counts_cached_files_and_pins_the_resolved_revision",
+      "tests.services.test_asr_model_manager::test_incomplete_model_cache_is_not_reported_as_reusable",
+      "tests.services.test_asr_model_manager::test_model_cache_is_scoped_by_device",
+      "tests.services.test_asr_model_manager::test_concurrent_model_loads_construct_one_shared_instance",
+      "tests.services.test_asr_parallel::test_real_service_routes_long_audio_to_batching[901-cuda-True-4]",
+      "tests.services.test_asr_parallel::test_real_service_routes_long_audio_to_batching[900-cuda-True-1]",
+      "tests.services.test_asr_parallel::test_real_service_routes_long_audio_to_batching[1200-cpu-True-2]",
+      "tests.services.test_asr_parallel::test_real_service_routes_long_audio_to_batching[1200-cuda-False-1]",
+      "tests.services.test_asr_parallel::test_cli_oom_reduces_batch_without_quantizing_or_switching_cpu",
+      "tests.services.test_asr_parallel::test_builtin_batches_speech_and_preserves_original_timestamps",
+      "tests.services.test_asr_parallel::test_builtin_retries_oom_raised_during_lazy_iteration",
+      "tests.services.test_asr_parallel::test_cli_stops_silent_process_when_control_requested[TaskPauseRequested]",
+      "tests.services.test_asr_parallel::test_cli_stops_silent_process_when_control_requested[TaskCancelRequested]",
+      "tests.services.test_asr_parallel::test_cli_json_words_keep_long_chinese_cue_timing",
+      "tests.services.test_asr_parallel::test_cli_does_not_pick_unrelated_stale_subtitle",
+      "tests.services.test_asr_parallel::test_repeated_speech_after_silence_is_not_deleted",
+      "tests.services.test_asr_parallel::test_inference_slot_wait_can_be_cancelled_without_releasing_other_owner",
+      "tests.services.test_asr_parallel::test_failed_subtitle_write_does_not_report_completion",
+      "tests.services.test_asr_parallel::test_final_subtitles_stay_inside_media_and_in_chronological_order",
+      "tests.services.test_asr_parallel::test_control_poll_checks_pause_without_publishing_duplicate_progress",
+      "tests.services.test_asr_parallel::test_prewarm_does_not_allocate_second_model_during_transcription",
+      "tests.services.test_asr_parallel::test_builtin_pause_closes_lazy_generator_and_returns_no_partial_result",
+      "tests.services.test_audio_processor::test_parse_silence_intervals_preserves_order_and_closes_trailing_silence",
+      "tests.services.test_browser_identity::test_runtime_chromium_version_drives_the_complete_desktop_identity",
+      "tests.services.test_browser_identity::test_custom_mobile_chromium_identity_keeps_headers_and_device_shape_coherent",
+      "tests.services.test_browser_identity::test_non_chromium_custom_identity_does_not_forge_client_hints",
+      "tests.services.test_browser_service::test_browser_sniffing",
+      "tests.services.test_cli_path::test_move_recovers_bundled_cli_and_persists_correct_path",
+      "tests.services.test_cli_path::test_valid_custom_path_keeps_priority_over_bundled_cli",
+      "tests.services.test_cli_path::test_invalid_path_save_preserves_previous_settings[missing]",
+      "tests.services.test_cli_path::test_invalid_path_save_preserves_previous_settings[directory]",
+      "tests.services.test_cli_path::test_invalid_path_save_preserves_previous_settings[text-file]",
+      "tests.services.test_cli_path::test_availability_is_rechecked_after_executable_moves",
+      "tests.services.test_cli_path::test_clear_custom_path_removes_old_runtime_value",
+      "tests.services.test_cli_path::test_startup_and_prewarm_recover_existing_engine",
+      "tests.services.test_cli_path::test_blank_and_directory_paths_are_unavailable",
+      "tests.services.test_cookie_manager::test_save_cookies_netscape_format",
+      "tests.services.test_cookie_manager::test_has_valid_cookies_age",
+      "tests.services.test_cookie_manager::test_has_valid_cookies_fresh",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[HTTP Error 403: Forbidden-access_denied]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[HTTP Error 429: Too Many Requests. Use cookies to sign in.-rate_limited]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[Sign in to confirm you\\u2019re not a bot. Use --cookies for authentication.-bot_check]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[ERROR: Failed to decrypt with DPAPI-cookie_read_failed]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[Could not copy Chrome cookie database-cookie_read_failed]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[407 Proxy Authentication Required-proxy]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[Private video. Sign in if you've been granted access.-auth_required]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[No supported JavaScript runtime could be found-youtube_runtime]",
+      "tests.services.test_download_errors::test_distinguishes_playback_and_transport_failures_from_login[No formats: YouTube is forcing SABR streaming-youtube_playback]",
+      "tests.services.test_download_errors::test_captured_warning_keeps_rate_limit_cause_and_can_reset",
+      "tests.services.test_download_errors::test_classifies_twitter_bad_guest_token",
+      "tests.services.test_download_errors::test_classifies_network_failure",
+      "tests.services.test_download_errors::test_classifies_missing_info_without_raw_error",
+      "tests.services.test_download_params::test_download_params_accepts_codec_and_filename",
+      "tests.services.test_download_post_processor::test_artifact_name_normalization_renames_media_and_matching_subtitle_without_redecoding",
+      "tests.services.test_download_post_processor::test_artifact_name_normalization_only_sanitizes_invalid_filename_characters",
+      "tests.services.test_downloader::test_clean_ansi",
+      "tests.services.test_downloader::test_downloader_init",
+      "tests.services.test_downloader::test_youtube_rejection_does_not_probe_browser_profiles[HTTP Error 403: Forbidden]",
+      "tests.services.test_downloader::test_youtube_rejection_does_not_probe_browser_profiles[Sign in to confirm you're not a bot. Use --cookies for authentication.]",
+      "tests.services.test_downloader::test_youtube_rejection_does_not_probe_browser_profiles[HTTP Error 429: Too Many Requests]",
+      "tests.services.test_downloader::test_youtube_auth_error_does_not_read_browser_cookies_when_cookiefile_is_set",
+      "tests.services.test_downloader_bug::test_clean_subtitles_skips_digits",
+      "tests.services.test_downloader_bug::test_clean_subtitles_missing_hours",
+      "tests.services.test_downloader_config_builder::test_config_builder_uses_custom_output_directory",
+      "tests.services.test_downloader_config_builder::test_config_builder_applies_shared_ytdlp_runtime_options",
+      "tests.services.test_downloader_file_type::test_infer_media_file_type_returns_audio_for_audio_extensions",
+      "tests.services.test_downloader_file_type::test_infer_media_file_type_returns_video_for_video_extensions",
+      "tests.services.test_downloader_file_type::test_infer_media_mime_type_preserves_m4a_container_type",
+      "tests.services.test_downloader_refactor::test_download_uses_strategy",
+      "tests.services.test_downloader_refactor::test_download_fallback_when_no_handler",
+      "tests.services.test_downloader_refactor::test_download_normalizes_x_pro_url_before_sync_download",
+      "tests.services.test_downloader_refactor::test_download_forces_audio_settings_and_uses_suggested_episode_filename",
+      "tests.services.test_downloader_refactor::test_download_retries_retryable_ytdlp_network_failure",
+      "tests.services.test_downloader_refactor::test_download_does_not_retry_unknown_ytdlp_failure",
+      "tests.services.test_glossary_persistence::test_glossary_failed_commit_preserves_file_and_memory[add]",
+      "tests.services.test_glossary_persistence::test_glossary_failed_commit_preserves_file_and_memory[update]",
+      "tests.services.test_glossary_persistence::test_glossary_failed_commit_preserves_file_and_memory[delete]",
+      "tests.services.test_glossary_persistence::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state",
+      "tests.services.test_glossary_persistence::test_glossary_api_reports_commit_failure_without_claiming_success",
+      "tests.services.test_glossary_persistence::test_legacy_glossary_upgrades_once_and_current_file_wins",
+      "tests.services.test_llm_io_logger::test_llm_logs_only_diagnostic_summaries_by_default",
+      "tests.services.test_llm_io_logger::test_llm_payload_logging_requires_explicit_detailed_mode",
+      "tests.services.test_llm_translator::test_translate_segments_empty",
+      "tests.services.test_llm_translator::test_llm_translator_init",
+      "tests.services.test_llm_translator::test_translation_client_factory_reuses_clients_and_closes_them",
+      "tests.services.test_llm_translator::test_translate_segments_fails_immediately_when_batch_translation_cannot_fallback",
+      "tests.services.test_llm_translator::test_build_translation_batches_uses_source_overlap",
+      "tests.services.test_llm_translator::test_translate_segments_parallel_batches_preserve_output_order",
+      "tests.services.test_llm_translator::test_translate_segments_parallel_failure_drains_already_started_batches",
+      "tests.services.test_llm_translator::test_translate_segments_parallel_batches_respect_cancel_check",
+      "tests.services.test_llm_translator::test_validate_response_rejects_same_count_but_wrong_ids",
+      "tests.services.test_llm_translator::test_validate_response_rejects_duplicate_ids",
+      "tests.services.test_llm_translator::test_translate_with_correction_falls_back_when_ids_do_not_match",
+      "tests.services.test_llm_translator::test_validate_response_rejects_empty_translated_text",
+      "tests.services.test_llm_translator::test_validate_response_rejects_source_text_shift",
+      "tests.services.test_llm_translator::test_validate_response_normalizes_casual_em_dash_for_chinese",
+      "tests.services.test_llm_translator::test_translate_with_correction_recovers_broken_tool_call_json",
+      "tests.services.test_llm_translator::test_translate_single_fallback_uses_plain_text_completion",
+      "tests.services.test_llm_translator::test_translate_single_fallback_normalizes_casual_em_dash_for_chinese",
+      "tests.services.test_llm_translator::test_translate_batch_struct_skips_cache_when_fallback_keeps_source[standard]",
+      "tests.services.test_llm_translator::test_translate_batch_struct_skips_cache_when_fallback_keeps_source[proofread]",
+      "tests.services.test_llm_translator::test_translate_batch_struct_normalizes_cached_chinese_text[standard]",
+      "tests.services.test_llm_translator::test_translate_batch_struct_normalizes_cached_chinese_text[proofread]",
+      "tests.services.test_llm_translator::test_intelligent_mode_recovers_broken_tool_call_json",
+      "tests.services.test_llm_translator::test_standard_and_proofread_reuse_their_own_cached_outputs",
+      "tests.services.test_media_probe_boundary::test_audio_and_video_accessors_use_the_same_fallback_and_channel_metadata",
+      "tests.services.test_media_probe_boundary::test_probe_failure_is_not_reported_as_zero_duration",
+      "tests.services.test_media_probe_boundary::test_probe_cancellation_does_not_launch_a_fallback",
+      "tests.services.test_media_probe_boundary::test_preparation_reuses_metadata_supplied_by_the_use_case",
+      "tests.services.test_media_prober::test_parse_leading_black_end_accepts_short_black_run_at_origin",
+      "tests.services.test_media_prober::test_probe_media_resolves_all_synthesis_metadata_with_one_probe",
+      "tests.services.test_media_prober::test_parse_leading_black_end_ignores_intentional_long_black_run",
+      "tests.services.test_media_prober::test_parse_leading_black_end_ignores_later_black_run",
+      "tests.services.test_media_prober::test_parse_trailing_black_start_accepts_only_black_run_reaching_probe_end",
+      "tests.services.test_media_prober::test_parse_trailing_black_start_ignores_internal_black_run",
+      "tests.services.test_media_prober::test_detect_trailing_black_start_expands_until_long_tail_boundary",
+      "tests.services.test_media_prober::test_detect_trailing_black_start_does_not_trim_an_entirely_black_video",
+      "tests.services.test_media_prober::test_detect_trailing_black_start_with_real_ffmpeg",
+      "tests.services.test_media_url::test_normalize_media_url_maps_x_pro_host_to_x_host",
+      "tests.services.test_media_url::test_normalize_media_url_leaves_supported_x_host_unchanged",
+      "tests.services.test_media_url::test_normalize_media_url_does_not_rewrite_other_x_subdomains",
+      "tests.services.test_runtime_diagnostics::test_cuda_readiness_ready",
+      "tests.services.test_runtime_diagnostics::test_cuda_readiness_reports_known_dlls_not_on_path",
+      "tests.services.test_settings_manager::test_settings_manager_defaults_auto_execute_flow_disabled",
+      "tests.services.test_settings_manager::test_settings_manager_defaults_auto_trim_silence_disabled",
+      "tests.services.test_settings_manager::test_settings_manager_defaults_smart_split_threshold",
+      "tests.services.test_settings_manager::test_settings_manager_normalizes_active_provider_selection",
+      "tests.services.test_settings_manager::test_settings_manager_reads_current_file_on_each_get",
+      "tests.services.test_settings_manager::test_settings_manager_atomic_save_keeps_previous_file_on_write_failure",
+      "tests.services.test_settings_manager::test_settings_manager_raises_on_invalid_settings_file",
+      "tests.services.test_settings_manager::test_settings_manager_reads_asr_execution_preferences",
+      "tests.services.test_settings_manager::test_settings_manager_marks_encrypted_api_keys",
+      "tests.services.test_settings_manager::test_settings_manager_marks_plaintext_fallback_api_keys",
+      "tests.services.test_settings_manager::test_settings_manager_reads_plaintext_fallback_api_keys",
+      "tests.services.test_settings_manager::test_preference_and_ui_state_patches_merge_latest_disk_state_atomically",
+      "tests.services.test_settings_manager::test_preference_patch_can_explicitly_clear_nullable_path",
+      "tests.services.test_settings_manager::test_preference_patch_persists_auto_trim_silence",
+      "tests.services.test_storage_policy::test_unknown_peak_blocks_before_creating_the_producer_root",
+      "tests.services.test_storage_policy::test_over_budget_run_blocks_before_creating_a_large_artifact",
+      "tests.services.test_storage_policy::test_paths_outside_the_owned_runtime_are_rejected_for_writes_and_reuse",
+      "tests.services.test_storage_policy::test_successful_run_publishes_owned_inventory_and_recovery_marks_interruption",
+      "tests.services.test_storage_policy::test_registered_roots_count_hard_links_once_for_capacity",
+      "tests.services.test_storage_policy::test_unknown_allocation_evidence_blocks_before_root_creation",
+      "tests.services.test_storage_policy::test_reuse_manifest_does_not_duplicate_the_managed_object",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case0]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case1]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case2]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case3]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case4]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case5]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case6]",
+      "tests.services.test_subtitle_codec_contract::test_timestamp_contract[case7]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[multiline-tags]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[bom-crlf]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[vtt-cue]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[long-hours]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[override-and-literal-brace]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[invalid-minute]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[backwards]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[empty-text]",
+      "tests.services.test_subtitle_codec_contract::test_parsing_contract[comment]",
+      "tests.services.test_subtitle_codec_contract::test_file_adapters_preserve_multiline_text_and_long_timestamps",
+      "tests.services.test_subtitle_codec_contract::test_nonfinite_timestamp_is_rejected[nan]",
+      "tests.services.test_subtitle_codec_contract::test_nonfinite_timestamp_is_rejected[inf]",
+      "tests.services.test_subtitle_codec_contract::test_nonfinite_timestamp_is_rejected[-inf]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[cjk_fullwidth_wrap]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[latin_breaks_at_spaces]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[mixed_forces_break_without_space]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[existing_lines_are_shaped_independently]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[invalid_width_returns_original_lines]",
+      "tests.services.test_subtitle_shaping_contract::test_backend_subtitle_shaping_contract[font_measurement_can_prevent_premature_wrap]",
+      "tests.services.test_subtitle_split_contract::test_backend_subtitle_splitter_matches_shared_contract_cases",
+      "tests.services.test_subtitle_writer::test_convert_srt_to_ass_preserves_single_line_margin_v",
+      "tests.services.test_subtitle_writer::test_convert_srt_to_ass_pins_split_lines_in_reading_order",
+      "tests.services.test_subtitle_writer::test_text_shaper_uses_font_measurement_when_available",
+      "tests.services.test_subtitle_writer::test_save_srt_replaces_transport_stream_suffix",
+      "tests.services.test_task_manager_dedup::test_pipeline_dedup_distinguishes_download_result_inputs",
+      "tests.services.test_task_manager_dedup::test_pipeline_dedup_ignores_terminal_tasks",
+      "tests.services.test_task_queue_view::test_serialize_task_marks_active_backend_tasks_as_runtime",
+      "tests.services.test_task_queue_view::test_serialize_task_marks_terminal_backend_tasks_as_history",
+      "tests.services.test_task_queue_view::test_serialize_paused_task_status_wins_over_runtime_membership",
+      "tests.services.test_task_queue_view::test_serialize_pipeline_primary_operation_comes_from_first_step",
+      "tests.services.test_task_queue_view::test_summary_serialization_does_not_transport_large_segment_payloads",
+      "tests.services.test_task_queue_view::test_serialize_video_output_ref_does_not_create_subtitle_artifact",
+      "tests.services.test_task_queue_view::test_serialize_synthesis_result_keeps_input_subtitle_out_of_output_artifacts",
+      "tests.services.test_task_queue_view::test_serialize_task_rejects_legacy_result_files_at_wire_boundary",
+      "tests.services.test_task_queue_view::test_serialize_translate_task_does_not_add_empty_video_ref_slot",
+      "tests.services.test_task_queue_view::test_serialize_task_preserves_native_structured_refs_without_path_normalization",
+      "tests.services.test_task_queue_view::test_serialize_translate_task_uses_request_field_as_artifact_role_source",
+      "tests.services.test_task_repository::test_task_repository_rejects_unknown_update_fields",
+      "tests.services.test_task_repository::test_task_repository_rejects_types_outside_the_task_catalog",
+      "tests.services.test_task_repository::test_task_repository_rejects_unserializable_request_params",
+      "tests.services.test_task_repository::test_task_repository_does_not_create_memory_only_updates",
+      "tests.services.test_task_repository::test_task_repository_serializes_pydantic_objects_in_result",
+      "tests.services.test_task_repository::test_task_repository_returns_recent_history_without_mutating_older_records",
+      "tests.services.test_translation_cache::test_translation_cache_writes_atomically_and_reuses_result",
+      "tests.services.test_translation_cache::test_translation_cache_cleanup_is_size_bounded",
+      "tests.services.test_translation_output_paths::test_generated_output_path_contract_cases_match_backend_producer",
+      "tests.services.test_translation_output_paths::test_translation_output_path_preserves_normal_names",
+      "tests.services.test_translation_output_paths::test_translation_output_path_shortens_windows_edge_paths",
+      "tests.services.test_translation_output_paths::test_synthesis_output_path_uses_mp4_for_transport_stream_source",
+      "tests.services.test_translation_prompts::test_subtitle_polish_rules_are_limited_to_proofread_prompt",
+      "tests.services.test_translation_request_lifecycle::test_effective_request_identity_controls_cache_reuse",
+      "tests.services.test_translation_request_lifecycle::test_cancellation_drains_real_requests_and_rejects_late_results",
+      "tests.services.test_video_synthesizer::test_synthesis_orchestrator_succeeds_for_video_without_audio",
+      "tests.services.test_video_synthesizer::test_synthesis_orchestrator_succeeds_without_subtitles_when_disabled",
+      "tests.services.test_video_synthesizer::test_synthesis_orchestrator_uses_whisper_speech_timeline_bounds",
+      "tests.services.test_youtube_runtime::test_shared_options_enable_anonymous_provider_without_browser_cookies",
+      "tests.services.test_youtube_runtime::test_youtube_short_url_reuses_explicitly_saved_youtube_cookies",
+      "tests.services.test_youtube_runtime::test_uninstalled_provider_does_not_force_unsupported_client",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_validation_fails_if_audio_missing",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_build_command_basic",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_build_command_disables_cli_default_initial_prompt",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_build_command_passes_explicit_initial_prompt",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_build_command_auto_language",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_model_name_resolution",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_build_command_includes_line_limits_when_explicitly_set",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_validation_rejects_invalid_max_comma_cent",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_known_windows_shutdown_crash_with_srt_output_is_tolerated",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_unknown_nonzero_exit_with_partial_srt_output_fails",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_successful_exit_without_srt_is_an_empty_transcript",
+      "tests.test_adapters.TestFasterWhisperAdapter::test_successful_exit_with_empty_srt_is_an_empty_transcript",
+      "tests.test_architecture_boundaries::test_api_layer_does_not_import_core_service_or_utility_implementations",
+      "tests.test_architecture_boundaries::test_runtime_facades_stay_bounded_after_responsibility_split",
+      "tests.test_architecture_boundaries::test_task_collaborators_do_not_depend_on_the_complete_manager",
+      "tests.test_architecture_boundaries::test_execution_access_reports_errors_without_ui_dependencies",
+      "tests.test_architecture_boundaries::test_architecture_scan_covers_all_production_roots_and_excludes_tests",
+      "tests.test_architecture_boundaries::test_architecture_limits_reject_a_violation_and_accept_a_legal_fixture",
+      "tests.test_container_isolation::test_instance_isolation",
+      "tests.test_container_isolation::test_duplicate_registration_raises",
+      "tests.test_generated_frontend_contracts::test_generated_frontend_contracts_have_no_drift",
+      "tests.test_logging_config::test_production_logging_defaults_to_info_without_llm_payloads",
+      "tests.test_logging_config::test_detailed_llm_logging_requires_explicit_environment_switch",
+      "tests.test_logging_config::test_debug_mode_raises_default_log_verbosity_without_enabling_payloads",
+      "tests.test_logging_config::test_settings_construction_does_not_create_runtime_state_or_mutate_process_env",
+      "tests.test_module_cycles::test_production_modules_have_no_import_cycles",
+      "tests.test_phase2_contracts::test_pipeline_runner_result_structure",
+      "tests.test_pipeline_steps::test_all_pipeline_steps_registered",
+      "tests.test_pipeline_steps::test_step_registry_returns_step_class",
+      "tests.test_task_manager::test_queue_failure_and_control_do_not_call_back_through_facade",
+      "tests.test_task_manager::test_cancelled_task_is_terminal_only_after_owned_worker_finishes",
+      "tests.test_task_manager::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause",
+      "tests.test_task_manager::test_replaced_queue_identity_is_rechecked_after_waiting_for_task_lock",
+      "tests.test_task_manager::test_requeued_execution_keeps_running_identity_until_actual_stop",
+      "tests.test_task_manager::test_create_task",
+      "tests.test_task_manager::test_update_task",
+      "tests.test_task_manager::test_update_task_serializes_terminal_control_updates",
+      "tests.test_task_manager::test_slow_update_for_one_task_does_not_block_another_task",
+      "tests.test_task_manager::test_threadsafe_progress_updates_are_coalesced",
+      "tests.test_task_manager::test_progress_projection_updates_ui_without_committing_every_event",
+      "tests.test_task_manager::test_progress_projection_never_regresses_when_an_older_callback_arrives",
+      "tests.test_task_manager::test_cancel_task",
+      "tests.test_task_manager::test_delete_task",
+      "tests.test_task_manager::test_delete_historical_task_uses_persisted_revision",
+      "tests.test_task_manager::test_completed_task_history_is_trimmed_in_memory_and_database",
+      "tests.test_task_manager::test_warm_start_returns_before_background_task_hydration_finishes",
+      "tests.test_task_manager::test_warm_start_blocks_task_creation_until_hydration_finishes",
+      "tests.test_task_message_contract::test_task_message_catalog_is_unique_and_every_code_has_a_backend_producer",
+      "tests.test_task_message_contract::test_runtime_task_models_have_only_structured_message_fields",
+      "tests.test_task_message_contract::test_task_message_validation_rejects_unknown_codes_and_nested_params",
+      "tests.test_task_projection_boundary::test_status_projection_has_single_contract_source",
+      "tests.test_task_projection_boundary::test_renderer_task_projection_does_not_use_legacy_pipeline_or_output_ref_inference",
+      "tests.test_task_runner_registry::test_pipeline_is_the_only_background_task_type",
+      "tests.test_task_runner_registry::test_step_registry_and_parameter_models_cover_the_step_catalog",
+      "tests.test_task_runner_registry::test_step_registry_rejects_steps_without_an_explicit_resume_policy",
+      "tests.test_task_schema_guard::test_init_db_migrates_incompatible_task_table_without_losing_rows",
+      "tests.test_task_schema_guard::test_v1_payload_migration_canonicalizes_requests_results_and_is_idempotent",
+      "tests.test_task_schema_guard::test_v2_message_migration_uses_status_codes_and_removes_legacy_column",
+      "tests.test_task_schema_guard::test_unstamped_current_schema_preserves_structured_message_descriptor",
+      "tests.test_task_schema_guard::test_v4_catalog_migration_removes_retired_tasks_and_upgrades_remaining_rows",
+      "tests.test_task_schema_guard::test_v8_message_catalog_migration_replaces_every_retired_code",
+      "tests.test_task_schema_guard::test_unstamped_current_columns_are_treated_as_v1_payloads",
+      "tests.test_task_schema_guard::test_v1_payload_migration_rejects_future_contract_before_updating_any_row",
+      "tests.test_task_schema_guard::test_task_migration_failure_rolls_back_payload_and_version",
+      "tests.test_task_schema_guard::test_init_db_refuses_unknown_future_task_schema_without_touching_data",
+      "tests.utils.test_bounded_cache::test_prune_cache_expires_old_entries_and_keeps_active_temp_files",
+      "tests.utils.test_bounded_cache::test_prune_cache_evicts_oldest_completed_entries_to_size_limit"
+    ],
+    "result": "output/cohesion-repair-20261102/backend-verified.xml"
+  },
+  "frontend": {
+    "passed": 457,
+    "failed": 0,
+    "pending": 0,
+    "test_files": 90,
+    "tests": [
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/A11ySmoke.test.tsx",
+        "name": "shared interaction a11y smoke exposes names, states, and landmark semantics for shared controls",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleConsumers.test.tsx",
+        "name": "Sidebar uses native navigation buttons and marks the current page",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleConsumers.test.tsx",
+        "name": "AudioFileUploader opens the picker from the keyboard and preserves drop handling",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleConsumers.test.tsx",
+        "name": "GlossarySidebar names the complementary panel and keeps row actions keyboard-visible",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleFormConsumers.test.tsx",
+        "name": "real form consumers expose accessible names and states associates transcription labels with all native selects",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleFormConsumers.test.tsx",
+        "name": "real form consumers expose accessible names and states names downloader controls and exposes toggle state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleFormConsumers.test.tsx",
+        "name": "real form consumers expose accessible names and states shows audio-only controls for podcast episodes",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleFormConsumers.test.tsx",
+        "name": "real form consumers expose accessible names and states switches the full downloader form to audio when audio-only quality is selected",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AccessibleFormConsumers.test.tsx",
+        "name": "real form consumers expose accessible names and states names synthesis settings and preview icon controls",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/apiClientErrors.test.ts",
+        "name": "apiClient transport errors throws a typed HTTP error without owning user notifications",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/apiClientErrors.test.ts",
+        "name": "apiClient transport errors distinguishes transport timeouts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/App.test.tsx",
+        "name": "renders app with navigation sidebar",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/App.test.tsx",
+        "name": "opens downloader on first launch",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/App.test.tsx",
+        "name": "restores the last opened page from workspace state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/App.test.tsx",
+        "name": "gates editor page on backend readiness",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/App.test.tsx",
+        "name": "exposes the startup retry action for recoverable failures",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A14: older socket snapshot preserves newer HTTP revision",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A02: unrelated task updates and remount preserve manual translation edits",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A01: late segment transcription is rejected after document switch",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A15: failed removal retry preserves a newer set",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A17: timeout covers response body reads",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A04: valid failed history summary enables retry without details",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A01: later translation file selection wins over older reads",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A03: auto-fix preserves original objects and undo timings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A16: close waits for unsent preferences",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A16: failed preference save refuses close and remains retryable",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A14: deleted tasks stay deleted across snapshots and retired streams",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A14: stale history cannot erase a newer task update",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A04: failed history detail load retries and readiness waits for full results",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A17: caller cancellation during body read keeps the aborted classification",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A20: download submission keeps the stable page URL despite an expiring direct URL",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A13: leaving the editor aborts accepted segment work and rejects its late result",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A01: document edits invalidate a pending translation",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A01: delayed smart-split settings cannot replace a newer document",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/architectureRepair.test.tsx",
+        "name": "A01: late clipboard reads cannot replace segments in another document",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/asrCliPrewarm.test.ts",
+        "name": "does not prewarm the CLI when the stored ASR engine is builtin",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/asrCliPrewarm.test.ts",
+        "name": "prewarms the CLI for the stored CLI profile",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/atomicTextFile.integration.test.ts",
+        "name": "A08: failed text publication preserves the complete original and can be retried",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/AutoTrimSilenceSetting.test.tsx",
+        "name": "AutoTrimSilenceSetting is disabled by default and persists an enabled preference when clicked",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/backendShutdown.integration.test.ts",
+        "name": "Windows backend shutdown reports a failed backend shutdown instead of acknowledging success",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/backendShutdown.integration.test.ts",
+        "name": "Windows backend shutdown reports forced termination and stops the owned process tree",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/backendShutdown.integration.test.ts",
+        "name": "Windows backend shutdown closes a fresh production entry through its control pipe and releases the endpoint",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp loads user settings before marking app ready",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp keeps the shared startup bootstrap alive across StrictMode remounts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp marks app ready without loading the startup route module",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp polls backend health before marking the app ready",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp does not retry inside the health loop after the backend reports a stable failure",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp does not mark the app ready when persisted settings fail to load",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp uses desktop backend health cache when it is already ready",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp shows a fatal state without retry when desktop runtime handshake is incompatible",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp shows a fatal state when the desktop bridge lacks workspace persistence",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp performs a fresh desktop handshake when the user retries a transient failure",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/BootApp.test.tsx",
+        "name": "BootApp automatically retries transient startup failures",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/cliExecutionAccess.test.ts",
+        "name": "CLI executable preflight accepts an existing executable returned by the backend",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/cliExecutionAccess.test.ts",
+        "name": "CLI executable preflight rechecks the backend before every attempt",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/cliExecutionAccess.test.ts",
+        "name": "CLI executable preflight does not require the external executable for builtin transcription",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/cliExecutionAccess.test.ts",
+        "name": "AI preflight is side-effect-free until the UI chooses to guide the user",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ClipCandidateList.test.tsx",
+        "name": "ClipCandidateList export UX exposes manual clip creation as a visible toolbar action",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ClipCandidateList.test.tsx",
+        "name": "ClipCandidateList export UX exposes separate, labelled configure and quick export actions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ClipCandidateList.test.tsx",
+        "name": "ClipCandidateList export UX disables both export paths when no clip is selected",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ClipCandidateList.test.tsx",
+        "name": "ClipCandidateList export UX shows completed output count and opens the actual output folder",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ClipCandidateList.test.tsx",
+        "name": "ClipCandidateList export UX treats paused and cancelled tasks as non-spinning states",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/clipCandidates.test.ts",
+        "name": "mergeDetectedClipCandidates preserves edits when a new AI suggestion substantially overlaps",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/clipCandidates.test.ts",
+        "name": "mergeDetectedClipCandidates appends a genuinely new suggestion without colliding ids",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/clipCandidates.test.ts",
+        "name": "mergeDetectedClipCandidates does not hide a short new clip inside a much longer existing range",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/clipPlayback.test.ts",
+        "name": "stopVideoAtClipEnd keeps playback running before the selected clip ends",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/clipPlayback.test.ts",
+        "name": "stopVideoAtClipEnd pauses and seeks back to the exact clip boundary after an overshoot",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ContextMenu.test.tsx",
+        "name": "ContextMenu does not close on Escape while IME composition is active in an input",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/ContextMenu.test.tsx",
+        "name": "ContextMenu closes on Escape when the keyboard target is not editable",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/desktopGlossaryMigration.test.ts",
+        "name": "desktop glossary migration recovers a legacy glossary even after the v2 migration and does not replay it",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/desktopGlossaryMigration.test.ts",
+        "name": "desktop glossary migration preserves current data when both old and new locations contain a glossary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/desktopGlossaryMigration.test.ts",
+        "name": "desktop glossary migration leaves the original recoverable and retries after a failed publication",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorClipWorkspace.test.ts",
+        "name": "editorClipWorkspace pure state keeps candidate edits and active selection in one atomic reducer",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorClipWorkspace.test.ts",
+        "name": "editorClipWorkspace pure state projects only selected clips into the export contract",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorClipWorkspace.test.ts",
+        "name": "editorClipWorkspace pure state clamps a manual clip to the media duration",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety protects dirty history when reopening the same video",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety protects dirty history when reopening the same subtitle",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety rejects a late load after the document was edited",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety only marks the version actually written as saved",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety does not attach an old save to a replacement document, including the same file",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety serializes writes to the same subtitle without marking a newer edit prematurely",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorDocumentSafety.test.tsx",
+        "name": "editor document safety does not overwrite a newer save when an older save-as dialog completes late",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorHeader.test.tsx",
+        "name": "EditorHeader export entry keeps both open actions in the header and disables actions without inputs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorHeader.test.tsx",
+        "name": "EditorHeader export entry does not open an empty export panel without a video",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorHeader.test.tsx",
+        "name": "EditorHeader export entry enables video export when a source is loaded",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorPreviewSource.test.ts",
+        "name": "editorPreviewSource uses original media URLs for browser-playable media",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorPreviewSource.test.ts",
+        "name": "editorPreviewSource uses backend remuxed preview media for transport streams",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorRecovery.test.tsx",
+        "name": "Editor recovery prefers explicit pending navigation payload over persisted editor store state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorRecovery.test.tsx",
+        "name": "Editor recovery preserves the selected subtitle when reloading the same editor subtitle",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/EditorRecovery.test.tsx",
+        "name": "Editor recovery reloads a clean persisted subtitle from disk instead of trusting stale regions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors highlights repeated matches consistently",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors auto-fix does not move subtitles that already have enough gap",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors auto-fix adjusts real overlaps with tolerance buffer",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split reuses one rule set for long subtitle rows and renumbers the result",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split still uses a strong boundary even when the length threshold is raised",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split can still split long lines that have no punctuation boundary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split does not break immediately after a number followed by whitespace",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split keeps short CJK numeric amounts with their clause",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split keeps english words intact inside mixed CJK subtitles",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split can use a balanced comma boundary even below the length threshold",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split prefers a substantial comma boundary over midpoint whitespace",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split keeps latin initialisms and middle-dot names intact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split keeps multi-word latin and Hangul names intact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors smart split can use repeated short clauses separated by two punctuation marks",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors editor only accepts srt subtitle files",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors translator only accepts subtitle files",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors translator strips supported subtitle extensions before looking for the video",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors proofread exports to a dedicated suffix instead of language suffix",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors translator output path preserves normal names and shortens Windows edge paths",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors synthesis output path uses mp4 even when the source is transport stream",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors translator autoload prefers the current target language before other saved translations",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors saved subtitle reference is derived from the canonical document",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors find and replace-all use non-overlapping matches consistently",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors replace-all treats replacement text literally",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors find replace prefills the current textarea selection",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors crop starts from the full frame until the user adjusts it",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors crop resets instead of restoring stale values when the video changes",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle position reset uses the standard default anchor",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors preview subtitle render waits for source metadata before scaling styles",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors preview subtitle render comes from a single source spec once metadata is ready",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors cropped preview viewport exposes the final output aspect and content offsets",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors contained preview frame keeps portrait videos inside the editor stage",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors source render spec anchors subtitles against the cropped output height",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle export font size uses the authored preview size",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors default subtitle font size adapts to the constrained output edge",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors portrait watermark defaults use portrait scale and edge-safe top-right position",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors watermark presets resolve against the current output aspect",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle style recommends a new font size when switching videos before manual override",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle style ignores the last persisted font size when opening and recomputes from video height",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle style recalculates the recommended font size whenever the video changes",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors subtitle style keeps the manual font size when the same video metadata arrives late",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors ass-like preview shadow includes outline ring and drop shadow",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors background panel mode suppresses outline ring but keeps drop shadow",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/editorSubtitleBehaviors.test.tsx",
+        "name": "editor subtitle behaviors ass background color tracks the selected preview opacity instead of a fixed alpha",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "Electron desktop bridge policy exposes one generic file-picker capability",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "Electron desktop bridge policy uses one asynchronous workspace writer and never builds the renderer at runtime",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "Electron main-process localization normalizes system locale variants to the supported compact dictionary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "Electron main-process localization provides localized cookie titles and application menu labels",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "Electron main-process localization escapes renderer failure details before embedding them in the data page",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "bundled backend output policy suppresses raw output in production by default",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "bundled backend output policy allows raw output only in development or explicit diagnostic mode",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/electronMainProcessPolicies.test.ts",
+        "name": "desktop diagnostic file policy keeps desktop logs bounded by size and retention",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/executionModeDisplay.test.ts",
+        "name": "executionModeDisplay returns a consistent display model for task submissions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/FindReplaceDialog.test.tsx",
+        "name": "FindReplaceDialog closing clears highlight and resets search session state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/generatedOutputPath.test.ts",
+        "name": "generated output path contract matches every shared backend and renderer case",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/glossaryFailure.test.tsx",
+        "name": "shows a failed glossary commit and keeps the user's input for retry",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/i18nLoading.test.ts",
+        "name": "i18n loading paths sources startup fallbacks from the eager Chinese common resource",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/i18nLoading.test.ts",
+        "name": "i18n loading paths loads localized UI resources for zh",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/i18nLoading.test.ts",
+        "name": "i18n loading paths loads localized UI resources for en",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/i18nLoading.test.ts",
+        "name": "i18n loading paths loads localized UI resources for ja",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/i18nLoading.test.ts",
+        "name": "i18n loading paths loads the English fallback before initialization returns",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "Dialog traps focus, closes on Escape, and restores the opener",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "Select supports listbox keyboard navigation and selection",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "ContextMenu focuses enabled items and supports arrow-key activation",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "DropZone activates from Enter and Space and exposes disabled state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "ConfirmationProvider offers one async confirmation entry point for hooks",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "ToastContainer announces messages and gives icon-only close buttons a name",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/InteractionPrimitives.test.tsx",
+        "name": "ToastContainer surfaces persistence failures instead of leaving them in console output",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/llmProviderPresets.test.ts",
+        "name": "llm provider presets match the supported custom platforms",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/llmProviderPresets.test.ts",
+        "name": "provider detection normalizes trailing slashes",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/llmProviderPresets.test.ts",
+        "name": "deepseek reasoning mode resolves the active model",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/mediaReference.test.ts",
+        "name": "MediaReference boundary does not treat a bare path string as a structured reference",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/mediaReference.test.ts",
+        "name": "MediaReference boundary creates references explicitly at filesystem adapter boundaries",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/mediaReference.test.ts",
+        "name": "MediaReference boundary normalizes structured references without changing their identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/mediaTime.test.ts",
+        "name": "mediaTime formats playback time as minutes and seconds",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/mediaTime.test.ts",
+        "name": "mediaTime formats missing optional playback time as a placeholder",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/navigationPayload.test.ts",
+        "name": "createNavigationMediaPayload keeps canonical refs as the only navigation media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/navigationPayload.test.ts",
+        "name": "createNavigationMediaPayload normalizes structured media references",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/navigationPayload.test.ts",
+        "name": "createNavigationMediaPayload returns null refs when references are missing",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/navigationPayload.test.ts",
+        "name": "createNavigationMediaPayload resolves media exclusively from refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/openFileContract.test.ts",
+        "name": "openFileContract keeps image extensions out of the transcriber picker",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/openFileContract.test.ts",
+        "name": "openFileContract owns subtitle extensions in the generic file-dialog profile contract",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/openFileContract.test.ts",
+        "name": "openFileContract matches dragged files against the same profile contract",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/openFileContract.test.ts",
+        "name": "openFileContract exposes dotted video extensions for sibling media lookups",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/OutputSettingsPanel.test.tsx",
+        "name": "OutputSettingsPanel batch mode replaces the single filename field with the real batch naming summary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/pendingMediaNavigation.test.ts",
+        "name": "pendingMediaNavigation stores structured refs as the session media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/pendingMediaNavigation.test.ts",
+        "name": "pendingMediaNavigation ignores path-only session payloads when reading",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/persistenceHealth.test.ts",
+        "name": "persistence health deduplicates active failures and reports recovery",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/persistenceHealth.test.ts",
+        "name": "persistence health replays active failures to late UI subscribers",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/persistenceHealth.test.ts",
+        "name": "persistence health stays silent when a transient failure recovers during the grace period",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/PlaylistDialog.test.tsx",
+        "name": "PlaylistDialog disables current-download button when current item cannot be determined",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/PlaylistDialog.test.tsx",
+        "name": "PlaylistDialog calls download current when the button is enabled",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/PlaylistDialog.test.tsx",
+        "name": "PlaylistDialog exposes modal and playlist selection semantics",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/regionSync.test.ts",
+        "name": "region timeline index finds overlapping playback regions and visible windows",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/regionSync.test.ts",
+        "name": "region timeline index keeps playback lookup bounded with heavily overlapping regions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/regionSync.test.ts",
+        "name": "waveform region synchronization updates existing regions through indexed lookup and only recolors playback changes",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/runtimeDiagnostics.test.ts",
+        "name": "runtimeDiagnostics creates a desktop runtime diagnostic snapshot",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/runtimeDiagnostics.test.ts",
+        "name": "runtimeDiagnostics creates a task diagnostic snapshot",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/runtimeDiagnostics.test.ts",
+        "name": "runtimeDiagnostics preserves typed task outputs in diagnostics",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract keeps video and subtitle refs in backend synthesis submissions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract submits a subtitle-free video export through the same synthesis boundary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract keeps ref-first transcribe and translate submissions until the execution adapter resolves paths",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract preserves typed download params when applying execution settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract stops an audio-only auto flow after translation",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract keeps synthesis in a video auto flow",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract does not append video synthesis to an audio download auto flow",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract normalizes task results into structured media refs before UI consumption",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract uses shared result media reference normalization as the single source",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract does not synthesize subtitle refs without structured refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract does not expose audio-only transcribe sources as video refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/serviceMediaContract.test.ts",
+        "name": "service media contract treats transport stream transcribe sources as video refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 0 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats -0.1 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 0.0005 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 1.001 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 59.9996 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 3599.9996 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 90061.2346 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract formats 360001.001 consistently across output entry points",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses multiline-tags",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses bom-crlf",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses vtt-cue",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses long-hours",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses override-and-literal-brace",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses invalid-minute",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses backwards",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses empty-text",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract parses comment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract uses continuous output numbers and retains multiline content beyond 24 hours",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract rejects nonfinite timestamp NaN",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract rejects nonfinite timestamp Infinity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleCodecContract.test.ts",
+        "name": "shared subtitle codec contract rejects nonfinite timestamp -Infinity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleParser.test.ts",
+        "name": "parses simple SRT content correctly",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleParser.test.ts",
+        "name": "parses webvtt timestamps with period separators",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/subtitleParser.test.ts",
+        "name": "parses ass dialogue events into segments",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecution.test.ts",
+        "name": "buildSynthesisOptionsFromPreferences emits explicit subtitle bottom margin when source height is known",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecution.test.ts",
+        "name": "buildSynthesisOptionsFromPreferences anchors subtitles against the cropped output height when crop is enabled",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecution.test.ts",
+        "name": "buildSynthesisOptionsFromPreferences falls back to normalized subtitle position when source height is unavailable",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecution.test.ts",
+        "name": "buildSynthesisOptionsFromPreferences preserves the effective trim start passed by the synthesis boundary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecution.test.ts",
+        "name": "buildSynthesisOptionsFromPreferences uses original resolution when no dialog override is provided",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecutionPreferences.test.ts",
+        "name": "synthesisExecutionPreferences uses defaults when no current execution preferences snapshot exists",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecutionPreferences.test.ts",
+        "name": "synthesisExecutionPreferences merges partial updates into the unified snapshot",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/synthesisExecutionPreferences.test.ts",
+        "name": "synthesisExecutionPreferences ignores crop values from older unified snapshots",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisPositionControls.test.tsx",
+        "name": "synthesis position controls renders the normalized crop rectangle and supports keyboard move and resize",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisPositionControls.test.tsx",
+        "name": "synthesis position controls moves the watermark from the keyboard and a touch pointer",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisPositionControls.test.tsx",
+        "name": "synthesis position controls exposes subtitle position as a vertical slider with keyboard adjustment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisVideoPreviewInteraction.test.tsx",
+        "name": "synthesis VideoPreview interactions toggles playback when clicking the video frame",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisVideoPreviewInteraction.test.tsx",
+        "name": "synthesis VideoPreview interactions previews only the active clip range and stops at its end",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/SynthesisVideoPreviewInteraction.test.tsx",
+        "name": "synthesis VideoPreview interactions uses the crop rectangle as the subtitle and watermark output viewport",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia builds a navigation payload from resolved task media",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia uses structured task media refs as the task media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia resolves candidate media from task artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia returns explicit context and output refs when present",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia resolves synthesis folder actions to the output video instead of the source video",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia keeps synthesis output video ahead of an incorrectly output-role subtitle artifact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia builds translation candidates exclusively from published artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia does not classify subtitle artifacts as video media",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia uses a download output artifact as the only media candidate",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia returns no candidates for a task without artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia does not treat non-media request metadata as task media",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia keeps an empty translation task free of synthetic media",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia uses the published subtitle output artifact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia does not turn ordinary task metadata into media candidates",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMedia.test.ts",
+        "name": "taskMedia uses the published video output artifact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMediaResolver.test.ts",
+        "name": "taskMediaResolver resolves structured refs as the only task media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMediaResolver.test.ts",
+        "name": "taskMediaResolver returns no translation refs when no artifacts are published",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMediaResolver.test.ts",
+        "name": "taskMediaResolver returns no candidates when a task publishes no artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMediaResolver.test.ts",
+        "name": "taskMediaResolver resolves transcribe source media and candidates through the shared resolver",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMessageCatalog.test.ts",
+        "name": "task message catalog keeps the en locale in exact sync with the wire catalog",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMessageCatalog.test.ts",
+        "name": "task message catalog keeps the zh locale in exact sync with the wire catalog",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskMessageCatalog.test.ts",
+        "name": "task message catalog keeps the ja locale in exact sync with the wire catalog",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration renders queue badges and header summary from task context",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration calls pauseTask when pausing a running task card",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration shows visible feedback when pausing a task fails",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration renders a single backend task source",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration shows active execution mode summary in the monitor header",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration calls pauseAllTasks after confirming bulk pause",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration calls clearTasks after confirming bulk delete",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration disables bulk actions when there is no matching work",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration calls deleteTask for a running backend task",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration calls resumeTask for a paused backend task",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration retries a failed download task from the resume button",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.integration.test.tsx",
+        "name": "TaskMonitor integration shows retry button for other retryable failed tasks",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions dispatches translator navigation payload from a completed task and persists session storage",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions dispatches editor navigation payload from a completed task and persists session storage",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions dispatches transcriber navigation payload from a completed task and persists session storage",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions opens the synthesized video folder when subtitle artifacts also have output role",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions navigates from the published video output artifact",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions navigates with the published video and subtitle artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions falls back to an existing input when the recorded output was deleted",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions opens an empty recovery page when every recorded file is missing",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskMonitor.navigation.test.tsx",
+        "name": "TaskMonitor navigation actions shows a history badge for persisted backend history tasks",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider loads backend task snapshots",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider waits for the backend HTTP acknowledgement for task control",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider uses the task HTTP endpoint even before the socket snapshot is ready",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider reconciles active socket tasks with backend task state by id",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider keeps terminal summaries visible while loading their full HTTP detail",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider waits for the backend socket snapshot instead of HTTP task polling",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TaskProvider.test.tsx",
+        "name": "TaskProvider does not rerender task-specific or action-only consumers for unrelated progress",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching matches an active transcribe task using structured media refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching uses explicit audio refs when matching active transcribe tasks",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching does not fall back to stale audio_path when transcribe refs disagree",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching does not synthesize source media refs when the task publishes no artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching does not match a completed transcribe task when canonical refs differ",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching matches an active translation task using structured subtitle refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching matches translation and transcription media from task artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching distinguishes translation context refs from output refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching reads translated segments from the pipeline result contract",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSelectors.test.ts",
+        "name": "taskSelectors transcribe media matching requires published task artifacts for translation media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/taskSubmission.test.ts",
+        "name": "taskSubmission builds backend task skeletons from submission metadata",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics matches every shared backend and renderer contract case",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics prefers a balanced comma pause over the trailing sentence period",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics avoids splitting into a dangling function-word fragment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics prefers CJK pause punctuation instead of raw midpoint fallback",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics treats enumeration commas as lower-priority pause boundaries",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics prefers a substantial comma boundary over a better-centered space",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split latin initialisms from following names",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split names at middle-dot joiners",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split latin first and last names at the internal space",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split Hangul names into syllable fragments",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split a long sentence without punctuation in smart mode",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics keeps mixed-language latin words intact when falling back near the midpoint",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics does not split immediately after a number followed by whitespace",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics keeps numeric amounts attached when falling back near a CJK midpoint",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics moves manual playhead fallback to the nearest safe boundary",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics only splits at a pause mark when both sides are substantial in smart mode",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics lowers the priority of boundaries that land right after 的",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics uses token-weighted timing instead of plain character ratio",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/textSplitter.test.ts",
+        "name": "text splitter heuristics applies the weighted ratio when splitting a subtitle segment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/transcriberLongCues.test.ts",
+        "name": "transcriber paragraph splitting splits a historical paragraph all the way in one operation without losing text or time",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/transcriberLongCues.test.ts",
+        "name": "transcriber paragraph splitting stops when minimum duration prevents further splitting",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/transcriberLongCues.test.ts",
+        "name": "transcriber paragraph splitting preserves the existing one-pass behavior for other callers",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriberPage.test.tsx",
+        "name": "TranscriberPage renders correctly",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriberPage.test.tsx",
+        "name": "TranscriberPage shows file details after selection",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriberPage.test.tsx",
+        "name": "TranscriberPage disables transcription while request submission is in flight",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions passes resolved paths to translator action",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions passes structured media refs to translator action when available",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions allows translator navigation with ref-only media identity",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions invokes editor action when open editor is clicked",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions opens the subtitle folder from the result list context menu",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions builds translator navigation payloads with canonical media refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.actions.test.tsx",
+        "name": "TranscriptionResults actions builds editor navigation payloads with canonical subtitle refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.test.tsx",
+        "name": "TranscriptionResults renders translated empty state in Chinese",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranscriptionResults.test.tsx",
+        "name": "TranscriptionResults renders translated action labels in English",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/transientFileRetry.test.ts",
+        "name": "transient file retry retries Windows file contention errors",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/transientFileRetry.test.ts",
+        "name": "transient file retry does not hide permanent storage errors",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorPage.integration.test.tsx",
+        "name": "TranslatorPage integration opens imports through the generic subtitle dialog profile",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorPage.integration.test.tsx",
+        "name": "TranslatorPage integration keeps the selected mode unchanged while proofread runs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorPage.integration.test.tsx",
+        "name": "TranslatorPage integration renders backend task error when translation fails",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorPage.integration.test.tsx",
+        "name": "TranslatorPage integration does not render the result hint banner after translation output is available",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorPage.workflow.test.tsx",
+        "name": "TranslatorPage translation workflow submits translation and renders the typed backend result",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/translatorResultImport.test.ts",
+        "name": "task import publishes its result, references and identity atomically and preserves later manual edits",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorSegmentsTable.test.tsx",
+        "name": "Translator SegmentsTable virtualizes large subtitle documents",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorSegmentsTable.test.tsx",
+        "name": "Translator SegmentsTable keeps typing local until the edit is committed",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorSegmentsTable.test.tsx",
+        "name": "Translator SegmentsTable renders intelligent-mode extra target segments even when source has fewer rows",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorSegmentsTable.test.tsx",
+        "name": "Translator SegmentsTable opens the source subtitle folder from the source column context menu",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/TranslatorSegmentsTable.test.tsx",
+        "name": "Translator SegmentsTable opens the translated subtitle folder from the target column context menu",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/translatorStore.test.ts",
+        "name": "translatorStore persistence does not persist runtime-only translation task state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/translatorStore.test.ts",
+        "name": "translatorStore persistence persists target language through the shared translation preferences",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/translatorStore.test.ts",
+        "name": "translatorStore persistence persists translation mode through the shared translation preferences",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/translatorStore.test.ts",
+        "name": "translatorStore persistence never treats the source subtitle as the translated subtitle",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/UiLocalization.test.tsx",
+        "name": "localized shell controls names all window buttons through i18n",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/UiLocalization.test.tsx",
+        "name": "localized shell controls renders a localized, announced error fallback",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards does not use browser alert or confirm APIs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards keeps user-facing CJK copy in locale resources",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards does not hardcode accessible labels, titles, placeholders, or image alt text",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards keeps production copy at a readable minimum size and contrast",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards keeps UI configuration labels and descriptions localized",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards keeps every locale namespace key-compatible with English",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/uiPolicyGuards.test.ts",
+        "name": "production UI policy guards keeps locale resources on one loading path",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useContextMenuBuilder.test.tsx",
+        "name": "useContextMenuBuilder uses shared ASR preferences for selected-region transcription",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useContextMenuBuilder.test.tsx",
+        "name": "useContextMenuBuilder recognizes and translates a waveform region using the shared target language",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useContextMenuBuilder.test.tsx",
+        "name": "useContextMenuBuilder opens the current subtitle file location from the segment context menu",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useDownloaderController.test.tsx",
+        "name": "useDownloaderController submits a single download step and leaves workflow expansion to the backend",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useDownloaderController.test.tsx",
+        "name": "useDownloaderController queues Xiaoyuzhou episodes as audio while preserving the episode page URL",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useDownloaderController.test.tsx",
+        "name": "useDownloaderController derives recent downloader entries from task context selectors",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useDownloaderController.test.tsx",
+        "name": "useDownloaderController surfaces the original queue failure without throwing a currentUrl reference error",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useDownloaderController.test.tsx",
+        "name": "useDownloaderController uses the same playlist analysis path after a cookie retry",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorClipWorkspace.test.tsx",
+        "name": "useEditorClipWorkspace submits the canonical MediaReference when detecting highlights",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorClipWorkspace.test.tsx",
+        "name": "useEditorClipWorkspace does not attach a completed submission to a newly opened MediaReference",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorClipWorkspace.test.tsx",
+        "name": "useEditorClipWorkspace tracks the submitted task and projects completed output artifacts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFileLoader.test.tsx",
+        "name": "useEditorFileLoader stores media refs when loading a subtitle with a related video",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFileLoader.test.tsx",
+        "name": "useEditorFileLoader opens subtitles through the generic subtitle dialog profile",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFileLoader.test.tsx",
+        "name": "useEditorFileLoader loads a transport stream video when the subtitle keeps the media suffix",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFileLoader.test.tsx",
+        "name": "useEditorFileLoader keeps the current document when the user rejects an unsaved switch",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFileLoader.test.tsx",
+        "name": "useEditorFileLoader atomically clears stale subtitles when the new video has no related subtitle",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFindReplace.test.tsx",
+        "name": "useEditorFindReplace prefills search text from the current input selection when opening",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFindReplace.test.tsx",
+        "name": "useEditorFindReplace resets search state when closing",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorFindReplace.test.tsx",
+        "name": "getSelectedTextForFindReplace returns selected text from standard DOM selection",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorPlaybackPersistence.test.tsx",
+        "name": "useEditorPlaybackPersistence restores the saved playback time from the versioned snapshot on metadata load",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorPlaybackPersistence.test.tsx",
+        "name": "useEditorPlaybackPersistence persists playback progress in the bounded workspace history",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorPlaybackPersistence.test.tsx",
+        "name": "useEditorPlaybackPersistence binds playback rate persistence when the video element appears after the hook mounts",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorRegionHandlers.test.tsx",
+        "name": "useEditorRegionHandlers seeks the video when requested and selects the target segment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorRegionHandlers.test.tsx",
+        "name": "useEditorRegionHandlers updates text without creating an undo snapshot, but snapshots numeric edits",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorShortcuts.test.tsx",
+        "name": "useEditorShortcuts skips playback shortcuts while an editor textarea is focused",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useEditorShortcuts.test.tsx",
+        "name": "useEditorShortcuts skips global shortcuts while IME composition is active",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useOutputSettings.test.tsx",
+        "name": "useOutputSettings persists quality changes from the preview toolbar immediately",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTaskStore.test.tsx",
+        "name": "useTaskStore ignores incompatible task updates",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTaskStore.test.tsx",
+        "name": "useTaskStore filters incompatible tasks from snapshots while keeping supported ones",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTaskStore.test.tsx",
+        "name": "useTaskStore rejects out-of-order socket events and stale HTTP task responses",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTaskStore.test.tsx",
+        "name": "useTaskStore does not notify subscribers for an identical equal-revision task",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTaskStore.test.tsx",
+        "name": "useTaskStore applies compact queue position updates without replacing task details",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber opens the desktop picker with the transcriber media profile",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber recovers an active pipeline task containing a transcribe step",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber submits a transcribe pipeline with cpu as the default device",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber blocks a stale CLI path before creating a transcription task",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber submits transcription as a backend task in desktop runtime",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber restores transcriber state from the versioned snapshot only",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber persists transcriber document state separately from shared ASR preferences",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber persists shared ASR preferences only through ASR setting actions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber maps a completed task result back into transcriber state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber falls back to transcript when pipeline metadata has no text field",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber does not restore runtime-only currentTranscriptionTaskId during reload",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranscriber.test.tsx",
+        "name": "useTranscriber writes smart-split output only through subtitle_ref path in desktop mode",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask proofread uses activeMode/resultMode without overwriting the selected mode",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask recovers an active translate task from task context after reload",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask recovers completed translation output and keeps its authoritative task id",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask recovers an active translate task using the canonical source reference",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask stores backend task error when translation fails",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask submits translation as a backend task in desktop runtime",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask uses the canonical source reference as translation input",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask interactive submission guides provider setup without marking the task failed",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslationTask.test.tsx",
+        "name": "useTranslationTask keeps recovered translation task id until task snapshots settle",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorFileLoader.test.tsx",
+        "name": "useTranslatorFileLoader does not restore stale translated subtitles when reloading the same path with changed content",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorFileLoader.test.tsx",
+        "name": "useTranslatorFileLoader keeps autoload behavior when reloading the same path with unchanged content",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorFileLoader.test.tsx",
+        "name": "useTranslatorFileLoader autoloads the canonical shortened path for a long source name",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorOutputActions.test.tsx",
+        "name": "useTranslatorOutputActions prefers target subtitle ref when navigating to editor",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorOutputActions.test.tsx",
+        "name": "useTranslatorOutputActions uses a transport stream sibling when the subtitle keeps the media suffix",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/useTranslatorOutputActions.test.tsx",
+        "name": "useTranslatorOutputActions builds editor navigation payloads with canonical subtitle refs",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract calculates the total selected clip duration",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract resolves clip render mode from visible export settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract resolves clip render mode from visible export settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract resolves clip render mode from visible export settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract resolves clip render mode from visible export settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/videoExport.test.ts",
+        "name": "video export contract uses one default output directory rule for panel and quick clip export",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoExportDialog.test.tsx",
+        "name": "VideoExportDialog clip scope submits a clip batch without full-video trim or a single output file",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoExportDialog.test.tsx",
+        "name": "VideoExportDialog clip scope keeps the dialog open when the caller does not submit a task",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoExportDialog.test.tsx",
+        "name": "VideoExportDialog clip scope keeps the full-video path as a single-file export",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoExportDialog.test.tsx",
+        "name": "VideoExportDialog clip scope uses the existing Whisper segment timeline for preview and export",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoPreviewPlaybackRate.test.tsx",
+        "name": "VideoPreview playback rate menu sets editor video playback to 2.5x and 3x",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoPreviewPlaybackRate.test.tsx",
+        "name": "VideoPreview playback rate menu keeps the playback speed menu open on mouse leave and closes it from outside intent",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoPreviewPlaybackRate.test.tsx",
+        "name": "VideoPreview playback rate menu moves the subtitle preview with the keyboard",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoPreviewPlaybackRate.test.tsx",
+        "name": "VideoPreview playback rate menu toggles playback from the video frame and fullscreens the subtitle panel",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/VideoPreviewPlaybackRate.test.tsx",
+        "name": "VideoPreview playback rate menu keeps the draggable subtitle layer at a stable width while positioned",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspacePersistence.integration.test.ts",
+        "name": "workspace file persistence rejects an aggregate over budget before journaling and reopens the last valid state",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspacePersistence.integration.test.ts",
+        "name": "workspace file persistence compacts a valid journal and recovers the exact snapshot from a new session",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState uses the dedicated desktop workspace file when the bridge is available",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState waits for an in-flight write and persists mutations made while it was pending",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState serializes a close flush behind an older asynchronous write",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState writes only the changed subtitle field after the initial snapshot",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState uses JSON semantics before diffing optional fields",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceState.test.ts",
+        "name": "workspaceState persists workspace state outside user settings",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceStateMainProcess.test.ts",
+        "name": "workspace state main-process persistence policy rejects unsafe patch paths before they reach object mutation",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceStateMainProcess.test.ts",
+        "name": "workspace state main-process persistence policy recovers a complete journal prefix when only the final record is truncated",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceStateMainProcess.test.ts",
+        "name": "workspace state main-process persistence policy rejects corruption before the final journal record",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/__tests__/workspaceStateMainProcess.test.ts",
+        "name": "workspace state main-process persistence policy rejects repeated or regressing revisions in one session",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should set regions",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should select segment",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should delete segments",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should merge subtitle text without inserting spaces",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should undo a timing edit in a single step",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should undo a text edit from updateRegionText in a single step",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should reset selection and history when replacing the editor document",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore preserves valid selection when explicitly reloading the same editor document",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore should undo a full-region replacement in a single step",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore tracks save state by revision and returns to clean after undo",
+        "status": "passed"
+      },
+      {
+        "file": "E:/Code/MediaFlow/frontend/src/stores/__tests__/editorStore.test.ts",
+        "name": "useEditorStore coalesces consecutive text input into one undo step",
+        "status": "passed"
+      }
+    ],
+    "result": "output/cohesion-repair-20261102/frontend-final.json"
+  },
+  "browser": {
+    "passed": 2,
+    "failed": 0,
+    "viewports": [
+      "800x600",
+      "1440x900"
+    ],
+    "result": "output/cohesion-repair-20261102/browser.json"
+  },
+  "static_checks": [
+    {
+      "check": "ruff",
+      "command": [
+        "D:\\Tools\\Python310\\Scripts\\ruff.exe",
+        "check",
+        "--select",
+        "E9,F401,F63,F7,F811,F82,F841",
+        "backend",
+        "scripts",
+        "tests"
+      ],
+      "exit_code": 0,
+      "log": "output/cohesion-repair-20261102/ruff.log"
+    },
+    {
+      "check": "architecture",
+      "command": [
+        "E:\\Code\\MediaFlow\\.venv\\Scripts\\python.exe",
+        "scripts/verify/scan_god_classes.py",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "output/cohesion-repair-20261102/architecture.log"
+    },
+    {
+      "check": "generated-contracts",
+      "command": [
+        "E:\\Code\\MediaFlow\\.venv\\Scripts\\python.exe",
+        "scripts/generate_frontend_api_types.py",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "output/cohesion-repair-20261102/generated-contracts.log"
+    },
+    {
+      "check": "diff-check",
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "output/cohesion-repair-20261102/diff-check.log"
+    }
+  ],
+  "typecheck": {
+    "exit_code": 0,
+    "log": "output/cohesion-repair-20261102/typecheck.log"
+  },
+  "lint": {
+    "exit_code": 0,
+    "log": "output/cohesion-repair-20261102/lint.log"
+  },
+  "production_files": 462,
+  "validated_files": 654,
+  "manifest": "output/cohesion-repair-20261102/validated-source-manifest.json",
+  "scope": "Current Windows source; local regression and controlled provider/platform substitutes. No dependency install, package, commit, push or deployment."
+}

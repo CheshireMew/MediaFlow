@@ -22,7 +22,7 @@
     "exportRequiresVideoTooltip": "先に動画を開いてください",
     "exportButton": "書き出し",
     "saveButton": "保存",
-    "saveRequiresVideoTooltip": "字幕を保存する前にメディアを開いてください",
+    "saveRequiresVideoTooltip": "字幕ファイルを開くか字幕を追加してください",
     "saveAsTooltip": "名前を付けて保存..."
   },
   "document": {
@@ -33,10 +33,12 @@
     "unsupportedSubtitle": "エディターで対応している字幕形式は SRT のみです。",
     "invalidSubtitle": "字幕ファイルを解析できませんでした。有効な SRT ファイルを選択してください。",
     "loadSubtitleError": "字幕ファイルを読み込めませんでした。",
+    "previewLoadError": "メディアのプレビューを読み込めませんでした。もう一度お試しください。",
     "missingVideoForSave": "字幕を保存する前に動画を開いてください。",
     "subtitleFileFilter": "字幕ファイル",
     "saveSuccess": "字幕を {{path}} に保存しました",
     "saveError": "字幕を保存できませんでした。",
+    "externalChange": "字幕ファイルが外部で変更されました。編集内容は保持され、外部ファイルは上書きされていません。別名で保存するか、字幕を開き直してください。",
     "saveBeforeTranslateError": "翻訳へ送る前に字幕を保存してください。"
   },
   "detailEditor": {
@@ -123,15 +125,20 @@
     "play": "再生",
     "pause": "一時停止",
     "seek": "再生位置",
+    "seekShortcuts": "← / →：5 秒戻る / 進む；Shift + ← / →：30 秒；J / L：10 秒；Home / End：先頭 / 末尾；0–9：0%–90% に移動",
     "playbackRate": "再生速度",
     "normalSpeed": "標準",
     "mute": "ミュート",
     "unmute": "ミュート解除",
     "volume": "音量",
+    "volumeShortcuts": "音量（↑ / ↓：5% 調整；M：ミュート / 解除）",
     "fullscreen": "全画面表示",
     "exitFullscreen": "全画面表示を終了",
     "mediaFailed": "メディアを読み込めませんでした",
     "noMedia": "メディアが読み込まれていません",
+    "probing": "メディアを確認しています…",
+    "converting": "再生用プレビューを準備しています…",
+    "cancelPreparation": "読み込みをキャンセル",
     "openMedia": "メディアを開く",
     "replaceMedia": "別のメディアを選択",
     "dropHint": "メディアファイルをここにドロップすることもできます"

@@ -8,8 +8,7 @@
 - `src/`：React 页面、组件、领域服务、任务状态和生成的 API 类型。
 - `e2e/`：浏览器端交互与视觉回归；后端由路由模拟，但协议版本必须与正式合同一致。
 - `scripts/`：未压缩 Electron 产物检查与生产桌面启动烟测。
-- `electron-builder.yml`：正式 Windows 构建输入。
-- `electron-builder.smoke.yml`：CI 使用的未压缩生产桌面验收输入。
+- `electron-builder.yml`：正式 Windows 构建输入，`build:smoke` 也使用此配置生成未压缩验收产物。
 
 ## 验证命令
 
