@@ -36,7 +36,7 @@ def prune_cache_directory(
         except OSError:
             continue
         if (
-            ".tmp" in path.suffixes
+            any(suffix in path.suffixes for suffix in (".tmp", ".partial"))
             and now - stat.st_mtime <= ACTIVE_TEMP_FILE_GRACE_SECONDS
         ):
             continue

@@ -5,6 +5,28 @@ from backend.models.media_contracts import MediaReference
 from backend.models.subtitle_contracts import SubtitleSegment
 
 
+def test_translation_keeps_adjacent_autoload_path_and_owned_results(tmp_path):
+    from backend.services.media_refs import create_media_ref
+    from backend.services.task_assets import task_output_path
+
+    source = task_output_path(tmp_path / "demo.srt", "transcription", "transcribe")
+    source.parent.mkdir(parents=True)
+    source.write_text("source transcript", encoding="utf-8")
+    versions = []
+    for task_id, text in (("first", "第一版"), ("second", "第二版")):
+        result = build_translation_task_result(
+            [SubtitleSegment(id="1", start=0, end=1, text=text)],
+            target_language="SimplifiedChinese", mode="standard",
+            context_ref=create_media_ref(str(source), "application/x-subrip"), task_id=task_id,
+        )
+        versions.append(Path(result.artifacts[0].ref.path))
+        assert (tmp_path / "demo_ZH-CN.srt").read_text(encoding="utf-8") == versions[-1].read_text(encoding="utf-8")
+    assert versions[0] != versions[1]
+    assert "第一版" in versions[0].read_text(encoding="utf-8")
+    assert "第二版" in versions[1].read_text(encoding="utf-8")
+    assert source.read_text(encoding="utf-8") == "source transcript"
+
+
 def test_build_translation_task_result_emits_output_artifact(monkeypatch):
     saved_path = Path("C:/tmp/demo_ZH-CN.srt")
 

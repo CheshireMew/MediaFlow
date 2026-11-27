@@ -1,6 +1,7 @@
 import { getApiUrl } from "./runtime";
 import { ApiError } from "./errors";
-import type { ApiErrorResponse } from "../types/generatedApi";
+import type { ApiErrorResponse, ApiOperations } from "../types/generatedApi";
+import type { EditorPreviewProgress, EditorPreviewEvent } from '../types/generatedApi';
 
 export { ApiError, isApiError } from "./errors";
 
@@ -82,7 +83,7 @@ import type {
   TranslationRequest,
   ImmediateTranslationResponse,
 } from "../types/api";
-import type { Task } from "../types/task";
+import type { TaskDetail, TaskSummary } from "../types/task";
 
 // ─── Internal Generic Request Wrapper ────────────────────────────
 
@@ -122,8 +123,6 @@ async function request<T>(
       headers,
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-
     if (!res.ok) {
       let errorMessage = `API request failed: ${res.status} ${res.statusText}`;
       let errorCode: string | undefined;
@@ -146,7 +145,7 @@ async function request<T>(
           if (errorText) errorMessage = errorText;
         }
       } catch {
-        // Ignore body parsing error
+        if (controller.signal.aborted) throw controller.signal.reason;
       }
       throw new ApiError(errorMessage, {
         endpoint,
@@ -201,6 +200,44 @@ async function request<T>(
 const WAVEFORM_HEADER_BYTES = 24;
 const WAVEFORM_BINARY_VERSION = 1;
 
+async function parsePreviewStream(response: Response, onProgress?: (progress: EditorPreviewProgress) => void) {
+  if (!response.body) throw new Error('The preview progress stream is unavailable');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  let result: EditorPreviewMediaResponse | undefined;
+  const accept = (line: string) => {
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as EditorPreviewEvent;
+    if (event.event === 'error') throw new Error(event.message || 'Media preview preparation failed');
+    if (event.event === 'result' && event.result?.media_ref?.path && event.result.source_ref?.path) {
+      result = event.result;
+    } else if (event.event === 'progress' && event.progress
+      && ['probing', 'converting'].includes(event.progress.phase)
+      && Number.isFinite(event.progress.progress)) {
+      onProgress?.(event.progress);
+    } else {
+      throw new Error('Invalid media preview progress event');
+    }
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      lines.forEach(accept);
+      if (done) break;
+    }
+    accept(pending);
+    if (!result) throw new Error('Media preview stream ended without a result');
+    return result;
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 async function parseWaveformResponse(
   response: Response,
 ): Promise<EditorWaveformPeaksResponse> {
@@ -246,17 +283,19 @@ async function parseWaveformResponse(
 export const apiClient = {
   // ─── ASR ─────────────────────────────────────────────────────────
 
-  transcribeSegment: (payload: TranscribeSegmentRequest) => {
+  transcribeSegment: (payload: TranscribeSegmentRequest, options?: { signal?: AbortSignal }) => {
     return request<TranscribeSegmentResponse>("/transcribe/segment", {
       method: "POST",
       body: JSON.stringify(payload),
+      signal: options?.signal,
     }, 1_800_000);
   },
 
-  translateSegments: (payload: TranslationRequest) => {
+  translateSegments: (payload: TranslationRequest, options?: { signal?: AbortSignal }) => {
     return request<ImmediateTranslationResponse>("/translate/segment", {
       method: "POST",
       body: JSON.stringify(payload),
+      signal: options?.signal,
     }, 1_800_000);
   },
 
@@ -290,11 +329,13 @@ export const apiClient = {
   },
 
   getTaskStatus: (taskId: string) => {
-    return request<Task>(`/tasks/${taskId}`);
+    return request<ApiOperations["get_task_api_v1_tasks__task_id__get"]["response"]>(`/tasks/${taskId}`)
+      .then((task) => task as TaskDetail);
   },
 
   listTasks: () => {
-    return request<Task[]>("/tasks/");
+    return request<ApiOperations["list_tasks_api_v1_tasks__get"]["response"]>("/tasks/")
+      .then((tasks) => tasks as TaskSummary[]);
   },
 
   runPipeline: (req: PipelineRequest) => {
@@ -423,25 +464,31 @@ export const apiClient = {
     }, 300_000);
   },
 
-  resolveEditorPreviewMediaSource: (payload: EditorPreviewMediaRequest) => {
-    return request<EditorPreviewMediaResponse>("/editor/preview/media/source", {
+  resolveEditorPreviewMediaSource: (payload: EditorPreviewMediaRequest, options?: {
+    signal?: AbortSignal; onProgress?: (progress: EditorPreviewProgress) => void;
+  }) => {
+    const stream = Boolean(options?.onProgress);
+    return request<EditorPreviewMediaResponse>(`/editor/preview/media/source${stream ? '/events' : ''}`, {
       method: "POST",
+      signal: options?.signal,
       body: JSON.stringify(payload),
-    }, 300_000);
+    }, stream ? 1_800_000 : 300_000, stream ? response => parsePreviewStream(response, options?.onProgress) : undefined);
   },
 
-  getEditorWaveformPeaks: (payload: EditorPreviewMediaRequest, maxPoints: number) => {
+  getEditorWaveformPeaks: (payload: EditorPreviewMediaRequest, maxPoints: number, options?: { signal?: AbortSignal }) => {
     const query = new URLSearchParams({ max_points: String(maxPoints) });
     return request<EditorWaveformPeaksResponse>(`/editor/preview/media/waveform?${query}`, {
       method: "POST",
+      signal: options?.signal,
       body: JSON.stringify(payload),
     }, 300_000, parseWaveformResponse);
   },
 
-  detectHighlightCandidates: (payload: HighlightDetectionRequest) => {
+  detectHighlightCandidates: (payload: HighlightDetectionRequest, options?: { signal?: AbortSignal }) => {
     return request<HighlightDetectionResponse>("/editor/highlights/detect", {
       method: "POST",
       body: JSON.stringify(payload),
+      signal: options?.signal,
     }, 300_000);
   },
 

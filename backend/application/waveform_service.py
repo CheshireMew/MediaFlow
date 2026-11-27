@@ -4,8 +4,6 @@ import math
 import struct
 import subprocess
 import threading
-import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,7 +15,9 @@ from backend.models.waveform_contract import (
     WAVEFORM_MAX_POINTS,
 )
 from backend.services.video.media_prober import MediaProber
-from backend.utils.bounded_cache import prune_cache_directory
+from backend.utils.atomic_files import write_bytes_atomic
+from backend.utils.cache_maintenance import CacheMaintenance
+from backend.utils.owned_process import iter_output, wait_process
 
 WAVEFORM_CACHE_SCHEMA_VERSION = 2
 WAVEFORM_BINARY_VERSION = 1
@@ -31,8 +31,7 @@ WAVEFORM_CACHE_PRUNE_INTERVAL_SECONDS = 5 * 60
 
 _waveform_decode_slots = threading.BoundedSemaphore(2)
 _waveform_cache_locks = tuple(threading.Lock() for _ in range(64))
-_waveform_prune_lock = threading.Lock()
-_last_waveform_prune_at = 0.0
+_waveform_cache_maintenance = CacheMaintenance()
 
 
 @dataclass(frozen=True)
@@ -64,22 +63,11 @@ def _cache_path(source: Path) -> Path:
 
 
 def _maybe_prune_waveform_cache(cache_dir: Path, *, protected: Path) -> None:
-    global _last_waveform_prune_at
-
-    now = time.monotonic()
-    if now - _last_waveform_prune_at < WAVEFORM_CACHE_PRUNE_INTERVAL_SECONDS:
-        return
-    with _waveform_prune_lock:
-        now = time.monotonic()
-        if now - _last_waveform_prune_at < WAVEFORM_CACHE_PRUNE_INTERVAL_SECONDS:
-            return
-        prune_cache_directory(
-            cache_dir,
-            max_bytes=WAVEFORM_CACHE_MAX_BYTES,
-            max_age_seconds=WAVEFORM_CACHE_MAX_AGE_SECONDS,
-            protected=(protected,),
-        )
-        _last_waveform_prune_at = now
+    _waveform_cache_maintenance.maybe_prune(
+        cache_dir, max_bytes=WAVEFORM_CACHE_MAX_BYTES,
+        max_age_seconds=WAVEFORM_CACHE_MAX_AGE_SECONDS,
+        interval_seconds=WAVEFORM_CACHE_PRUNE_INTERVAL_SECONDS, protected=(protected,),
+    )
 
 
 def encode_waveform_binary(envelope: WaveformEnvelope) -> bytes:
@@ -133,12 +121,7 @@ def _read_cached_waveform(path: Path) -> WaveformEnvelope | None:
 
 
 def _write_cached_waveform(path: Path, envelope: WaveformEnvelope) -> None:
-    temp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        temp_path.write_bytes(encode_waveform_binary(envelope))
-        temp_path.replace(path)
-    finally:
-        temp_path.unlink(missing_ok=True)
+    write_bytes_atomic(path, encode_waveform_binary(envelope))
 
 
 def _flat_waveform(duration: float) -> WaveformEnvelope:
@@ -204,38 +187,45 @@ def _decode_peak_envelope(source: Path, duration: float) -> np.ndarray:
     pending_byte = b""
     remainder = np.empty(0, dtype="<i2")
 
-    while True:
-        chunk = process.stdout.read(256 * 1024)
-        if not chunk:
-            break
-        data = pending_byte + chunk
-        if len(data) % 2:
-            pending_byte = data[-1:]
-            data = data[:-1]
-        else:
-            pending_byte = b""
-        samples = np.frombuffer(data, dtype="<i2")
+    try:
+        for chunk in iter_output(process, chunk_size=256 * 1024):
+            data = pending_byte + chunk
+            if len(data) % 2:
+                pending_byte = data[-1:]
+                data = data[:-1]
+            else:
+                pending_byte = b""
+            samples = np.frombuffer(data, dtype="<i2")
+            if remainder.size:
+                samples = np.concatenate((remainder, samples))
+            complete_sample_count = (samples.size // bucket_size) * bucket_size
+            if complete_sample_count:
+                buckets = samples[:complete_sample_count].reshape(-1, bucket_size)
+                chunk_peaks = np.empty(buckets.shape[0] * 2, dtype=np.float32)
+                chunk_peaks[0::2] = buckets.min(axis=1).astype(np.float32) / 32768.0
+                chunk_peaks[1::2] = buckets.max(axis=1).astype(np.float32) / 32768.0
+                peak_chunks.append(chunk_peaks)
+            remainder = samples[complete_sample_count:].copy()
+
         if remainder.size:
-            samples = np.concatenate((remainder, samples))
-        complete_sample_count = (samples.size // bucket_size) * bucket_size
-        if complete_sample_count:
-            buckets = samples[:complete_sample_count].reshape(-1, bucket_size)
-            chunk_peaks = np.empty(buckets.shape[0] * 2, dtype=np.float32)
-            chunk_peaks[0::2] = buckets.min(axis=1).astype(np.float32) / 32768.0
-            chunk_peaks[1::2] = buckets.max(axis=1).astype(np.float32) / 32768.0
-            peak_chunks.append(chunk_peaks)
-        remainder = samples[complete_sample_count:].copy()
-
-    if remainder.size:
-        peak_chunks.append(
-            np.asarray(
-                [remainder.min() / 32768.0, remainder.max() / 32768.0],
-                dtype=np.float32,
+            peak_chunks.append(
+                np.asarray(
+                    [remainder.min() / 32768.0, remainder.max() / 32768.0],
+                    dtype=np.float32,
+                )
             )
-        )
 
-    return_code = process.wait()
-    stderr_thread.join()
+        return_code = wait_process(process)
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=10)
+        raise
+    finally:
+        stderr_thread.join(timeout=10)
+        process.stdout.close()
+        if process.stderr is not None:
+            process.stderr.close()
     if return_code != 0:
         message = bytes(stderr_tail).decode("utf-8", errors="replace")
         raise RuntimeError(f"Failed to decode waveform audio: {message}")

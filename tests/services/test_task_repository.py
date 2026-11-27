@@ -102,6 +102,7 @@ async def test_task_repository_serializes_pydantic_objects_in_result(tmp_path, m
             },
         )
 
+        await repository.update_task(task.id, status="running")
         output_ref = MediaReference(
             path="E:/media/output.mp4",
             name="output.mp4",

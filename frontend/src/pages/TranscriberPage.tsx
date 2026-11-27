@@ -9,6 +9,7 @@ import { clampProgress } from '../utils/number';
 import { PageContent, PageHeader, PageShell, PanelHeader, WorkPanel } from '../components/ui/PageChrome';
 import type { TaskMessageCode } from '../contracts/runtimeContracts';
 import { translateTaskMessage } from '../services/ui/taskMessage';
+import { isTaskActive } from '../services/tasks/taskRuntimeState';
 
 type ProgressCardState = {
   status: string;
@@ -46,6 +47,8 @@ export const TranscriberPage = () => {
     ? getExecutionModeDisplay(state.executionMode)
     : null;
   const activeTask = state.currentTranscriptionTask;
+  const failedTask = activeTask?.status === 'failed';
+  const taskIsActive = Boolean(activeTask && isTaskActive(activeTask));
   const modelDownloadProgress = activeTask
     ? resolveModelDownloadProgress(
         activeTask.progress,
@@ -98,7 +101,7 @@ export const TranscriberPage = () => {
                   setDevice={actions.setDevice}
                   onTranscribe={actions.startTranscription}
                   isFileSelected={!!state.file}
-                  currentTranscriptionTaskId={state.currentTranscriptionTaskId}
+                 currentTranscriptionTaskId={taskIsActive ? state.currentTranscriptionTaskId : null}
                   isSubmitting={state.isUploading}
                   progressPercent={activeTask ? progressPercent : undefined}
                 />
@@ -132,9 +135,9 @@ export const TranscriberPage = () => {
                        style={{ width: `${progressState.progress}%` }}
                      />
                    </div>
-                   <div className={`text-xs break-words leading-relaxed flex items-start gap-2 ${progressState.active ? "text-purple-200" : "text-slate-400"}`}>
+                   <div role={failedTask ? 'alert' : undefined} className={`text-xs break-words leading-relaxed flex items-start gap-2 ${failedTask ? 'text-rose-300' : progressState.active ? "text-purple-200" : "text-slate-400"}`}>
                      <span className={`mt-1.5 w-1.5 h-1.5 shrink-0 rounded-full ${progressState.active ? "bg-purple-400" : "bg-slate-700"}`} />
-                     {progressState.message}
+                     {failedTask ? activeTask.error || progressState.message : progressState.message}
                    </div>
                 </div>
               </div>

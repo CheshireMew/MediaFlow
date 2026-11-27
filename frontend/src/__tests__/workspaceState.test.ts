@@ -13,6 +13,20 @@ import {
 } from "./testUtils/electronMock";
 
 describe("workspaceState", () => {
+  it("rejects a failed initial read and preserves the old document when recovery is retried", async () => {
+    const old = { "editor-storage": { unsaved: "previous document" } };
+    const reader = vi.fn().mockRejectedValueOnce(new Error("temporary read failure"))
+      .mockResolvedValueOnce(JSON.stringify(old));
+    const electronApi = installElectronMock({ readWorkspaceState: reader });
+    await expect(initializeWorkspaceState()).rejects.toThrow("temporary read failure");
+    writeWorkspaceStateValue("mediaflow:last-route", "translator");
+    await flushWorkspaceState();
+    expect(electronApi.writeWorkspaceState).not.toHaveBeenCalled();
+    await initializeWorkspaceState();
+    expect(readWorkspaceStateValue("editor-storage")).toEqual(old["editor-storage"]);
+    const write = vi.mocked(electronApi.writeWorkspaceState).mock.calls[0];
+    expect(JSON.parse(write[0]).operations).toEqual([{ op: "set", path: ["mediaflow:last-route"], value: "translator" }]);
+  });
   beforeEach(() => {
     clearElectronMock();
     resetWorkspaceStateForTests();
@@ -180,7 +194,26 @@ describe("workspaceState", () => {
     });
   });
 
+  it("reuses unchanged subtitle data when only the selection changes", async () => {
+    const electronApi = installElectronMock();
+    await initializeWorkspaceState();
+    let reads = 0;
+    const document = { regions: [{ id: '1', start: 0, end: 1, get text() { reads++; return 'subtitle'; } }] };
+    writeWorkspaceStateValue('editor-storage', { document, selectedIds: [] });
+    writeWorkspaceStateValue('translator-storage', { segments: [{ get text() { reads++; return 'translation'; } }] });
+    await flushWorkspaceState();
+    const initialReads = reads;
+    vi.mocked(electronApi.writeWorkspaceState).mockClear();
+    writeWorkspaceStateValue('editor-storage', { document, selectedIds: ['1'] });
+    await flushWorkspaceState();
+    expect(reads).toBe(initialReads);
+    expect(JSON.parse(vi.mocked(electronApi.writeWorkspaceState).mock.calls[0][0]).operations).toEqual([
+      { op: 'set', path: ['editor-storage', 'selectedIds'], value: ['1'] },
+    ]);
+  });
+
   it("persists workspace state outside user settings", async () => {
+    await initializeWorkspaceState();
     writeWorkspaceStateValue("editor-storage", { documentId: "one" });
     expect(readWorkspaceStateValue("editor-storage")).toEqual({
       documentId: "one",

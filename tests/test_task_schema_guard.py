@@ -17,6 +17,7 @@ from backend.core.task_schema_migrations import (
     TASK_SCHEMA_VERSION,
 )
 from backend.models.media_contracts import TaskResult
+from backend.models.pipeline_contracts import PipelineRequest
 from backend.models.task_model import Task
 from backend.services.task_queue_view import TaskQueueView
 
@@ -41,6 +42,75 @@ def legacy_v2_task_table() -> Table:
         Column("cancelled", Boolean, nullable=False, default=False),
         Column("request_params", JSON),
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy_value", [True, False])
+async def test_v12_synthesis_option_migration_preserves_tasks_results_and_retry_specs(
+    tmp_path, monkeypatch, legacy_value,
+):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'legacy-options.db'}")
+    sessions = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(database_module, "engine", engine)
+    monkeypatch.setattr(database_module, "async_session_maker", sessions)
+    request = {
+        "pipeline_id": "legacy-export",
+        "steps": [
+            {"step_name": "synthesize", "params": {"options": {
+                "auto_trim_silence": legacy_value, "crf": 18, "trim_start": 2,
+            }}},
+            {"step_name": "synthesize", "params": {"options": {
+                "auto_trim_silence": legacy_value, "preset": "slow",
+            }}},
+        ],
+    }
+    result = {"success": True, "artifacts": [], "outputs": {"synthesis": {"completed": True}}}
+    spec = {"format": "mediaflow-execution-v1", "request": request, "inputs": []}
+    try:
+        await init_db()
+        async with sessions() as session:
+            session.add(Task(
+                id="legacy-export", type="pipeline", status="completed", revision=7,
+                request_params=request, result=result, execution_spec=spec,
+            ))
+            session.add(Task(
+                id="spec-only", type="pipeline", status="paused", revision=4,
+                request_params={"steps": [{"step_name": "synthesize", "params": {}}]},
+                execution_spec=spec,
+            ))
+            session.add(Task(id="untouched", type="pipeline", status="completed", revision=3))
+            await session.commit()
+        async with engine.begin() as conn:
+            await conn.execute(text(
+                f"UPDATE {SCHEMA_VERSION_TABLE} SET version = 12 WHERE component = 'task'"
+            ))
+
+        await init_db()
+        async with sessions() as session:
+            tasks = {task.id: task for task in (await session.execute(select(Task))).scalars()}
+        assert set(tasks) == {"legacy-export", "spec-only", "untouched"}
+        migrated = tasks["legacy-export"]
+        assert migrated.revision == 8
+        assert migrated.status == "completed"
+        assert migrated.result == result
+        assert migrated.request_params["steps"][0]["params"]["options"] == {"crf": 18, "trim_start": 2}
+        assert migrated.request_params["steps"][1]["params"]["options"] == {"preset": "slow"}
+        assert migrated.execution_spec["request"] == migrated.request_params
+        assert tasks["spec-only"].revision == 5
+        assert tasks["spec-only"].execution_spec["request"] == migrated.request_params
+        assert tasks["untouched"].revision == 3
+        PipelineRequest.model_validate(migrated.execution_spec["request"])
+        detail = TaskQueueView().serialize_task(
+            migrated, running_ids=set(), queued_ids=set(), queued_order=[],
+        )
+        assert detail.result.outputs.synthesis.completed is True
+
+        await init_db()
+        async with sessions() as session:
+            assert (await session.get(Task, "legacy-export")).revision == 8
+            assert (await session.get(Task, "spec-only")).revision == 5
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

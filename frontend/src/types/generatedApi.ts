@@ -136,6 +136,12 @@ export interface DownloadStepRequest {
   step_name: "download";
   params: DownloadParams;
 }
+export interface EditorPreviewEvent {
+  event: "progress" | "result" | "error";
+  progress?: EditorPreviewProgress | null;
+  result?: EditorPreviewMediaResponse | null;
+  message?: string | null;
+}
 export interface EditorPreviewMediaRequest {
   video_ref: MediaReference;
 }
@@ -143,6 +149,10 @@ export interface EditorPreviewMediaResponse {
   source_ref: MediaReference;
   media_ref: MediaReference;
   remuxed: boolean;
+}
+export interface EditorPreviewProgress {
+  phase: "probing" | "converting";
+  progress?: number;
 }
 export interface FasterWhisperCliInstallResponse {
   status: string;
@@ -231,6 +241,7 @@ export interface MediaReference {
   media_kind?: string | null;
   role?: string | null;
   origin?: string | null;
+  source_path?: string | null;
 }
 export interface PipelineOutputs {
   download?: DownloadOutput | null;
@@ -403,6 +414,7 @@ export interface TaskSummaryView {
   created_at: number;
   queue_state: string;
   queue_position?: number | null;
+  can_retry?: boolean;
 }
 export interface TaskView {
   id: string;
@@ -423,6 +435,7 @@ export interface TaskView {
   created_at: number;
   queue_state: string;
   queue_position?: number | null;
+  can_retry?: boolean;
   result?: TaskResult | null;
   request_params?: PipelineRequest | null;
 }
@@ -539,6 +552,7 @@ export interface ApiOperations {
   "detect_api_v1_editor_highlights_detect_post": ApiOperation<HighlightDetectionRequest, HighlightDetectionResponse>;
   "export_timeline_api_v1_editor_preview_media_export_timeline_post": ApiOperation<MediaExportTimelineRequest, MediaExportTimelineResponse>;
   "preview_source_api_v1_editor_preview_media_source_post": ApiOperation<EditorPreviewMediaRequest, EditorPreviewMediaResponse>;
+  "preview_events_api_v1_editor_preview_media_source_events_post": ApiOperation<EditorPreviewMediaRequest, EditorPreviewEvent>;
   "waveform_api_v1_editor_preview_media_waveform_post": ApiOperation<{ "max_points"?: number } & EditorPreviewMediaRequest, void>;
   "upload_watermark_api_v1_editor_preview_upload_watermark_post": ApiOperation<Body_upload_watermark_api_v1_editor_preview_upload_watermark_post, ImagePreviewResponse>;
   "latest_watermark_api_v1_editor_preview_watermark_latest_get": ApiOperation<void, ImagePreviewResponse | null>;
@@ -581,6 +595,7 @@ export const API_ENDPOINTS = {
   "detect_api_v1_editor_highlights_detect_post": { method: "POST", path: "/api/v1/editor/highlights/detect" },
   "export_timeline_api_v1_editor_preview_media_export_timeline_post": { method: "POST", path: "/api/v1/editor/preview/media/export-timeline" },
   "preview_source_api_v1_editor_preview_media_source_post": { method: "POST", path: "/api/v1/editor/preview/media/source" },
+  "preview_events_api_v1_editor_preview_media_source_events_post": { method: "POST", path: "/api/v1/editor/preview/media/source/events" },
   "waveform_api_v1_editor_preview_media_waveform_post": { method: "POST", path: "/api/v1/editor/preview/media/waveform" },
   "upload_watermark_api_v1_editor_preview_upload_watermark_post": { method: "POST", path: "/api/v1/editor/preview/upload-watermark" },
   "latest_watermark_api_v1_editor_preview_watermark_latest_get": { method: "GET", path: "/api/v1/editor/preview/watermark/latest" },

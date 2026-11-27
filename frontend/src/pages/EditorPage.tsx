@@ -27,6 +27,7 @@ import type { EditorContextMenuState } from "../hooks/editor/editorClipTypes";
 import { useEditorStore } from "../stores/editorStore";
 import { isEditorDocumentDirty } from "../stores/editorDocument";
 import { PageShell } from "../components/ui/PageChrome";
+import { isDesktopRuntime } from "../services/desktop";
 
 const VideoExportDialog = lazy(async () => {
   const mod = await import("../components/dialogs/SynthesisDialog");
@@ -85,7 +86,7 @@ export function EditorPage() {
   // ── IO Hook ─────────────────────────────────────────────────
   const {
       mediaUrl, openFile, openSubtitle, saveSubtitleFile,
-      loadVideo, loadSubtitleFromPath,
+      loadVideo, loadSubtitleFromPath, previewPreparation, cancelPreviewPreparation,
   } = useEditorIO();
 
   // ── Action Hooks ────────────────────────────────────────────
@@ -139,7 +140,8 @@ export function EditorPage() {
 
   useEffect(() => {
       const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-          if (documentIsDirty) { e.preventDefault(); e.returnValue = ''; }
+          // Desktop close is owned by BootApp's acknowledged workspace flush.
+          if (documentIsDirty && !isDesktopRuntime()) { e.preventDefault(); e.returnValue = ''; }
       };
       window.addEventListener('beforeunload', handleBeforeUnload);
       return () => window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -150,6 +152,8 @@ export function EditorPage() {
       videoRef, selectedIds, activeSegmentId,
       undo, redo, deleteSegments, splitSegment,
       onSave: handleSave,
+      onSaveAs: () => saveSubtitleFile(regions, true),
+      onOpenMedia: openFile,
       onToggleFindReplace: handleToggleFindReplace,
   });
 
@@ -184,8 +188,8 @@ export function EditorPage() {
             isDetectingHighlights={clipWorkspace.isDetectingHighlights}
             canDetectHighlights={clipWorkspace.hasSubtitleContent}
             canExport={Boolean(currentFileRef)}
-            canSave={Boolean(currentFileRef)}
-            canTranslate={Boolean(currentFileRef) && regions.length > 0}
+            canSave={Boolean(currentFileRef || currentSubtitleRef) || regions.length > 0}
+            canTranslate={regions.length > 0}
         />
 
         <div className="flex-1 flex min-h-0 bg-[#0a0a0a] gap-[1px]">
@@ -299,6 +303,8 @@ export function EditorPage() {
                  onDrop={handleVideoDrop} onDragOver={handleDragOver}>
                 <VideoPreview
                     mediaUrl={mediaUrl}
+                    preparation={previewPreparation}
+                    onCancelPreparation={cancelPreviewPreparation}
                     videoRef={videoRef}
                     regions={regions}
                     onLoadedMetadata={handleVideoMetadataReady}

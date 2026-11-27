@@ -64,7 +64,7 @@ def create_router(*, task_manager, task_orchestrator) -> APIRouter:
         return {
             "message_code": "pause_requested",
             "message_params": {},
-            "status": "paused",
+            "status": (await task_manager.get_task_record(task_id)).status,
         }
 
     @router.post("/{task_id}/cancel", response_model=TaskStatusActionResponse)
@@ -79,7 +79,7 @@ def create_router(*, task_manager, task_orchestrator) -> APIRouter:
         return {
             "message_code": "cancellation_requested",
             "message_params": {},
-            "status": "cancelled",
+            "status": (await task_manager.get_task_record(task_id)).status,
         }
 
     @router.post("/{task_id}/resume", response_model=TaskStatusActionResponse)

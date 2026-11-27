@@ -57,6 +57,25 @@ describe("useContextMenuBuilder", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    { selectedIds: ['3', '1', '2'], canMerge: true },
+    { selectedIds: ['1', '3'], canMerge: false },
+    { selectedIds: ['1', '2', 'missing'], canMerge: false },
+  ])('offers batch merge only for adjacent, existing selections: $selectedIds', ({ selectedIds, canMerge }) => {
+    const setContextMenu = vi.fn();
+    const mergeSegments = vi.fn();
+    const { result } = renderHook(() => useContextMenuBuilder({
+      regions: [1, 2, 3].map(id => ({ id: String(id), start: id, end: id + 0.5, text: String(id) })),
+      selectedIds, video: null, subtitle: null, videoRef: { current: null },
+      selectSegment: vi.fn(), addSegment: vi.fn(), addSegments: vi.fn(), updateSegments: vi.fn(),
+      mergeSegments, splitSegment: vi.fn(), deleteSegments: vi.fn(), setContextMenu,
+    }));
+    act(() => result.current.handleContextMenu({ clientX: 16, clientY: 32 } as MouseEvent, '1'));
+    const merge = setContextMenu.mock.calls[0][0].items.find((item: { label: string }) => item.label === 'contextMenu.mergeSegments');
+    expect(Boolean(merge)).toBe(canMerge);
+    if (merge) { act(() => merge.onClick()); expect(mergeSegments).toHaveBeenCalledWith(selectedIds); }
+  });
+
   it("uses shared ASR preferences for selected-region transcription", async () => {
     writeUiStateValue(
       ASR_EXECUTION_PREFERENCES.key,
@@ -123,7 +142,7 @@ describe("useContextMenuBuilder", () => {
       engine: "cli",
       model: "small",
       device: "cuda",
-    });
+    }, { signal: expect.any(AbortSignal) });
     expect(addSegments).toHaveBeenCalledWith([
       expect.objectContaining({
         start: 1,
@@ -189,6 +208,7 @@ describe("useContextMenuBuilder", () => {
         end: 2,
         device: "cuda",
       }),
+      { signal: expect.any(AbortSignal) },
     );
     expect(translateSegmentsMock).toHaveBeenCalledWith({
       segments: [
@@ -200,7 +220,7 @@ describe("useContextMenuBuilder", () => {
       ],
       target_language: "Japanese",
       mode: "intelligent",
-    });
+    }, { signal: expect.any(AbortSignal) });
     expect(addSegments).toHaveBeenCalledWith([
       expect.objectContaining({
         start: 1,

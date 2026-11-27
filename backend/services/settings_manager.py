@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 from typing import Any
 
@@ -15,6 +14,7 @@ from backend.models.settings_contracts import (
     UserPreferencesPatch,
     UserSettings,
 )
+from backend.utils.atomic_files import write_json_atomic
 
 
 class SettingsManager:
@@ -98,26 +98,10 @@ class SettingsManager:
 
     def _write_atomic(self, user_settings: UserSettings) -> None:
         with self._io_lock:
-            self._file_path.parent.mkdir(parents=True, exist_ok=True)
-            temp_path = self._file_path.with_name(
-                f".{self._file_path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
-            )
             try:
-                data = self._serialize_settings_data(user_settings)
-
-                with open(temp_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
-                    f.write("\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-
-                os.replace(temp_path, self._file_path)
-            except Exception as e:
-                try:
-                    temp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-                logger.error(f"Failed to save settings to {self._file_path}: {e}")
+                write_json_atomic(self._file_path, self._serialize_settings_data(user_settings), checkpoint=None)
+            except Exception as exc:
+                logger.error(f"Failed to save settings to {self._file_path}: {exc}")
                 raise
 
     def _serialize_settings_data(self, user_settings: UserSettings) -> dict:
@@ -221,8 +205,8 @@ class SettingsManager:
             data = current.model_dump()
             data.update(updates)
             normalized_settings = self._normalize_settings(UserSettings.model_validate(data))
-            self._apply_runtime_settings(normalized_settings)
             self._write_atomic(normalized_settings)
+            self._apply_runtime_settings(normalized_settings)
         logger.info("User preferences patched and saved.")
         return normalized_settings
 

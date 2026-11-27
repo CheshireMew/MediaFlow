@@ -10,15 +10,11 @@ def create_router(*, notifier, task_manager) -> APIRouter:
 
         try:
             await notifier.connect(websocket)
-            try:
-                await task_manager.ensure_started_async()
-                await notifier.send_snapshot(
-                    websocket,
-                    task_manager.get_tasks_snapshot,
-                )
-            except Exception as e:
-                logger.error(f"Failed to send initial snapshot: {e}")
-                raise
+            await task_manager.ensure_started_async()
+            await notifier.send_snapshot(
+                websocket,
+                task_manager.get_tasks_snapshot,
+            )
 
             while True:
                 data = await websocket.receive_json()
@@ -35,6 +31,6 @@ def create_router(*, notifier, task_manager) -> APIRouter:
         except Exception as e:
             logger.error(f"WebSocket error: {e}")
         finally:
-            notifier.disconnect(websocket)
+            await notifier.close_connection(websocket)
 
     return router

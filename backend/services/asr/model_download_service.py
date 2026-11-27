@@ -1,7 +1,5 @@
 import json
-import os
 import threading
-import uuid
 from pathlib import Path
 
 from loguru import logger
@@ -17,6 +15,7 @@ from backend.services.storage_policy import (
     managed_storage_run,
     record_storage_reuse,
 )
+from backend.utils.atomic_files import write_json_atomic
 
 
 class ModelDownloadService:
@@ -111,27 +110,9 @@ class ModelDownloadService:
         repository: str,
         revision: str,
     ) -> None:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        provenance_path = target_dir / ".mediaflow-provenance.json"
-        temporary_path = target_dir / f".mediaflow-provenance.{uuid.uuid4().hex}.tmp"
-        try:
-            with temporary_path.open("w", encoding="utf-8") as output:
-                json.dump(
-                    {
-                        "source": source,
-                        "repository": repository,
-                        "revision": revision,
-                    },
-                    output,
-                    ensure_ascii=False,
-                    indent=2,
-                )
-                output.write("\n")
-                output.flush()
-                os.fsync(output.fileno())
-            os.replace(temporary_path, provenance_path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
+        write_json_atomic(target_dir / ".mediaflow-provenance.json", {
+            "source": source, "repository": repository, "revision": revision,
+        })
 
     @staticmethod
     def _assert_complete_model_files(target_dir: Path) -> None:
@@ -300,7 +281,7 @@ class ModelDownloadService:
                 )
                 record_storage_reuse(
                     producer_id="asr-model",
-                    root=settings.ASR_MODEL_DIR,
+                    root=target_dir,
                     reuse_identity=reuse_identity,
                     artifact_classes=("cache", "evidence"),
                 )

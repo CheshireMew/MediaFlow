@@ -7,7 +7,7 @@ from backend.core.container import Services
 from backend.models.task_model import Task
 from backend.models.media_contracts import MediaReference, TaskArtifact, TaskResult
 from backend.models.task_result_contracts import PipelineOutputs, TranscriptionOutput
-from backend.services.task_control_service import TaskControlService
+from backend.runtime.task_system import build_task_system
 from backend.services.task_event_publisher import TaskEventPublisher
 from backend.services.task_manager import TaskManager
 from backend.services.task_queue_view import TaskQueueView
@@ -45,6 +45,7 @@ class SlowMockASR:
                     {"percent": round(percent, 1)},
                 )
 
+        Path(output_path).write_text("1\n00:00:00,000 --> 00:00:01,000\nok\n", encoding="utf-8")
         return TaskResult(
             success=True,
             artifacts=[
@@ -72,11 +73,10 @@ class SlowMockASR:
 
 
 def create_task_manager() -> TaskManager:
-    return TaskManager(
+    return build_task_system(
         repository=TaskRepository(),
         event_publisher=TaskEventPublisher(),
         queue_view=TaskQueueView(),
-        control_service=TaskControlService(),
         runtime_state=TaskRuntimeState(),
     )
 

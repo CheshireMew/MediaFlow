@@ -4,11 +4,19 @@ export const DESKTOP_FILE_SYSTEM_CHANNELS = {
   selectDirectory: "dialog:selectDirectory",
   readTextFile: "fs:readTextFile",
   writeTextFile: "fs:writeTextFile",
+  readTextFileSnapshot: "fs:readTextFileSnapshot",
+  writeTextFileIfUnchanged: "fs:writeTextFileIfUnchanged",
   getFileSize: "fs:getFileSize",
   rememberRendererFile: "fs:rememberRendererFile",
   readWorkspaceState: "workspace:readState",
   writeWorkspaceState: "workspace:writeState",
 } as const;
+
+export type TextFileSnapshot = { content: string; version: string };
+export type TextFileWriteResult =
+  | { status: "saved"; version: string }
+  | { status: "conflict" }
+  | { status: "error"; message: string };
 
 export type SaveFileDialogRequest = {
   title?: string;

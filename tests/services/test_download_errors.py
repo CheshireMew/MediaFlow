@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import MagicMock
 
 from backend.services.download_errors import (
     DownloadExtractionError,
@@ -22,6 +23,8 @@ from backend.services.download_errors import (
         ("Private video. Sign in if you've been granted access.", "auth_required"),
         ("No supported JavaScript runtime could be found", "youtube_runtime"),
         ("No formats: YouTube is forcing SABR streaming", "youtube_playback"),
+        ("ERROR: module 'datetime' has no attribute 'UTC'", "python_incompatible"),
+        ("You are using an unsupported version of Python. Only Python versions 3.11 and above are supported by yt-dlp", "python_incompatible"),
     ],
 )
 def test_distinguishes_playback_and_transport_failures_from_login(message, expected):
@@ -41,6 +44,21 @@ def test_captured_warning_keeps_rate_limit_cause_and_can_reset():
     assert classify_download_error(DownloadExtractionError(result)) is result
     capture.clear()
     assert capture.text == ""
+
+
+def test_ytdlp_deprecation_stderr_is_a_single_warning_not_an_error(monkeypatch):
+    sink = MagicMock()
+    monkeypatch.setattr("backend.services.download_errors.logger", sink)
+    capture = YtDlpErrorCapture()
+    message = "Deprecated Feature: Support for Python version 3.10 has been deprecated."
+    capture.warning(message)
+    capture.error(message)
+    assert capture.text == message
+    sink.bind.return_value.warning.assert_called_once()
+    sink.error.assert_not_called()
+    capture.error("ERROR: HTTP Error 403: Forbidden")
+    sink.error.assert_called_once()
+    assert "HTTP Error 403" in capture.text
 
 
 def test_classifies_twitter_bad_guest_token():
@@ -75,3 +93,14 @@ def test_classifies_missing_info_without_raw_error():
 
     assert classified.code == "no_info"
     assert "没有读取到媒体信息" in classified.display_message
+
+
+def test_python_incompatibility_takes_priority_over_login_advice_and_missing_info():
+    classified = classify_download_error(
+        "Sign in with cookies. ERROR: module 'datetime' has no attribute 'UTC'",
+        url="https://youtu.be/RoKPBa8Ppyk", fallback_code="no_info",
+    )
+    assert classified.code == "python_incompatible"
+    assert classified.retryable is False
+    assert classified.cookie_domain is None
+    assert "Python" in classified.display_message

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type React from "react";
+import { PLAYBACK_RATES } from "../../utils/videoPlayback";
+import { useVideoPlaybackShortcuts } from "./useVideoPlaybackShortcuts";
 
 export function useVideoPreviewPlayback({
   mediaUrl,
@@ -72,29 +74,33 @@ export function useVideoPreviewPlayback({
   const playPause = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) void video.play();
+    if (video.paused) void video.play().catch(() => undefined);
     else video.pause();
   }, [videoRef]);
 
   const seek = useCallback((nextTime: number) => {
     const video = videoRef.current;
-    if (!video || !Number.isFinite(nextTime)) return;
-    video.currentTime = nextTime;
-    setCurrentTime(nextTime);
+    if (!video || !Number.isFinite(nextTime) || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const time = Math.max(0, Math.min(video.duration, nextTime));
+    video.currentTime = time;
+    setCurrentTime(time);
   }, [videoRef]);
 
   const setRate = useCallback((rate: number) => {
     const video = videoRef.current;
-    if (video) video.playbackRate = rate;
-    setPlaybackRate(rate);
+    if (!video || !Number.isFinite(rate)) return;
+    const nextRate = Math.max(PLAYBACK_RATES[0], Math.min(PLAYBACK_RATES.at(-1)!, rate));
+    video.playbackRate = nextRate;
+    setPlaybackRate(nextRate);
   }, [videoRef]);
 
   const setPlaybackVolume = useCallback((nextVolume: number) => {
     const video = videoRef.current;
     if (!video || !Number.isFinite(nextVolume)) return;
-    video.volume = nextVolume;
-    video.muted = nextVolume === 0;
-    setVolume(nextVolume);
+    const clampedVolume = Math.max(0, Math.min(1, nextVolume));
+    video.volume = clampedVolume;
+    video.muted = clampedVolume === 0;
+    setVolume(clampedVolume);
     setIsMuted(video.muted);
   }, [videoRef]);
 
@@ -109,13 +115,22 @@ export function useVideoPreviewPlayback({
     const panel = panelRef.current;
     if (!panel) return;
     if (document.fullscreenElement === panel) {
-      void document.exitFullscreen();
+      void document.exitFullscreen().catch(() => {
+        setIsFullscreen(document.fullscreenElement === panel);
+      });
       setIsFullscreen(false);
     } else {
-      void panel.requestFullscreen();
+      void panel.requestFullscreen().catch(() => {
+        setIsFullscreen(document.fullscreenElement === panel);
+      });
       setIsFullscreen(true);
     }
   }, [panelRef]);
+
+  useVideoPlaybackShortcuts({
+    mediaUrl, videoRef, panelRef, playPause, seek, setRate,
+    setPlaybackVolume, toggleMute, toggleFullscreen,
+  });
 
   return {
     currentTime,

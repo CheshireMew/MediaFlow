@@ -1,5 +1,5 @@
 import React, { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, FolderOpen } from "lucide-react";
+import { Clapperboard, FolderOpen, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useVideoPreviewPlayback } from "../../hooks/editor/useVideoPreviewPlayback";
@@ -10,6 +10,8 @@ import {
 import type { SubtitleSegment } from "../../types/task";
 import { SubtitleOverlay } from "./video-preview/SubtitleOverlay";
 import { VideoPlaybackControls } from "./video-preview/VideoPlaybackControls";
+import { isKeyboardEventComposing } from "../../utils/keyboardShortcuts";
+import type { PreviewPreparation } from "../../hooks/editor/editorDocumentLoad";
 
 interface VideoPreviewProps {
   mediaUrl: string | null;
@@ -17,6 +19,8 @@ interface VideoPreviewProps {
   regions: SubtitleSegment[];
   onLoadedMetadata?: () => void;
   onOpenMedia?: () => void;
+  preparation?: PreviewPreparation | null;
+  onCancelPreparation?: () => void;
 }
 
 function useElementSize(ref: RefObject<HTMLDivElement | null>, dependency: unknown) {
@@ -42,6 +46,8 @@ function VideoPreviewComponent({
   regions,
   onLoadedMetadata,
   onOpenMedia,
+  preparation,
+  onCancelPreparation,
 }: VideoPreviewProps) {
   const { t } = useTranslation("editor");
   const panelRef = useRef<HTMLDivElement>(null);
@@ -84,9 +90,13 @@ function VideoPreviewComponent({
   );
 
   const handleFrameKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.target !== event.currentTarget || event.defaultPrevented ||
+      isKeyboardEventComposing(event.nativeEvent) || event.ctrlKey || event.metaKey || event.altKey
+    ) return;
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    playback.playPause();
+    if (!event.repeat) playback.playPause();
   };
 
   return (
@@ -106,6 +116,7 @@ function VideoPreviewComponent({
               role="button"
               tabIndex={0}
               aria-label={playback.isPlaying ? t("videoPreview.pauseFrame") : t("videoPreview.playFrame")}
+              aria-keyshortcuts="Space Enter K"
               onClick={playback.playPause}
               onKeyDown={handleFrameKeyDown}
               className="relative overflow-hidden bg-black shadow-2xl max-w-full max-h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/70"
@@ -150,7 +161,7 @@ function VideoPreviewComponent({
             onFullscreenToggle={playback.toggleFullscreen}
           />
         </div>
-      ) : (
+      ) : !preparation ? (
         <div className="text-slate-400 flex flex-col items-center gap-4 px-6 text-center">
           <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 shadow-inner">
             <Clapperboard size={64} className="opacity-20" />
@@ -171,6 +182,20 @@ function VideoPreviewComponent({
               <p className="text-xs text-slate-400">{t("videoPreview.dropHint")}</p>
             </>
           )}
+        </div>
+      ) : null}
+      {preparation && (
+        <div role="status" aria-live="polite" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#0b0b0b]/95 px-6 text-center">
+          <Loader2 size={28} className="animate-spin text-indigo-400" />
+          <p className="text-sm text-slate-200">{t(`videoPreview.${preparation.phase === 'converting' ? 'converting' : 'probing'}`)}</p>
+          <p className="max-w-full truncate text-xs text-slate-400">{preparation.name}</p>
+          {preparation.phase === 'converting' && (
+            <div className="w-full max-w-xs">
+              <progress aria-label={t('videoPreview.converting')} max={100} value={preparation.progress} className="h-2 w-full accent-indigo-400" />
+              <p className="mt-1 text-xs tabular-nums text-slate-400">{Math.floor(preparation.progress ?? 0)}%</p>
+            </div>
+          )}
+          <button type="button" onClick={onCancelPreparation} className="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/10">{t('videoPreview.cancelPreparation')}</button>
         </div>
       )}
     </div>

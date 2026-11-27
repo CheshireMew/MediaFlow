@@ -55,6 +55,7 @@ function createDocument(videoPath = "D:/media/source.mp4"): EditorDocument {
     documentId: `editor:${videoPath}`,
     video: { path: videoPath, name: "source.mp4" },
     subtitle: { path: "D:/media/source.srt", name: "source.srt" },
+    subtitleVersion: null,
     previewUrl: `media://${videoPath}`,
     regions: [{ id: "1", start: 0, end: 3, text: "subtitle" }],
     revision: 1,
@@ -140,10 +141,36 @@ describe("useEditorClipWorkspace", () => {
 
     expect(editorServiceMock.detectHighlightCandidates).toHaveBeenCalledWith(
       expect.objectContaining({ video_ref: document.video }),
+      { signal: expect.any(AbortSignal) },
     );
     expect(result.current.workspaceMode).toBe("clips");
     expect(result.current.candidates).toHaveLength(1);
     expect(result.current.activeClipId).toBe("clip-1");
+  });
+
+  it.each(["video", "subtitles"])("rejects late highlights after the %s changes", async (change) => {
+    let resolve!: (value: unknown) => void;
+    editorServiceMock.detectHighlightCandidates.mockReturnValue(new Promise((done) => { resolve = done; }));
+    const first = createDocument("D:/media/first.mp4");
+    const second = change === "video" ? createDocument("D:/media/second.mp4")
+      : { ...first, regions: [{ id: "1", start: 0, end: 4, text: "edited subtitles" }], revision: 2 };
+    const videoElementRef = createVideoElementRef();
+    const { result, rerender } = renderHook(({ document }) => useEditorClipWorkspace({
+      document, mediaUrl: document.previewUrl, waveformReady: true, videoElementRef,
+      saveSubtitleFile: vi.fn(), setContextMenu: vi.fn(),
+    }), { initialProps: { document: first } });
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.handleDetectHighlights(); });
+    const signal = editorServiceMock.detectHighlightCandidates.mock.calls[0][1].signal;
+    rerender({ document: second });
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      resolve({ candidates: [{ id: "old-clip", start: 1, end: 10, selected: true }], source: "llm", duration: 120 });
+      await pending;
+    });
+    expect(result.current.candidates).toEqual([]);
+    expect(result.current.isDetectingHighlights).toBe(false);
+    expect(toastMock.success).not.toHaveBeenCalled();
   });
 
   it("does not attach a completed submission to a newly opened MediaReference", async () => {

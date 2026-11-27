@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "managed_by": "project-steward",
-  "catalog_version": "2.4.0",
+  "catalog_version": "3.0.0",
   "project_name": "MediaFlow",
   "templates": [
     {
@@ -11,8 +11,8 @@
     },
     {
       "id": "managed-runtime-artifacts",
-      "version": "1.1.0",
-      "sha256": "369b6429952cc805368baa333d498adbbe138ff24b03b0cdd2063dfb076f3473"
+      "version": "1.3.0",
+      "sha256": "a2f44e0057de3184eff60adad5bfc6241d399d9d2b50edb5737965ce16014d28"
     }
   ],
   "decisions": {
@@ -21,6 +21,7 @@
     "verification_chain": "producer-boundary-consumer-observable",
     "git_role": "optional-history-and-publication",
     "runtime_artifact_roots": "project-or-environment-owned",
+    "runtime_artifact_external_root_ownership": "approved-root-and-project-namespace",
     "runtime_artifact_preflight": "required-and-blocking",
     "runtime_artifact_reuse": "content-addressed-where-repeatable",
     "runtime_artifact_finalization": "owned-inventory-required",
@@ -29,5 +30,5 @@
   "overrides": {},
   "deviations": [],
   "adopted_at_utc": "2026-08-23T07:27:29.785377+00:00",
-  "updated_at_utc": "2026-08-23T08:49:05.213378+00:00"
+  "updated_at_utc": "2026-11-26T07:21:31.241977+00:00"
 }

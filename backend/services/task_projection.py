@@ -14,7 +14,6 @@ REF_KEY_ROLES: dict[str, str] = {
     "subtitle_ref": "input",
     "srt_ref": "input",
     "context_ref": "context",
-    "output_ref": "output",
 }
 
 

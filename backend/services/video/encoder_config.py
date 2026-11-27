@@ -1,6 +1,6 @@
 from loguru import logger
 
-from backend.services.video.media_prober import MediaProber
+from backend.services.video.encoder_capabilities import EncoderCapabilities
 
 
 class EncoderConfigResolver:
@@ -20,7 +20,7 @@ class EncoderConfigResolver:
         if not options.get("preserve_frame_rate"):
             universal_flags["r"] = "30"
 
-        if use_gpu and MediaProber.detect_nvenc():
+        if use_gpu and EncoderCapabilities.detect_nvenc():
             nvenc_preset_map = {
                 "slow": "p6",
                 "medium": "p4",

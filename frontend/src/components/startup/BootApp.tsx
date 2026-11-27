@@ -18,9 +18,9 @@ import { resolveCurrentPresentationRoute } from "../../services/ui/pagePresentat
 import { probeBackendHealth } from "../../startup/backendHealthProbe";
 import { initializeUiStateSettings } from "../../services/persistence/uiStateSettings";
 import {
-  flushWorkspaceStateForShutdown,
   initializeWorkspaceState,
 } from "../../services/persistence/workspaceState";
+import { flushPersistenceForShutdown } from "../../services/persistence/shutdownPersistence";
 import { configureApiRuntime } from "../../api/runtime";
 import {
   clearStartupBootstrap,
@@ -37,6 +37,8 @@ const REQUIRED_DESKTOP_CAPABILITIES = [
   "readWorkspaceState",
   "writeWorkspaceState",
   "onPrepareToClose",
+  "readFileSnapshot",
+  "writeFileIfUnchanged",
 ] as const;
 
 const STARTUP_HEALTH_RETRY_DELAY_MS = 150;
@@ -263,7 +265,7 @@ export function BootApp() {
   }, []);
 
   useEffect(() => {
-    return windowService.onPrepareToClose(flushWorkspaceStateForShutdown);
+    return windowService.onPrepareToClose(flushPersistenceForShutdown);
   }, []);
 
   return (

@@ -5,6 +5,7 @@ export interface EditorDocument {
   documentId: string;
   video: MediaReference | null;
   subtitle: MediaReference | null;
+  subtitleVersion: string | null;
   previewUrl: string | null;
   regions: SubtitleSegment[];
   revision: number;
@@ -14,6 +15,7 @@ export interface EditorDocument {
 export interface EditorDocumentSource {
   video: MediaReference | null;
   subtitle: MediaReference | null;
+  subtitleVersion?: string | null;
   previewUrl: string | null;
   regions: SubtitleSegment[];
   documentId?: string;
@@ -39,6 +41,7 @@ export function createEditorDocument(
       createEditorDocumentId(source.video, source.subtitle, source.previewUrl),
     video: source.video,
     subtitle: source.subtitle,
+    subtitleVersion: source.subtitleVersion ?? null,
     previewUrl: source.previewUrl,
     regions: source.regions,
     revision,

@@ -7,6 +7,8 @@ import { clearElectronMock, installElectronMock } from "./testUtils/electronMock
 import { createMockUserSettings } from "./testUtils/mockUserSettings";
 import { BACKEND_TASK_CONTRACT_FIELDS } from "./testFixtures";
 import { apiClient } from "../api/client";
+import { NavigationService } from "../services/ui/navigation";
+import { toast } from "../utils/toast";
 import { TASK_CONTRACT_VERSION } from "../contracts/runtimeContracts";
 
 vi.mock("react-i18next", () => ({
@@ -104,6 +106,32 @@ describe("useTranslationTask", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  test.each(["different path", "same path reload"])("late submissions cannot bind after %s", async (change) => {
+    let resolve!: (value: Awaited<ReturnType<typeof apiClient.runPipeline>>) => void;
+    apiClientMock.runPipeline.mockReturnValue(new Promise((done) => { resolve = done; }));
+    const { result, rerender } = renderHook(() => useTranslationTask());
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.startTranslation(); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+    const nextRef = { path: change === "different path" ? "E:/subs/second.srt" : "E:/subs/demo.srt", name: "second.srt" };
+    act(() => {
+      useTranslatorStore.getState().resetTask();
+      useTranslatorStore.setState({ sourceFileRef: nextRef,
+        sourceSegments: [{ id: "1", start: 0, end: 1, text: "a new source" }], targetSegments: [] });
+    });
+    await act(async () => {
+      resolve({ task_id: "old-document-task", status: "pending", task_source: "backend",
+        task_contract_version: TASK_CONTRACT_VERSION, revision: 0, persistence_scope: "runtime", lifecycle: "resumable",
+        queue_state: "queued", queue_position: 1, primary_operation: "translate", message_code: "queued", message_params: {} });
+      await pending;
+    });
+    rerender();
+    expect(taskContextMock.addTask).toHaveBeenCalledWith(expect.objectContaining({ id: "old-document-task" }));
+    expect(useTranslatorStore.getState().sourceFileRef).toEqual(nextRef);
+    expect(useTranslatorStore.getState().taskId).toBeNull();
+    expect(useTranslatorStore.getState().submissionPhase).toBe("idle");
   });
 
   test("proofread uses activeMode/resultMode without overwriting the selected mode", async () => {
@@ -455,6 +483,23 @@ describe("useTranslationTask", () => {
         }),
       }),
     );
+  });
+
+  test("interactive submission guides provider setup without marking the task failed", async () => {
+    const navigate = vi.spyOn(NavigationService, "navigate").mockImplementation(() => undefined);
+    const warning = vi.spyOn(toast, "warning").mockImplementation(() => undefined);
+    apiClientMock.getSettings.mockResolvedValue(createMockUserSettings({ llm_providers: [] }));
+    const { result } = renderHook(() => useTranslationTask());
+    try {
+      await act(async () => { await result.current.startTranslation(); });
+      expect(apiClientMock.runPipeline).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith("settings", { settings_tab: "llm" });
+      expect(warning).toHaveBeenCalledTimes(1);
+      expect(useTranslatorStore.getState()).toMatchObject({ taskId: null, localError: null, submissionPhase: "idle" });
+    } finally {
+      navigate.mockRestore();
+      warning.mockRestore();
+    }
   });
 
   test("keeps recovered translation task id until task snapshots settle", () => {

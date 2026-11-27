@@ -2,6 +2,8 @@ import type {
   SaveFileDialogRequest,
   SaveFileDialogResult,
   SelectDirectoryRequest,
+  TextFileSnapshot,
+  TextFileWriteResult,
 } from "./desktopFileSystemContract";
 
 export interface DesktopBackendRuntimeInfo {
@@ -28,6 +30,8 @@ export interface ElectronAPI {
     request: import("./openFileContract").OpenFileDialogRequest,
   ) => Promise<import("./openFileContract").OpenFileDialogResult>;
   readFile: (filePath: string) => Promise<string | null>;
+  readFileSnapshot: (filePath: string) => Promise<TextFileSnapshot | null>;
+  writeFileIfUnchanged: (filePath: string, content: string, expectedVersion: string | null) => Promise<TextFileWriteResult>;
   showSaveDialog: (options: SaveFileDialogRequest) => Promise<SaveFileDialogResult>;
   selectDirectory: (request?: SelectDirectoryRequest) => Promise<string | null>;
   showInExplorer: (filePath: string) => Promise<void>;

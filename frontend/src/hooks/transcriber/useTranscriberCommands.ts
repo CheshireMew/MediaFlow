@@ -1,3 +1,4 @@
+import { handleExecutionSetupError } from "../../services/ui/executionSetupError";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,7 +10,6 @@ import {
 import {
   applyExecutionOutcome,
   enqueueExecutionTask,
-  isCliTranscriptionSetupRequiredError,
   isDesktopRuntime,
   settingsService,
   type NullableExecutionMode,
@@ -22,6 +22,7 @@ import type { TranscribeResult, TranscriptionEngine } from "../../types/transcri
 import { toSRT } from "../../utils/subtitleParser";
 import { smartSplitSubtitleSegments } from "../../utils/subtitleSmartSplit";
 import { toast } from "../../utils/toast";
+import { useOperationScope } from "../useOperationScope";
 
 type UseTranscriberCommandsArgs = {
   file: ElectronFile | null;
@@ -76,9 +77,12 @@ export function useTranscriberCommands({
 }: UseTranscriberCommandsArgs) {
   const { t } = useTranslation("transcriber");
   const { addTask } = useTaskActions();
+  const beginSubmission = useOperationScope(file, () => setIsUploading(false));
+  const beginSplit = useOperationScope(result, () => setIsSmartSplitting(false));
 
   const startTranscription = useCallback(async () => {
     if (!file) return;
+    const operation = beginSubmission();
     setResult(null);
 
     try {
@@ -105,11 +109,6 @@ export function useTranscriberCommands({
         model,
         device,
       });
-      applyExecutionOutcome({
-        outcome: executionResult,
-        setExecutionMode,
-      });
-
       const submission = enqueueExecutionTask({
         addTask,
         outcome: executionResult,
@@ -132,10 +131,13 @@ export function useTranscriberCommands({
           },
         },
       });
+      if (!operation.isCurrent()) return;
+      applyExecutionOutcome({ outcome: executionResult, setExecutionMode });
       setCurrentTranscriptionTaskId(submission.task_id);
     } catch (err: unknown) {
+      if (!operation.isCurrent()) return;
       console.error("[Transcriber] Error submitting task:", err);
-      if (isCliTranscriptionSetupRequiredError(err)) {
+      if (handleExecutionSetupError(err)) {
         setExecutionMode(null);
         return;
       }
@@ -146,10 +148,12 @@ export function useTranscriberCommands({
       const msg = err instanceof Error ? err.message : JSON.stringify(err);
       toast.error(t("feedback.startFailed", { detail: msg }));
     } finally {
-      setIsUploading(false);
+      if (operation.ownsLatest()) setIsUploading(false);
+      operation.finish();
     }
   }, [
     device,
+    beginSubmission,
     engine,
     file,
     model,
@@ -165,7 +169,7 @@ export function useTranscriberCommands({
     (payload?: TranslatorNavigationPayload) => {
       const targetResult: TranslatorNavigationPayload | null =
         payload ||
-        (result && (file?.path || result.video_ref?.path) && result.subtitle_ref?.path
+        (result?.subtitle_ref?.path
           ? {
               video_ref:
                 result.video_ref ??
@@ -211,9 +215,11 @@ export function useTranscriberCommands({
       return;
     }
 
+    const operation = beginSplit();
     setIsSmartSplitting(true);
     try {
       const textLimit = await settingsService.getSmartSplitTextLimit();
+      if (!operation.isCurrent()) return;
       const { segments, splitCount } = smartSplitSubtitleSegments(result.segments, {
         textLimit,
         recursive: true,
@@ -232,20 +238,24 @@ export function useTranscriberCommands({
       const targetPath = nextResult.subtitle_ref?.path ?? null;
 
       if (targetPath && isDesktopRuntime()) {
-        await fileService.writeFile(targetPath, toSRT(nextResult.segments));
+        const saved = await fileService.writeFile(targetPath, toSRT(nextResult.segments));
+        if (saved === false) throw new Error(`Failed to save split subtitles: ${targetPath}`);
       } else if (isDesktopRuntime()) {
         throw new Error("Smart split requires a structured subtitle_ref path");
       }
 
+      if (!operation.isCurrent()) return;
       setResult(nextResult);
       toast.success(t("results.smartSplitSuccess", { count: splitCount }));
     } catch (error) {
+      if (!operation.isCurrent()) return;
       console.error("[Transcriber] Failed to smart split segments", error);
       toast.error(t("results.smartSplitError"));
     } finally {
-      setIsSmartSplitting(false);
+      if (operation.ownsLatest()) setIsSmartSplitting(false);
+      operation.finish();
     }
-  }, [result, setIsSmartSplitting, setResult, t]);
+  }, [beginSplit, result, setIsSmartSplitting, setResult, t]);
 
   return {
     startTranscription,

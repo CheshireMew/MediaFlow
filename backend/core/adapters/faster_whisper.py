@@ -81,11 +81,20 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
     Adapter for the standalone Faster-Whisper-XXL CLI.
     """
 
+    def __init__(self, *, executable_path: Path | None = None, timeout_seconds: float | None = None, offline: bool = False):
+        self._executable_path = executable_path
+        self._timeout_seconds = timeout_seconds
+        self._offline = offline
+
+    @property
+    def executable_path(self) -> str:
+        return str(self._executable_path or settings.FASTER_WHISPER_CLI_PATH)
+
     def validate(self, config: FasterWhisperConfig) -> bool:
         # Pydantic handles most validation. 
         # We can add extra checks here, e.g., executable existence.
-        if not Path(settings.FASTER_WHISPER_CLI_PATH).exists():
-            raise FileNotFoundError(f"CLI executable not found at {settings.FASTER_WHISPER_CLI_PATH}")
+        if not Path(self.executable_path).is_file():
+            raise FileNotFoundError(f"CLI executable not found at {self.executable_path}")
         return True
 
     def build_command(self, config: FasterWhisperConfig) -> List[str]:
@@ -96,7 +105,7 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
         # No, config has it strict. Service layer must calculate it.
 
         cmd = [
-            settings.FASTER_WHISPER_CLI_PATH,
+            self.executable_path,
             str(config.audio_path),
             "--model", self._resolve_model_name(config),
             "--model_dir", str(config.model_dir),
@@ -176,7 +185,8 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
             text=True,
             encoding='utf-8',
             errors='replace',
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+            env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"} if self._offline else None,
         )
         logger.info(
             "Faster-Whisper CLI process spawned: pid={} spawn_elapsed={:.3f}s",
@@ -200,6 +210,8 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
         
         try:
             while True:
+                if self._timeout_seconds is not None and time.perf_counter() - started_at > self._timeout_seconds:
+                    raise RuntimeError(f"CLI verification timed out after {self._timeout_seconds:g} seconds.")
                 try:
                     line = output_queue.get(timeout=0.25)
                 except queue.Empty:

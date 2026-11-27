@@ -22,7 +22,7 @@
     "exportRequiresVideoTooltip": "请先打开一个视频",
     "exportButton": "导出",
     "saveButton": "保存",
-    "saveRequiresVideoTooltip": "请先打开媒体，再保存字幕",
+    "saveRequiresVideoTooltip": "请先打开字幕或添加字幕内容",
     "saveAsTooltip": "另存为..."
   },
   "document": {
@@ -33,10 +33,12 @@
     "unsupportedSubtitle": "编辑器目前仅支持 SRT 字幕文件。",
     "invalidSubtitle": "无法解析该字幕文件，请选择有效的 SRT 文件。",
     "loadSubtitleError": "无法加载字幕文件。",
+    "previewLoadError": "无法加载媒体预览，请重试。",
     "missingVideoForSave": "请先打开视频，再保存字幕。",
     "subtitleFileFilter": "字幕文件",
     "saveSuccess": "字幕已保存到 {{path}}",
     "saveError": "字幕保存失败。",
+    "externalChange": "磁盘上的字幕已被修改，未覆盖外部文件。你的编辑仍保留，请另存为或重新打开字幕。",
     "saveBeforeTranslateError": "请先成功保存字幕，再发送到翻译。"
   },
   "detailEditor": {
@@ -123,15 +125,20 @@
     "play": "播放",
     "pause": "暂停",
     "seek": "播放进度",
+    "seekShortcuts": "← / →：后退 / 前进 5 秒；Shift + ← / →：30 秒；J / L：10 秒；Home / End：片头 / 片尾；0–9：跳至 0%–90%",
     "playbackRate": "播放速度",
     "normalSpeed": "正常",
     "mute": "静音",
     "unmute": "取消静音",
     "volume": "音量",
+    "volumeShortcuts": "音量（↑ / ↓：调整 5%；M：静音 / 取消静音）",
     "fullscreen": "进入全屏",
     "exitFullscreen": "退出全屏",
     "mediaFailed": "媒体加载失败",
     "noMedia": "尚未加载媒体",
+    "probing": "正在检查媒体…",
+    "converting": "正在生成可播放的预览…",
+    "cancelPreparation": "取消导入",
     "openMedia": "打开媒体",
     "replaceMedia": "重新选择媒体",
     "dropHint": "也可以把媒体文件拖到这里"

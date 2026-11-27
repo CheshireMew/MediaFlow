@@ -28,7 +28,7 @@ export const editorService = {
     device?: string;
     language?: string;
     initial_prompt?: string;
-  }): Promise<TranscribeSegmentResponse> {
+  }, options?: { signal?: AbortSignal }): Promise<TranscribeSegmentResponse> {
     await ensureCliTranscriptionConfigured(payload.engine);
 
     return await executeBackendDirectCall({
@@ -37,16 +37,16 @@ export const editorService = {
         ...nextPayload,
         audio_ref: requireExecutionMediaReference(nextPayload.audio_ref, "Audio"),
       }),
-      backendCall: (normalizedPayload) => apiClient.transcribeSegment(normalizedPayload),
+      backendCall: (normalizedPayload) => apiClient.transcribeSegment(normalizedPayload, options),
     });
   },
 
-  async translateSegments(payload: TranslationRequest): Promise<ImmediateTranslationResponse> {
+  async translateSegments(payload: TranslationRequest, options?: { signal?: AbortSignal }): Promise<ImmediateTranslationResponse> {
     await ensureAiTranslationConfigured();
 
     return await executeBackendDirectCall({
       payload,
-      backendCall: (nextPayload) => apiClient.translateSegments(nextPayload),
+      backendCall: (nextPayload) => apiClient.translateSegments(nextPayload, options),
     });
   },
 
@@ -77,7 +77,7 @@ export const editorService = {
 
   async resolvePreviewMediaSource(payload: {
     video_ref: MediaReference;
-  }): Promise<EditorPreviewMediaResponse> {
+  }, options?: { signal?: AbortSignal; onProgress?: (progress: import('../../types/generatedApi').EditorPreviewProgress) => void }): Promise<EditorPreviewMediaResponse> {
     return await executeBackendDirectCall({
       payload,
       normalizePayload: (nextPayload) => ({
@@ -85,14 +85,14 @@ export const editorService = {
         video_ref: requireExecutionMediaReference(nextPayload.video_ref, "Video"),
       }),
       backendCall: (normalizedPayload) =>
-        apiClient.resolveEditorPreviewMediaSource(normalizedPayload),
+        apiClient.resolveEditorPreviewMediaSource(normalizedPayload, options),
     });
   },
 
   async getWaveformPeaks(payload: {
     video_ref: MediaReference;
     max_points: number;
-  }): Promise<EditorWaveformPeaksResponse> {
+  }, options?: { signal?: AbortSignal }): Promise<EditorWaveformPeaksResponse> {
     return await executeBackendDirectCall({
       payload,
       normalizePayload: (nextPayload) => ({
@@ -103,12 +103,14 @@ export const editorService = {
         apiClient.getEditorWaveformPeaks(
           { video_ref: normalizedPayload.video_ref },
           normalizedPayload.max_points,
+          options,
         ),
     });
   },
 
   async detectHighlightCandidates(
     payload: HighlightDetectionRequest,
+    options?: { signal?: AbortSignal },
   ): Promise<HighlightDetectionResponse> {
     await ensureAiTranslationConfigured();
 
@@ -119,7 +121,7 @@ export const editorService = {
         video_ref: requireExecutionMediaReference(nextPayload.video_ref, "Video"),
       }),
       backendCall: (normalizedPayload) =>
-        apiClient.detectHighlightCandidates(normalizedPayload),
+        apiClient.detectHighlightCandidates(normalizedPayload, options),
     });
   },
 };

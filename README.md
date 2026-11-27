@@ -13,7 +13,7 @@
 - **🎬 视频合成**:
   - **真·分辨率适配**: 自动探测视频分辨率，确保字幕和水印在 4K/1080p/720p 下均完美显示。
   - **水印系统**: 支持位置预设、透明度调整和智能缩放。
-- **可靠的桌面任务**: 后台任务支持持久化、暂停和断点恢复；桌面关闭会先确认工作区状态落盘，再停止后端进程。
+- **可靠的桌面任务**: 后台任务支持持久化、暂停和断点恢复；桌面关闭先确认工作区落盘，再通过专用控制管道请求后端排空任务并退出。超时强制停止会记录为关闭失败。
 - **显式运行合同**: 后端健康状态、任务协议和 Electron 桥能力都由版本化合同约束，前端类型由后端模型生成。
 
 ## 🏗️ 项目结构
@@ -134,7 +134,7 @@ npm --prefix frontend run test:e2e
 - **Node.js**: 22
 - **项目依赖安装**: Windows 下运行 `npm run setup`；国内网络可运行 `npm run setup:cn`
 - **FFmpeg**: 正式 Windows 构建固定使用 Gyan FFmpeg 8.1 essentials。`npm run build` 会在缺失时从官方发布页下载到 D 盘构建缓存（可用 `MEDIAFLOW_BUILD_CACHE_DIR` 改写），然后按 `contracts/bundled-tools.json` 校验发布包、可执行文件哈希和版本；已有但不匹配的文件会直接阻止构建。开发环境仍可显式使用系统 PATH。
-- **Faster-Whisper CLI**: 可在设置页安装固定版本的 Purfview Windows 独立 CLI 包。安装前会检查空间预算，下载和解压先进入受管暂存区，成功后再切换正式目录；来源、版本和归档 SHA-256 会写入运行时来源记录。
+- **Faster-Whisper CLI**: 可在设置页直接安装固定版本的 Purfview Windows 独立 CLI 包，无需先使用内置引擎转写或准备模型。安装前检查空间预算；没有本地模型时，候选程序在暂存区和正式路径分别完成离线启动及必要参数检查，已有模型时额外验证 CPU 转写。通过验证后才保存设置和安装成功状态，失败会恢复旧安装。安装验证不自动下载模型，首次转写时按所选模型正常准备。来源、版本和归档 SHA-256 会写入运行时来源记录。
   - 官方仓库: https://github.com/Purfview/whisper-standalone-win
   - Release 页面: https://github.com/Purfview/whisper-standalone-win/releases/tag/Faster-Whisper-XXL
   - Windows 下载直链: https://github.com/Purfview/whisper-standalone-win/releases/download/Faster-Whisper-XXL/Faster-Whisper-XXL_r245.4_windows.7z
@@ -231,10 +231,16 @@ where cudnn64_9.dll
 - `LOG_LEVEL` 可设置为 `TRACE / DEBUG / INFO / SUCCESS / WARNING / ERROR / CRITICAL`。未显式设置时，普通模式使用 `INFO`，`DEBUG=true` 时使用 `DEBUG`。
 - 后端日志写入 `runtime/user_data/logs/mediaflow.log`，Electron 主进程日志写入同目录的 `mediaflow-desktop.log`；两者按 10 MB 轮转并保留 7 天。
 
+### 术语表
+
+术语表保存在运行时根的 `user_data/glossary.json`。旧版 `data/glossary.json` 会单向迁入；已有的新文件优先，旧文件保留用于恢复。术语表保存失败不会提交内存变更，界面会保留输入供重试。
+
 ### 任务历史
 
 - 默认保留最近 100 条已完成、失败或取消的任务记录；超出数量时后端会记录明确的裁剪日志。
 - 可通过 `TASK_HISTORY_LIMIT` 环境变量调整保留数量，最小值为 1。运行中和暂停中的可恢复任务不受历史数量限制。
+- 下载、转写、翻译和整段合成的正式任务产物分别保存在目标目录的 `.mediaflow-tasks/<任务标识>/<步骤>/` 中。每个任务保留自己的文件，历史结果不会被下一次处理覆盖；界面的打开文件、打开目录和编辑操作使用实际产物路径。转写和翻译完成后也会原子更新原目录的同名 SRT，保留自动查找关联字幕和已有译文的能力。显式选择合成文件名时，完成后也会原子更新该文件，历史任务仍指向自身版本；同时占用该目标的任务会被拒绝。
+- 提交任务时会保存现有字幕、水印和可用翻译设置的执行快照；尚未配置的翻译服务可在前面的下载或转写期间配置。每一步开始前只检查该步骤实际使用的媒体及检查点文件；需要的输入变化时需重新提交任务，未使用的备用路径不影响执行。缺少执行快照的旧任务仍可恢复：保留原任务标识及已完成步骤，为剩余步骤按恢复时的输入和配置补建快照并持久化，从原检查点继续执行；已经完成的步骤不再要求其原始输入或供应商配置。
 
 ## 📋 运行与维护真源
 

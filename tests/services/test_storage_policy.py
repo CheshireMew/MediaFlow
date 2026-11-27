@@ -187,3 +187,26 @@ def test_reuse_manifest_does_not_duplicate_the_managed_object(tmp_path, monkeypa
     payload = json.loads(manifest.read_text(encoding="utf-8"))
     assert payload["status"] == "reused"
     assert payload["reused_objects"][0]["path"] == "known/model.bin"
+
+
+def test_cache_reuse_scans_only_its_target_and_reuses_the_manifest(tmp_path, monkeypatch):
+    runtime = configure_storage_policy(tmp_path, monkeypatch)
+    target = runtime / 'models' / 'faster-whisper' / 'known'
+    target.mkdir(parents=True)
+    (target / 'model.bin').write_bytes(b'model')
+    scans = []
+    scan = storage_policy._scan_registered_roots
+    def record_scan(roots, **kwargs):
+        scans.extend(roots)
+        return scan(roots, **kwargs)
+    monkeypatch.setattr(storage_policy, '_scan_registered_roots', record_scan)
+    def reuse():
+        storage_policy.record_storage_reuse(producer_id='asr-model', root=target,
+            reuse_identity='model@revision', artifact_classes=('cache',))
+    reuse()
+    manifest = next((runtime / 'user_data' / 'storage-manifests').glob('*.json'))
+    before = manifest.read_bytes(), manifest.stat().st_mtime_ns
+    reuse()
+    assert len(list(manifest.parent.glob('*.json'))) == 1
+    assert (manifest.read_bytes(), manifest.stat().st_mtime_ns) == before
+    assert scans and all(path == target for _root_id, path in scans)

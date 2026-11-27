@@ -28,6 +28,7 @@ export const useTranslationTask = () => {
     setTaskId: state.setTaskId,
     setSubmissionPhase: state.setSubmissionPhase,
     setLocalError: state.setLocalError,
+    applyTaskResult: state.applyTaskResult,
     setTargetSegments: state.setTargetSegments,
     setSourceFileRef: state.setSourceFileRef,
     setTargetSubtitleRef: state.setTargetSubtitleRef,

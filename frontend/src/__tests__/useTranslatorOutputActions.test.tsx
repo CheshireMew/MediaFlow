@@ -13,6 +13,25 @@ import { useTranslatorStore } from "../stores/translatorStore";
 import { installElectronMock } from "./testUtils/electronMock";
 
 describe("useTranslatorOutputActions", () => {
+  it.each(["new TXT export", "restored TXT reference"])("keeps plain text intact when opening editor after %s", async (scenario) => {
+    const writes = new Map<string, string>();
+    const electronApi = installElectronMock({
+      getFileSize: vi.fn().mockResolvedValue(100),
+      showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: "E:/subs/export.txt" }),
+      writeFile: vi.fn(async (path: string, text: string) => { writes.set(path, text); return true; }),
+    });
+    if (scenario === "restored TXT reference") {
+      writes.set("E:/subs/export.txt", "plain export");
+      useTranslatorStore.setState({ targetSubtitleRef: { path: "E:/subs/export.txt", name: "export.txt", type: "text/plain" } });
+    }
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    if (scenario === "new TXT export") await act(async () => { await result.current.exportSRT(); });
+    const original = writes.get("E:/subs/export.txt");
+    await act(async () => { await result.current.handleOpenInEditor(); });
+    expect(writes.get("E:/subs/export.txt")).toBe(original);
+    expect(useTranslatorStore.getState().targetSubtitleRef?.path).toBe("E:/subs/demo_ZH-CN.srt");
+    expect(electronApi.writeFile).toHaveBeenLastCalledWith("E:/subs/demo_ZH-CN.srt", expect.stringContaining("-->"));
+  });
   beforeEach(() => {
     vi.restoreAllMocks();
     useTranslatorStore.setState({
@@ -81,6 +100,16 @@ describe("useTranslatorOutputActions", () => {
         }),
       }),
     );
+  });
+
+  it("opens translated subtitles in the editor when no related video exists", async () => {
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+    const electronApi = installElectronMock({ getFileSize: vi.fn().mockResolvedValue(0), writeFile: vi.fn().mockResolvedValue(true) });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    await act(async () => { await result.current.handleOpenInEditor(); });
+    expect(electronApi.writeFile).toHaveBeenCalledWith('E:/subs/demo_ZH-CN.srt', expect.stringContaining('你好'));
+    const event = dispatchSpy.mock.calls[0][0] as CustomEvent;
+    expect(event.detail.payload).toMatchObject({ video_ref: null, subtitle_ref: { path: 'E:/subs/demo_ZH-CN.srt' } });
   });
 
   it("uses a transport stream sibling when the subtitle keeps the media suffix", async () => {

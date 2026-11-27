@@ -45,3 +45,19 @@ export function hasEditableKeyboardTarget(
 
   return isEditableElement(resolveHtmlElement(doc.activeElement));
 }
+
+export function hasKeyboardOverlayTarget(
+  event: Pick<KeyboardEvent, "target">,
+  { allowNonModalDialogs = false }: { allowNonModalDialogs?: boolean } = {},
+  doc: Document = document,
+): boolean {
+  const dialogSelector = allowNonModalDialogs
+    ? '[role="dialog"]:not([aria-modal="false"])'
+    : '[role="dialog"]';
+  const selector = `${dialogSelector}, [role="menu"], [role="listbox"]`;
+  return Boolean(
+    doc.querySelector('[role="dialog"][aria-modal="true"], dialog[open], [role="menu"], [role="listbox"]') ||
+    resolveHtmlElement(event.target)?.closest(selector) ||
+    resolveHtmlElement(doc.activeElement)?.closest(selector),
+  );
+}

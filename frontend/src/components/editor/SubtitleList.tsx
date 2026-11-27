@@ -11,18 +11,20 @@ const FALLBACK_VISIBLE_ROWS = 12;
 
 function useListViewport() {
     const ref = React.useRef<HTMLDivElement>(null);
+    const [element, setElement] = React.useState<HTMLDivElement | null>(null);
     const [size, setSize] = React.useState({ width: 0, height: 0 });
+    const attachRef = React.useCallback((node: HTMLDivElement | null) => {
+        ref.current = node;
+        setElement(node);
+    }, []);
 
     React.useEffect(() => {
-        const element = ref.current;
         if (!element) return;
 
         const measure = () => {
             if (!ref.current) return;
-            setSize({
-                width: ref.current.clientWidth,
-                height: ref.current.clientHeight,
-            });
+            const next = { width: element.clientWidth, height: element.clientHeight };
+            setSize(current => current.width === next.width && current.height === next.height ? current : next);
         };
 
         measure();
@@ -37,9 +39,9 @@ function useListViewport() {
             observer.disconnect();
             window.removeEventListener('resize', measure);
         };
-    }, []);
+    }, [element]);
 
-    return { ref, size };
+    return { ref, attachRef, size };
 }
 
 function getViewportHeight(height: number, segmentCount: number) {
@@ -102,7 +104,9 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
     } = props;
 
     const [scrollTop, setScrollTop] = React.useState(0);
-    const { ref: listRef, size } = useListViewport();
+    const { ref: listRef, attachRef, size } = useListViewport();
+    const indexById = useMemo(() => new Map(segments.map((segment, index) => [String(segment.id), index])), [segments]);
+    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
     const viewportHeight = getViewportHeight(size.height, segments.length);
     const viewportWidth = getViewportWidth(size.width);
@@ -115,14 +119,14 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
     // Scroll to active segment logic
     useEffect(() => {
         if (!autoScroll || !activeSegmentId || !listRef.current) return;
-        const index = segments.findIndex(s => String(s.id) === activeSegmentId);
-        if (index !== -1) {
+        const index = indexById.get(activeSegmentId);
+        if (index !== undefined) {
             const itemTop = index * ITEM_HEIGHT;
             const containerHeight = listRef.current.clientHeight || viewportHeight;
             // Center the item
             listRef.current.scrollTop = itemTop - containerHeight / 2 + ITEM_HEIGHT / 2;
         }
-    }, [activeSegmentId, autoScroll, segments, listRef, viewportHeight]);
+    }, [activeSegmentId, autoScroll, indexById, listRef, viewportHeight]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -135,11 +139,18 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
     }, [listRef, scrollResetKey]);
 
     // Check continuity for merge
-    const activeIndices = selectedIds.map(id => segments.findIndex(s => String(s.id) === id)).sort((a,b) => a-b);
-    let isContinuous = selectedIds.length >= 2;
-    for(let i=0; i < activeIndices.length - 1; i++) {
-        if(activeIndices[i+1] !== activeIndices[i] + 1) isContinuous = false;
-    }
+    const isContinuous = useMemo(() => {
+        if (selectedIdSet.size < 2) return false;
+        let first = Infinity;
+        let last = -1;
+        for (const id of selectedIdSet) {
+            const index = indexById.get(id);
+            if (index === undefined) return false;
+            first = Math.min(first, index);
+            last = Math.max(last, index);
+        }
+        return last - first + 1 === selectedIdSet.size;
+    }, [indexById, selectedIdSet]);
 
     const handleMerge = () => {
         if (selectedIds.length < 2 || !isContinuous) return;
@@ -166,7 +177,7 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
         const seg = segments[index];
         const idStr = String(seg.id);
         const isActive = activeSegmentId === idStr;
-        const isSelected = selectedIds.includes(idStr);
+        const isSelected = selectedIdSet.has(idStr);
         
         // Validation
         const issues = validateSegment(seg);
@@ -337,7 +348,7 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
                     </div>
                 ) : (
                     <div
-                        ref={listRef}
+                        ref={attachRef}
                         role="list"
                         className="w-full h-full relative overflow-y-auto custom-scrollbar"
                         onScroll={handleScroll}

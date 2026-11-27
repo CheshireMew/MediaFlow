@@ -1,0 +1,353 @@
+{
+  "format": "mediaflow-architecture-repair-closure-v1",
+  "verified_at": "2026-11-01T17:28:56.620845+00:00",
+  "scope": "Current Windows source worktree; original A01-A20; no packaging, commit, push or production migration",
+  "backend_collected": 424,
+  "backend_passed_unique": 424,
+  "frontend_passed": 433,
+  "browser_passed": 2,
+  "gates": {
+    "ruff": 0,
+    "architecture": 0,
+    "contracts": 0,
+    "diff": 0,
+    "types": 0,
+    "eslint": 0
+  },
+  "requirements": [
+    {
+      "id": "A01",
+      "condition": "文档切换或编辑后，旧转写、翻译、拆分和文件读取不得提交；新加载获胜，取消和冲突不能破坏当前文档",
+      "status": "verified",
+      "sources": [
+        "frontend/src/hooks/editor/editorDocumentLoad.ts",
+        "frontend/src/hooks/editor/useSegmentProcessingActions.ts",
+        "frontend/src/hooks/editor/useContextMenuBuilder.ts",
+        "frontend/src/hooks/editor/useEditorActions.ts",
+        "frontend/src/hooks/translator/useTranslatorFileLoader.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A01: delayed smart-split settings cannot replace a newer document",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A01: document edits invalidate a pending translation",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A01: late clipboard reads cannot replace segments in another document",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A01: late segment transcription is rejected after document switch",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A01: later translation file selection wins over older reads",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety does not attach an old save to a replacement document, including the same file",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety does not overwrite a newer save when an older save-as dialog completes late",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety only marks the version actually written as saved",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety protects dirty history when reopening the same subtitle",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety protects dirty history when reopening the same video",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety rejects a late load after the document was edited",
+        "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety serializes writes to the same subtitle without marking a newer edit prematurely"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A02",
+      "condition": "已导入的完成任务不得因其他任务更新或 hook 重挂载覆盖人工译文",
+      "status": "verified",
+      "sources": [
+        "frontend/src/stores/translatorStore.ts",
+        "frontend/src/hooks/translator/useTranslationTaskSync.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A02: unrelated task updates and remount preserve manual translation edits"
+      ],
+      "browser_evidence": [
+        "compact",
+        "desktop"
+      ]
+    },
+    {
+      "id": "A03",
+      "condition": "自动修复不修改输入对象；撤销准确恢复原时间与保存状态",
+      "status": "verified",
+      "sources": [
+        "frontend/src/utils/validation.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A03: auto-fix preserves original objects and undo timings"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A04",
+      "condition": "摘要和详情有明确类型边界，重启后失败任务可重试、完成结果可恢复，详情加载失败可重试",
+      "status": "verified",
+      "sources": [
+        "backend/models/task_contracts.py",
+        "backend/services/task_repository.py",
+        "frontend/src/types/task.ts",
+        "frontend/src/hooks/tasks/useTaskHistory.ts",
+        "frontend/src/context/TaskProvider.tsx",
+        "frontend/src/hooks/transcriber/useTranscriberTaskSync.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A04: failed history detail load retries and readiness waits for full results",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A04: valid failed history summary enables retry without details",
+        "tests/services/test_architecture_repair.py::test_failed_history_summary_exposes_retry_without_private_request"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A05",
+      "condition": "不同来源及不同下载格式不会误用已有同名媒体，暂停恢复只复用本次拥有的文件",
+      "status": "verified",
+      "sources": [
+        "backend/services/downloader/config_builder.py",
+        "backend/application/pipeline_steps/download.py"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_download_identity_includes_stable_source_and_format",
+        "tests/services/test_architecture_repair.py::test_download_resume_reuses_only_the_current_tasks_directory"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A06",
+      "condition": "同时或先后执行的任务拥有独立输出，显式目标有冲突处理，历史任务保留原产物",
+      "status": "verified",
+      "sources": [
+        "backend/services/task_assets.py",
+        "backend/services/task_execution_planner.py",
+        "backend/application/pipeline_steps/synthesize.py",
+        "backend/application/translation_service.py",
+        "backend/services/asr/service.py"
+      ],
+      "passed_tests": [
+        "tests/api/test_architecture_repair_chain.py::test_queued_export_uses_submission_snapshot_and_preserves_previous_result",
+        "tests/services/test_architecture_repair.py::test_distinct_task_outputs_preserve_history_and_explicit_alias"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A07",
+      "condition": "排队任务固定字幕、水印和翻译配置；大型输入与检查点产物变化被发现并明确拒绝恢复",
+      "status": "verified",
+      "sources": [
+        "backend/services/task_execution_planner.py",
+        "backend/core/pipeline.py",
+        "backend/services/translator/translation_session.py",
+        "backend/services/translator/llm_translator.py"
+      ],
+      "passed_tests": [
+        "tests/api/test_architecture_repair_chain.py::test_queued_export_uses_submission_snapshot_and_preserves_previous_result",
+        "tests/services/test_architecture_repair.py::test_checkpoint_detects_changed_subtitle_with_same_size_and_timestamp",
+        "tests/services/test_architecture_repair.py::test_input_snapshots_and_execution_settings_survive_database_reload",
+        "tests/services/test_architecture_repair.py::test_translation_batches_use_one_frozen_provider_and_glossary"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A08",
+      "condition": "字幕和合成输出完整写入后原子发布，失败和取消保留最后完整文件",
+      "status": "verified",
+      "sources": [
+        "backend/utils/atomic_files.py",
+        "backend/utils/subtitle_writer.py",
+        "backend/services/video/ffmpeg_runner.py",
+        "frontend/electron/persistence/atomicTextFile.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/atomicTextFile.integration.test.ts::A08: failed text publication preserves the complete original and can be retried",
+        "tests/services/test_architecture_repair.py::test_atomic_text_failure_preserves_last_complete_file",
+        "tests/services/test_architecture_repair.py::test_real_encoder_failure_preserves_last_complete_video"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A09",
+      "condition": "全部或部分翻译失败明确报错，不把源文当成功译文发布，也不继续自动烧录",
+      "status": "verified",
+      "sources": [
+        "backend/services/translator/llm_translator.py",
+        "backend/application/translation_service.py"
+      ],
+      "passed_tests": [
+        "tests/api/test_architecture_repair_chain.py::test_translation_failure_stops_automatic_synthesis",
+        "tests/services/test_architecture_repair.py::test_failed_translation_never_returns_source_as_success[1]",
+        "tests/services/test_architecture_repair.py::test_failed_translation_never_returns_source_as_success[2]"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A10",
+      "condition": "失败状态写库再次失败不能杀死工作协程；故障可见、存储恢复后继续执行",
+      "status": "verified",
+      "sources": [
+        "backend/services/task_queue_runner.py",
+        "backend/runtime/backend_bootstrap.py"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_failed_state_write_recovers_without_losing_worker"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A11",
+      "condition": "恢复读取失败不等于加载成功，阻止不完整状态下提交；存储恢复后可重试",
+      "status": "verified",
+      "sources": [
+        "backend/services/task_lifecycle_coordinator.py",
+        "backend/services/task_manager.py"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_hydration_failure_blocks_readiness_then_retries"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A12",
+      "condition": "并发平台分析互不关闭共享浏览器；启动串行，runtime 统一收尾",
+      "status": "verified",
+      "sources": [
+        "backend/services/browser_service.py",
+        "backend/services/sniffer.py",
+        "backend/services/platforms/douyin.py",
+        "backend/services/platforms/kuaishou.py"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_browser_shutdown_waits_for_the_active_request_context",
+        "tests/services/test_architecture_repair.py::test_browser_starts_once_for_concurrent_requests",
+        "tests/services/test_architecture_repair.py::test_platform_analysis_does_not_close_shared_browser",
+        "tests/services/test_browser_service.py::test_browser_sniffing"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A13",
+      "condition": "片段、翻译、预览及媒体工作登记执行所有权，并发受控，取消和关闭等待工作及子进程结束",
+      "status": "verified",
+      "sources": [
+        "backend/core/owned_work.py",
+        "backend/utils/owned_process.py",
+        "backend/application/request_work.py",
+        "backend/runtime/application_runtime.py",
+        "backend/services/translator/translation_batch_runner.py",
+        "backend/application/clip_export_service.py"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A13: leaving the editor aborts accepted segment work and rejects its late result",
+        "tests/runtime/test_desktop_control.py::test_desktop_control_requests_shutdown_on_command_or_parent_eof",
+        "tests/runtime/test_desktop_control.py::test_prewarm_close_waits_for_owned_process_and_thread",
+        "tests/services/test_architecture_repair.py::test_disconnect_cancels_and_drains_silent_real_child",
+        "tests/services/test_architecture_repair.py::test_owned_work_is_bounded_and_shutdown_drains_threads",
+        "tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results",
+        "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A14",
+      "condition": "快照、增量和 HTTP 详情遵守同一修订顺序，旧快照不能回退状态或复活删除项",
+      "status": "verified",
+      "sources": [
+        "frontend/src/hooks/tasks/useTaskStore.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A14: deleted tasks stay deleted across snapshots and retired streams",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A14: older socket snapshot preserves newer HTTP revision",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A14: stale history cannot erase a newer task update"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A15",
+      "condition": "保存失败重试只表达最新逐键修改，旧删除不能覆盖新设置",
+      "status": "verified",
+      "sources": [
+        "frontend/src/services/persistence/uiStateSettings.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A15: failed removal retry preserves a newer set"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A16",
+      "condition": "关闭同时等待工作区和执行偏好持久化，失败不确认关闭",
+      "status": "verified",
+      "sources": [
+        "frontend/src/services/persistence/shutdownPersistence.ts",
+        "frontend/src/components/startup/BootApp.tsx"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A16: close waits for unsent preferences",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A16: failed preference save refuses close and remains retryable"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A17",
+      "condition": "HTTP 超时覆盖响应体读取，超时和调用方取消保持正确分类",
+      "status": "verified",
+      "sources": [
+        "frontend/src/api/client.ts"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A17: caller cancellation during body read keeps the aborted classification",
+        "frontend/src/__tests__/architectureRepair.test.tsx::A17: timeout covers response body reads"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A18",
+      "condition": "模型级校验错误返回 JSON 安全的 422，保留原字段与约束信息",
+      "status": "verified",
+      "sources": [
+        "backend/runtime/backend_bootstrap.py"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_model_validation_returns_original_json_safe_422"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A19",
+      "condition": "消息合同和消费者同步，旧数据库消息可迁移，当前合同测试通过",
+      "status": "verified",
+      "sources": [
+        "contracts/runtime-contract.json",
+        "backend/core/task_schema_migrations.py",
+        "frontend/src/contracts/generatedTaskMessageCatalog.ts"
+      ],
+      "passed_tests": [
+        "tests/services/test_architecture_repair.py::test_v11_message_migration_preserves_task_row",
+        "tests/test_generated_frontend_contracts.py::test_generated_frontend_contracts_have_no_drift",
+        "tests/test_task_message_contract.py::test_runtime_task_models_have_only_structured_message_fields",
+        "tests/test_task_message_contract.py::test_task_message_catalog_is_unique_and_every_code_has_a_backend_producer",
+        "tests/test_task_message_contract.py::test_task_message_validation_rejects_unknown_codes_and_nested_params",
+        "tests/test_task_schema_guard.py::test_init_db_migrates_incompatible_task_table_without_losing_rows",
+        "tests/test_task_schema_guard.py::test_init_db_refuses_unknown_future_task_schema_without_touching_data",
+        "tests/test_task_schema_guard.py::test_task_migration_failure_rolls_back_payload_and_version",
+        "tests/test_task_schema_guard.py::test_unstamped_current_columns_are_treated_as_v1_payloads",
+        "tests/test_task_schema_guard.py::test_unstamped_current_schema_preserves_structured_message_descriptor",
+        "tests/test_task_schema_guard.py::test_v1_payload_migration_canonicalizes_requests_results_and_is_idempotent",
+        "tests/test_task_schema_guard.py::test_v1_payload_migration_rejects_future_contract_before_updating_any_row",
+        "tests/test_task_schema_guard.py::test_v2_message_migration_uses_status_codes_and_removes_legacy_column",
+        "tests/test_task_schema_guard.py::test_v4_catalog_migration_removes_retired_tasks_and_upgrades_remaining_rows",
+        "tests/test_task_schema_guard.py::test_v8_message_catalog_migration_replaces_every_retired_code"
+      ],
+      "browser_evidence": []
+    },
+    {
+      "id": "A20",
+      "condition": "下载请求保留稳定页面地址，执行和恢复重新解析临时直链",
+      "status": "verified",
+      "sources": [
+        "frontend/src/services/domain/downloadSubmission.ts",
+        "backend/services/downloader/service.py"
+      ],
+      "passed_tests": [
+        "frontend/src/__tests__/architectureRepair.test.tsx::A20: download submission keeps the stable page URL despite an expiring direct URL",
+        "tests/services/test_architecture_repair.py::test_download_execution_resolves_a_fresh_direct_url_each_time"
+      ],
+      "browser_evidence": []
+    }
+  ],
+  "production_file_count": 451,
+  "source_and_report_manifest": {
+    "path": "output/architecture-repair-20261102/verified-closure.json",
+    "sha256": "8cc1a96831e32600dd51af0e50944b0a6ac11b3ed5e8fa9985241bead57112e7"
+  }
+}

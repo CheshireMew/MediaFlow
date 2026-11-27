@@ -77,6 +77,7 @@ class TaskSummaryView(BaseModel):
     created_at: int
     queue_state: str
     queue_position: int | None = None
+    can_retry: bool = False
 
 
 class TaskView(TaskSummaryView):

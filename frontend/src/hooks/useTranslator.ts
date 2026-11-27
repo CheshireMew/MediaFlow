@@ -10,6 +10,7 @@ import type { GlossaryTerm } from "../services/domain";
 import type { MediaReference } from "../services/ui/mediaReference";
 import type { NullableExecutionMode } from "../services/domain";
 import { useShallow } from "zustand/react/shallow";
+import { useCallback } from "react";
 
 // --- Types ---
 export type { TranslatorMode };
@@ -54,7 +55,6 @@ export const useTranslator = (): UseTranslatorReturn => {
     resultMode,
     targetSubtitleRef,
     setSourceSegments,
-    updateTargetSegment,
   } = useTranslatorStore(useShallow((state) => ({
     sourceSegments: state.sourceSegments,
     targetSegments: state.targetSegments,
@@ -63,8 +63,13 @@ export const useTranslator = (): UseTranslatorReturn => {
     resultMode: state.resultMode,
     targetSubtitleRef: state.targetSubtitleRef,
     setSourceSegments: state.setSourceSegments,
-    updateTargetSegment: state.updateTargetSegment,
   })));
+
+  const updateTargetSegment = useCallback((index: number, text: string) => {
+    const current = useTranslatorStore.getState();
+    if (current.sourceSegments !== sourceSegments || current.targetSegments[index] !== targetSegments[index]) return;
+    current.updateTargetSegment(index, text);
+  }, [sourceSegments, targetSegments]);
 
   // 2. Sub-hooks
   const task = useTranslationTask();

@@ -7,6 +7,7 @@ import { normalizeTranscribeResult } from "../../services/tasks/resultMediaRefer
 import type { TranscribeResult } from "../../types/transcriber";
 import { SubtitleFileContextMenu } from "../ui/SubtitleFileContextMenu";
 import { toast } from "../../utils/toast";
+import { TranscriptionSegmentsList } from './TranscriptionSegmentsList';
 
 interface TranscriptionResultsProps {
   result: TranscribeResult | null;
@@ -64,26 +65,12 @@ export function TranscriptionResults({
       
       {/* Content */}
       <SubtitleFileContextMenu
-        className="flex-1 overflow-y-auto p-0 scroll-smooth custom-scrollbar bg-black/20"
+        className="flex-1 min-h-0 overflow-hidden bg-black/20"
         subtitlePath={normalizedResult?.subtitle_ref?.path ?? null}
         openFolderLabel={t("contextMenu.openSubtitleFolder")}
       >
         {result && result.segments && result.segments.length > 0 ? (
-          <div className="divide-y divide-white/5">
-            {result.segments.map((seg, idx) => (
-              <div key={seg.id} className="flex gap-4 p-4 hover:bg-white/[0.02] transition-colors group">
-                <div className="w-8 text-xs text-slate-400 font-mono pt-1 text-right shrink-0 select-none">
-                  {idx + 1}
-                </div>
-                <div className="text-slate-400 w-20 shrink-0 select-none text-xs font-mono pt-1">
-                  {new Date(seg.start * 1000).toISOString().substr(11, 8)}
-                </div>
-                <div className="min-w-0 break-words text-slate-300 group-hover:text-white transition-colors text-sm leading-relaxed">
-                  {seg.text}
-                </div>
-              </div>
-            ))}
-          </div>
+          <TranscriptionSegmentsList segments={result.segments} />
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-4">
             <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center">
@@ -114,7 +101,7 @@ export function TranscriptionResults({
                         videoRef: normalizedResult.video_ref ?? null,
                         subtitleRef: normalizedResult.subtitle_ref ?? null,
                     });
-                    if (payload.video_ref?.path && payload.subtitle_ref?.path) {
+                    if (payload.subtitle_ref?.path) {
                             onSendToTranslator(payload); 
                     } else {
                         toast.warning(t("results.missingSubtitleAlert"));

@@ -14,6 +14,8 @@ from backend.models.translation_target_language import (
 from backend.services.generated_output_paths import build_suffixed_output_path
 from backend.services.media_refs import create_media_ref
 from backend.application.media_input import require_input_file
+from backend.services.task_assets import logical_output_path, publish_subtitle_alias, task_output_path
+from backend.core.owned_work import run_owned
 
 
 def _target_language_value(target_language: str | TranslationTargetLanguage) -> str:
@@ -32,6 +34,7 @@ def build_translation_task_result(
     target_language: str | TranslationTargetLanguage,
     mode: str,
     context_ref: Optional[MediaReference] = None,
+    task_id: str | None = None,
 ) -> TaskResult:
     artifacts: list[TaskArtifact] = []
     target_language_value = _target_language_value(target_language)
@@ -43,10 +46,11 @@ def build_translation_task_result(
 
             suffix = get_translation_output_suffix(target_language_value, mode)
             save_path = build_suffixed_output_path(
-                resolved_context_ref.path,
+                logical_output_path(resolved_context_ref.path),
                 suffix,
                 extension=".srt",
             )
+            save_path = task_output_path(save_path, task_id, "translate")
 
             logger.debug(
                 f"[Translate] Saving translated subtitles: source={resolved_context_ref.path}, "
@@ -54,10 +58,14 @@ def build_translation_task_result(
             )
 
             saved_path = SubtitleWriter.save_srt(segments, str(save_path))
+            if not saved_path:
+                raise OSError("Translated subtitles could not be saved")
+            publish_subtitle_alias(saved_path)
             output_ref = create_media_ref(
                 str(saved_path),
                 "application/x-subrip",
                 role="output",
+                source_path=resolved_context_ref.source_path or resolved_context_ref.path,
             )
             if output_ref:
                 artifacts.append(
@@ -65,6 +73,7 @@ def build_translation_task_result(
                 )
         except Exception as exc:
             logger.error(f"Failed to save translated SRT: {exc}")
+            raise
 
     return TaskResult(
         success=True,
@@ -141,8 +150,9 @@ def _translation_immediate(
 
 
 class TranslationApplicationService:
-    def __init__(self, llm_translator):
+    def __init__(self, llm_translator, work_registry=None):
         self._llm_translator = llm_translator
+        self._work_registry = work_registry
 
     async def translate_immediate(
         self,
@@ -150,13 +160,12 @@ class TranslationApplicationService:
         *,
         progress_callback=None,
     ) -> dict:
-        import asyncio
-
         if request.context_ref:
             require_input_file(request.context_ref.path, label="context_ref.path")
-        return await asyncio.to_thread(
+        return await run_owned(
             _translation_immediate,
             request,
             llm_translator=self._llm_translator,
             progress_callback=progress_callback,
+            registry=self._work_registry,
         )

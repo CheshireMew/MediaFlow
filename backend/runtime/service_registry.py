@@ -95,6 +95,7 @@ def _create_pipeline_step_registry(container):
 
 def _create_task_orchestrator(container):
     from backend.application.task_orchestrator import TaskOrchestrator
+    from backend.services.task_execution_planner import TaskExecutionPlanner
 
     return TaskOrchestrator(
         task_manager=container.get(Services.TASK_MANAGER),
@@ -103,23 +104,23 @@ def _create_task_orchestrator(container):
         pipeline_runner=container.get(Services.PIPELINE),
         task_request_deduplicator=container.get(Services.TASK_REQUEST_DEDUPLICATOR),
         task_resume_service=container.get(Services.TASK_RESUME_SERVICE),
+        execution_planner=TaskExecutionPlanner(container.get(Services.SETTINGS_MANAGER), container.lazy(Services.GLOSSARY)),
     )
 
 
 def _create_task_manager(container):
-    from backend.services.task_control_service import TaskControlService
+    from backend.runtime.task_system import build_task_system
     from backend.services.task_event_publisher import TaskEventPublisher
-    from backend.services.task_manager import TaskManager
     from backend.services.task_queue_view import TaskQueueView
     from backend.services.task_repository import TaskRepository
     from backend.services.task_runtime_state import TaskRuntimeState
 
-    return TaskManager(
+    return build_task_system(
         repository=TaskRepository(),
         event_publisher=TaskEventPublisher(container.get(Services.WS_NOTIFIER)),
         queue_view=TaskQueueView(),
-        control_service=TaskControlService(),
         runtime_state=TaskRuntimeState(),
+        work_registry=container.get(Services.OWNED_WORK),
     )
 
 
@@ -199,7 +200,14 @@ def _create_llm_translator(container):
     return LLMTranslator(
         settings_manager=container.get(Services.SETTINGS_MANAGER),
         glossary_service=container.get(Services.GLOSSARY),
+        client_provider=container.get(Services.LLM_CLIENTS),
     )
+
+
+def _create_llm_clients(container):
+    from backend.services.llm_clients import LlmClientProvider
+
+    return LlmClientProvider(container.get(Services.SETTINGS_MANAGER))
 
 
 def _create_glossary_service(_container):
@@ -233,8 +241,10 @@ def _create_task_resume_service(_container):
 
 
 def build_service_assembly() -> ServiceAssembly:
+    from backend.core.owned_work import OwnedWorkRegistry
     return ServiceAssembly(
         [
+            ServiceProvider(Services.OWNED_WORK, lambda _: OwnedWorkRegistry()),
             ServiceProvider(Services.WS_NOTIFIER, _create_ws_notifier),
             ServiceProvider(Services.TASK_MANAGER, _create_task_manager),
             ServiceProvider(Services.PIPELINE_STEPS, _create_pipeline_step_registry),
@@ -250,6 +260,7 @@ def build_service_assembly() -> ServiceAssembly:
             ServiceProvider(Services.GLOSSARY, _create_glossary_service),
             ServiceProvider(Services.SETTINGS_MANAGER, _create_settings_manager),
             ServiceProvider(Services.LLM_TRANSLATOR, _create_llm_translator),
+            ServiceProvider(Services.LLM_CLIENTS, _create_llm_clients),
             ServiceProvider(Services.PIPELINE_REQUEST_PREPARER, _create_pipeline_request_preparer),
             ServiceProvider(Services.TASK_REQUEST_DEDUPLICATOR, _create_task_request_deduplicator),
             ServiceProvider(Services.TASK_RESUME_SERVICE, _create_task_resume_service),

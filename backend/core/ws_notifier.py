@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Callable
 from uuid import uuid4
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 from loguru import logger
 
 from backend.models.task_contracts import TaskSummaryView
@@ -46,6 +46,15 @@ class WebSocketNotifier:
             self.active_connections.remove(websocket)
             logger.info(f"WebSocket disconnected. Total: {len(self.active_connections)}")
 
+    async def close_connection(self, websocket: WebSocket):
+        self.disconnect(websocket)
+        try:
+            await asyncio.wait_for(websocket.close(code=1011), timeout=WEBSOCKET_SEND_TIMEOUT_SECONDS)
+        except Exception:
+            # A transport may already be closed. Removing it from broadcasts
+            # and attempting a close frame are both required on send failure.
+            pass
+
     async def broadcast(self, message: dict):
         """Broadcast message to all connected clients."""
         async with self._send_lock:
@@ -59,6 +68,8 @@ class WebSocketNotifier:
                         timeout=WEBSOCKET_SEND_TIMEOUT_SECONDS,
                     )
                     return None
+                except WebSocketDisconnect:
+                    return connection
                 except Exception as e:  # noqa: BLE001 - isolate failed socket clients
                     logger.warning(f"Failed to send to client: {e}")
                     return connection
@@ -67,9 +78,8 @@ class WebSocketNotifier:
                 disconnected = await asyncio.gather(
                     *(send(connection) for connection in connections)
                 )
-                for connection in disconnected:
-                    if connection is not None:
-                        self.disconnect(connection)
+                await asyncio.gather(*(self.close_connection(connection)
+                                       for connection in disconnected if connection is not None))
 
     async def send_snapshot(
         self,
@@ -77,22 +87,18 @@ class WebSocketNotifier:
         snapshot_factory: Callable[[], list[TaskSummaryView]],
     ):
         """Send all current tasks to a specific client (initial sync)."""
-        try:
-            async with self._send_lock:
-                tasks_data = snapshot_factory()
-                await asyncio.wait_for(
-                    websocket.send_json(
-                        self._envelope(
-                            {
-                                "type": "snapshot",
-                                "tasks": [
-                                    task_event_payload(task) for task in tasks_data
-                                ],
-                            }
-                        )
-                    ),
-                    timeout=WEBSOCKET_SEND_TIMEOUT_SECONDS,
-                )
-        except Exception as e:
-            logger.error(f"Error sending snapshot: {e!r}")
-            raise
+        # The endpoint owns disconnect handling and error reporting. A client
+        # closing during initial sync must not be reported as a server failure.
+        async with self._send_lock:
+            tasks_data = snapshot_factory()
+            await asyncio.wait_for(
+                websocket.send_json(
+                    self._envelope(
+                        {
+                            "type": "snapshot",
+                            "tasks": [task_event_payload(task) for task in tasks_data],
+                        }
+                    )
+                ),
+                timeout=WEBSOCKET_SEND_TIMEOUT_SECONDS,
+            )

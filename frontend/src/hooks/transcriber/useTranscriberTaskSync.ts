@@ -1,6 +1,8 @@
 import { useEffect } from "react";
+import { useTaskDetailDemand } from '../../context/taskDetailsContext';
 
 import type { Task } from "../../types/task";
+import { hasCurrentTaskDetails } from "../../services/tasks/taskRuntimeState";
 import type { TranscribeResult } from "../../types/transcriber";
 import type { NullableExecutionMode } from "../../services/domain";
 import {
@@ -31,6 +33,9 @@ export function useTranscriberTaskSync({
   setResult,
   setExecutionMode,
 }: UseTranscriberTaskSyncParams) {
+  const recoveryTask = !currentTranscriptionTaskId && !currentResult
+    ? findCompletedTranscribeTask(tasks, fileRef, false) : undefined;
+  useTaskDetailDemand([currentTranscriptionTaskId, recoveryTask?.id]);
   useEffect(() => {
     if (currentTranscriptionTaskId) return;
     const runningTask = findActiveTranscribeTask(tasks, fileRef);
@@ -62,6 +67,7 @@ export function useTranscriberTaskSync({
     const task = selectTaskById(tasks, currentTranscriptionTaskId);
     if (task) {
       if (task.status === "completed") {
+        if (!hasCurrentTaskDetails(task)) return;
         const mappedResult = mapTaskToTranscribeResult(task, fileRef);
         if (mappedResult) {
           setResult(mappedResult);
@@ -70,7 +76,6 @@ export function useTranscriberTaskSync({
         setCurrentTranscriptionTaskId(null);
       } else if (task.status === "failed" || task.status === "cancelled") {
         setExecutionMode("task_submission");
-        setCurrentTranscriptionTaskId(null);
       }
     } else if (tasksSettled) {
       setExecutionMode(null);

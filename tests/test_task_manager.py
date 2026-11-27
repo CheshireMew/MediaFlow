@@ -1,4 +1,7 @@
 import asyncio
+import subprocess
+import sys
+import threading
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -7,32 +10,234 @@ from sqlmodel import SQLModel, select
 
 import backend.core.database as db_module
 from backend.config import settings
+from backend.core.task_control import TaskControlRequested
+from backend.core.task_runtime import TaskRuntimeContext
 from backend.models.task_model import Task
-from backend.services.task_control_service import TaskControlService
+from backend.runtime.task_system import build_task_system
 from backend.services.task_event_publisher import TaskEventPublisher
 from backend.services.task_manager import TaskManager
 from backend.services.task_queue_view import TaskQueueView
 from backend.services.task_repository import TaskRepository
 from backend.services.task_runtime_state import TaskRuntimeState
 
-# Test DB URL
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
+
+@pytest.mark.asyncio
+async def test_task_queries_cannot_mutate_owned_records_or_nested_payloads(task_manager):
+    request = {"steps": [{"step_name": "download", "params": {"url": "https://example.invalid/original"}}]}
+    task_id = await task_manager.create_task("pipeline", request_params=request)
+    snapshot = task_manager.get_task(task_id)
+    assert task_manager.get_task(task_id) is snapshot
+    with pytest.raises((AttributeError, TypeError)):
+        snapshot.status = "completed"
+    payload = snapshot.request_params
+    payload["steps"][0]["params"]["url"] = "changed by reader"
+    task_manager.tasks[task_id].message_params["reader"] = "changed"
+    assert snapshot.request_params == request
+    assert task_manager.get_task(task_id).request_params == request
+    assert task_manager.get_task(task_id).message_params == {}
+    assert (await task_manager.get_task_record(task_id)).status == "pending"
+    persisted = await task_manager._repository.get_task(task_id)
+    assert persisted.request_params == request
+    await task_manager.update_task(task_id, status="running")
+    assert snapshot.status == "pending"
+    assert task_manager.get_task(task_id).status == "running"
+    assert task_manager.get_task(task_id).revision > snapshot.revision
+    await task_manager.update_task(task_id, status="completed")
+    task_manager._state.evict_task(task_id)
+    historical = await task_manager.get_task_record(task_id)
+    with pytest.raises((AttributeError, TypeError)):
+        historical.status = "pending"
+    historical.request_params["steps"].clear()
+    assert (await task_manager._repository.get_task(task_id)).request_params == request
+
+
+
+@pytest.mark.asyncio
+async def test_queue_failure_and_control_do_not_call_back_through_facade(task_manager, monkeypatch):
+    task_id = await task_manager.create_task("pipeline")
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def fail():
+        started.set()
+        await release.wait()
+        raise RuntimeError("controlled media failure")
+
+    await task_manager.enqueue_task(task_id, fail)
+    await asyncio.wait_for(started.wait(), 1)
+
+    async def forbidden_facade_update(*args, **kwargs):
+        raise AssertionError("internal components must use the state owner")
+
+    monkeypatch.setattr(task_manager, "update_task", forbidden_facade_update)
+    release.set()
+    assert not await task_manager._queue_runner.wait_until_stopped({task_id}, timeout_seconds=2)
+    assert task_manager.get_task(task_id).status == "failed"
+    assert (await task_manager._repository.get_task(task_id)).error == "controlled media failure"
+    with pytest.raises(TypeError):
+        task_manager.tasks[task_id] = task_manager.get_task(task_id)
+    other = await task_manager.create_task("pipeline")
+    assert await task_manager.pause_task(other)
+    assert (await task_manager._repository.get_task(other)).status == "paused"
+
+
+@pytest.mark.asyncio
+async def test_cancelled_task_is_terminal_only_after_owned_worker_finishes(task_manager):
+    task_id = await task_manager.create_task("pipeline")
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    async def run():
+        runtime = TaskRuntimeContext(task_id, task_manager=task_manager)
+
+        def worker():
+            started.set()
+            try:
+                assert release.wait(2)
+                runtime.checkpoint()
+            finally:
+                finished.set()
+
+        try:
+            await runtime.run_blocking(worker)
+        except TaskControlRequested:
+            await runtime.mark_controlled_stop("cancel")
+            raise
+
+    await task_manager.enqueue_task(task_id, run)
+    try:
+        assert await asyncio.to_thread(started.wait, 1)
+        assert await task_manager.cancel_task(task_id)
+        await asyncio.sleep(0.05)
+        assert not finished.is_set()
+        assert task_manager.get_task(task_id).status == "running"
+        assert task_manager.is_task_running(task_id)
+    finally:
+        release.set()
+    assert not await task_manager._queue_runner.wait_until_stopped({task_id}, timeout_seconds=2)
+    assert finished.is_set()
+    assert task_manager.get_task(task_id).status == "cancelled"
+    assert (await task_manager._repository.get_task(task_id)).status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause(task_manager):
+    task_id = await task_manager.create_task("pipeline")
+    started = threading.Event()
+    children = []
+
+    def worker(runtime):
+        child = subprocess.Popen([sys.executable, "-B", "-c", "import time; time.sleep(30)"], creationflags=subprocess.CREATE_NO_WINDOW)
+        children.append(child)
+        started.set()
+        try:
+            while child.poll() is None:
+                runtime.checkpoint()
+                threading.Event().wait(0.02)
+        finally:
+            child.terminate()
+            child.wait(timeout=2)
+
+    async def run():
+        runtime = TaskRuntimeContext(task_id, task_manager=task_manager)
+        await runtime.run_blocking(lambda: worker(runtime))
+
+    await task_manager.enqueue_task(task_id, run)
+    assert await asyncio.to_thread(started.wait, 2)
+    await asyncio.wait_for(task_manager.shutdown_async(), 3)
+    assert children[0].poll() is not None
+    persisted = await task_manager._repository.get_task(task_id)
+    assert persisted.status == "paused"
+    assert task_manager.get_queue_summary()["running"] == 0
+
+
+@pytest.mark.asyncio
+async def test_replaced_queue_identity_is_rechecked_after_waiting_for_task_lock(task_manager):
+    task_id = await task_manager.create_task("pipeline")
+
+    async def runner():
+        pass
+
+    queue = task_manager._queue_runner
+    old = queue.prepare_enqueue(task_id, runner)
+    lock = task_manager._get_task_update_lock(task_id)
+    await lock.acquire()
+    starting = asyncio.create_task(task_manager.begin_task_execution(task_id, old))
+    try:
+        await asyncio.sleep(0)
+        assert not starting.done()
+        queue.unqueue(task_id)
+        replacement = queue.prepare_enqueue(task_id, runner)
+    finally:
+        lock.release()
+    assert await starting is False
+    assert queue.is_current(replacement)
+    assert queue.is_queued(task_id)
+    assert not queue.is_running(task_id)
+    assert task_manager.get_task(task_id).status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_requeued_execution_keeps_running_identity_until_actual_stop(task_manager):
+    releases = [asyncio.Event(), asyncio.Event()]
+    occupied = [asyncio.Event(), asyncio.Event()]
+    target_started, target_release, sentinel_ran = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def occupy(index, task_id):
+        occupied[index].set()
+        await releases[index].wait()
+        await task_manager.update_task(task_id, status="completed")
+
+    async def target_runner():
+        target_started.set()
+        await target_release.wait()
+        await task_manager.mark_controlled_stop(target_id, "cancel")
+
+    try:
+        for index in range(2):
+            task_id = await task_manager.create_task("pipeline")
+            await task_manager.enqueue_task(task_id, lambda index=index, task_id=task_id: occupy(index, task_id))
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in occupied)), 2)
+        target_id = await task_manager.create_task("pipeline")
+        await task_manager.enqueue_task(target_id, target_runner)
+        await task_manager.pause_task(target_id)
+        await task_manager.enqueue_task(target_id, target_runner, expected_status="paused")
+        releases[0].set()
+        await asyncio.wait_for(target_started.wait(), 2)
+        sentinel_id = await task_manager.create_task("pipeline")
+
+        async def sentinel():
+            sentinel_ran.set()
+            await task_manager.update_task(sentinel_id, status="completed")
+
+        await task_manager.enqueue_task(sentinel_id, sentinel)
+        releases[1].set()
+        await asyncio.wait_for(sentinel_ran.wait(), 2)
+        assert task_manager.is_task_running(target_id)
+        deleting = asyncio.create_task(task_manager.delete_task(target_id))
+        await asyncio.sleep(0.1)
+        assert not deleting.done()
+        assert await task_manager._repository.get_task(target_id) is not None
+        target_release.set()
+        assert await asyncio.wait_for(deleting, 2)
+        assert await task_manager._repository.get_task(target_id) is None
+    finally:
+        for release in releases:
+            release.set()
+        target_release.set()
 
 
 def create_task_manager() -> TaskManager:
-    return TaskManager(
+    return build_task_system(
         repository=TaskRepository(),
         event_publisher=TaskEventPublisher(),
         queue_view=TaskQueueView(),
-        control_service=TaskControlService(),
         runtime_state=TaskRuntimeState(),
     )
 
 
 @pytest.fixture
-async def test_engine():
+async def test_engine(tmp_path):
     engine = create_async_engine(
-        TEST_DB_URL,
+        f"sqlite+aiosqlite:///{tmp_path / 'tasks.db'}",
         echo=False,
         future=True,
         connect_args={"check_same_thread": False},
@@ -201,7 +406,7 @@ async def test_threadsafe_progress_updates_are_coalesced(task_manager, monkeypat
         "persist_task_snapshot",
         count_progress_checkpoints,
     )
-    task_manager._progress._last_progress_persisted_at.pop(task_id, None)
+    task_manager._state._last_progress_persisted_at.pop(task_id, None)
     loop = asyncio.get_running_loop()
     for progress in range(25):
         task_manager.submit_threadsafe_update(
@@ -231,10 +436,10 @@ async def test_progress_projection_updates_ui_without_committing_every_event(tas
         return await persist_snapshot(*args, **kwargs)
 
     monkeypatch.setattr(task_manager._repository, "persist_task_snapshot", count_checkpoints)
-    task_manager._progress._last_progress_persisted_at.pop(task_id, None)
+    task_manager._state._last_progress_persisted_at.pop(task_id, None)
 
     for progress in range(20):
-        await task_manager._progress._update_progress_projection(
+        await task_manager._state.update_progress(
             task_id,
             progress=float(progress),
             message_code="transcription_progress",
@@ -250,7 +455,7 @@ async def test_progress_projection_never_regresses_when_an_older_callback_arrive
     task_id = await task_manager.create_task("pipeline")
     await task_manager.update_task(task_id, status="running", progress=60.0)
 
-    await task_manager._progress._update_progress_projection(
+    await task_manager._state.update_progress(
         task_id,
         progress=15.0,
         message_code="transcription_progress",
@@ -296,7 +501,7 @@ async def test_delete_historical_task_uses_persisted_revision(task_manager, monk
         message_params={},
     )
     persisted_revision = task_manager.tasks[task_id].revision
-    task_manager.tasks.pop(task_id)
+    task_manager._state.evict_task(task_id)
     published = []
 
     async def capture_delete(deleted_task_id, revision):
@@ -306,6 +511,77 @@ async def test_delete_historical_task_uses_persisted_revision(task_manager, monk
 
     assert await task_manager.delete_task(task_id) is True
     assert published == [(task_id, persisted_revision + 1)]
+
+
+@pytest.mark.asyncio
+async def test_delete_running_task_publishes_revision_after_cancel(task_manager, monkeypatch):
+    task_id = await task_manager.create_task("pipeline")
+    started = asyncio.Event()
+    revisions, deleted = [], []
+    publish_update = task_manager._event_publisher.publish_update
+
+    async def capture_update(task):
+        revisions.append(task.revision)
+        await publish_update(task)
+
+    async def capture_delete(deleted_id, revision):
+        deleted.append((deleted_id, revision))
+
+    monkeypatch.setattr(task_manager._event_publisher, "publish_update", capture_update)
+    monkeypatch.setattr(task_manager._event_publisher, "publish_delete", capture_delete)
+
+    async def run():
+        started.set()
+        while not task_manager.has_stop_request(task_id):
+            await asyncio.sleep(0)
+        await task_manager.mark_controlled_stop(task_id, "cancel")
+
+    await task_manager.enqueue_task(task_id, run)
+    await asyncio.wait_for(started.wait(), 1)
+    assert await task_manager.delete_task(task_id)
+    assert deleted[0][0] == task_id
+    assert deleted[0][1] > max(revisions)
+    assert await task_manager._repository.get_task(task_id) is None
+
+
+@pytest.mark.asyncio
+async def test_clear_all_serializes_new_task_admission(task_manager):
+    old_id = await task_manager.create_task("pipeline")
+    started, cancel_seen, release_old, release_new, new_started = (asyncio.Event() for _ in range(5))
+
+    async def old_run():
+        started.set()
+        while not task_manager.has_stop_request(old_id):
+            await asyncio.sleep(0)
+        cancel_seen.set()
+        await release_old.wait()
+        await task_manager.mark_controlled_stop(old_id, "cancel")
+
+    async def new_run():
+        new_started.set()
+        await release_new.wait()
+
+    await task_manager.enqueue_task(old_id, old_run)
+    await asyncio.wait_for(started.wait(), 1)
+    clearing = asyncio.create_task(task_manager.delete_all_tasks())
+    await asyncio.wait_for(cancel_seen.wait(), 1)
+    creating = asyncio.create_task(task_manager.create_task("pipeline"))
+    try:
+        # Give admission its complete event-loop turn before allowing cancellation to finish.
+        await asyncio.sleep(0.02)
+        assert not creating.done(), "new admission crossed the clear-all boundary"
+    finally:
+        release_old.set()
+        await clearing
+    new_id = await creating
+    try:
+        await task_manager.enqueue_task(new_id, new_run)
+        await asyncio.wait_for(new_started.wait(), 1)
+        assert task_manager.is_task_running(new_id)
+        assert await task_manager._repository.get_task(new_id) is not None
+        assert await task_manager._repository.get_task(old_id) is None
+    finally:
+        release_new.set()
 
 
 @pytest.mark.asyncio

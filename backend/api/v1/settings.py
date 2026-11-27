@@ -1,8 +1,9 @@
 import asyncio
 import subprocess
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from backend.application.request_work import await_connected
 
 from backend.models.settings_contracts import (
     CudaReadinessResponse,
@@ -114,9 +115,9 @@ def create_router(*, settings_application, asr_service) -> APIRouter:
             raise HTTPException(status_code=500, detail=str(e))
 
     @router.post("/update-yt-dlp", response_model=ToolUpdateResponse)
-    async def update_yt_dlp():
+    async def update_yt_dlp(connection: Request):
         try:
-            result = await asyncio.to_thread(settings_application.update_yt_dlp)
+            result = await await_connected(connection.is_disconnected, settings_application.run_tool_update("yt-dlp"))
             return ToolUpdateResponse.model_validate(result)
         except subprocess.TimeoutExpired as e:
             raise HTTPException(status_code=504, detail=f"yt-dlp update timed out: {e}")
@@ -127,11 +128,9 @@ def create_router(*, settings_application, asr_service) -> APIRouter:
         "/install-faster-whisper-cli",
         response_model=FasterWhisperCliInstallResponse,
     )
-    async def install_faster_whisper_cli():
+    async def install_faster_whisper_cli(connection: Request):
         try:
-            result = await asyncio.to_thread(
-                settings_application.install_faster_whisper_cli
-            )
+            result = await await_connected(connection.is_disconnected, settings_application.run_tool_update("faster-whisper-cli"))
             return FasterWhisperCliInstallResponse.model_validate(result)
         except subprocess.TimeoutExpired as e:
             raise HTTPException(

@@ -29,6 +29,11 @@ class PipelineContext:
         self._step_index = 0
         self._step_count = 1
         self._active_step_name: str | None = None
+        self.execution_spec: dict = {}
+
+    def original_ref(self, ref: MediaReference) -> MediaReference:
+        original = self.execution_spec.get("original_refs", {}).get(ref.path)
+        return MediaReference.model_validate(original) if original else ref
 
     def begin_step(self, step_name: str) -> None:
         if not step_name:
@@ -42,6 +47,12 @@ class PipelineContext:
         self._step_count = step_count
 
     def project_step_progress(self, step_progress: float) -> float:
+        """Workflow allocation: each configured step owns one equal share.
+
+        The scalar measures these declared workflow shares, not bytes, media
+        duration, elapsed time or an estimate of remaining time. Step messages
+        retain their own completed/total units.
+        """
         bounded = max(0.0, min(100.0, float(step_progress)))
         return ((self._step_index + (bounded / 100.0)) / self._step_count) * 100.0
 

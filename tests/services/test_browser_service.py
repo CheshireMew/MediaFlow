@@ -1,9 +1,44 @@
 import pytest
 import threading
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from http.server import SimpleHTTPRequestHandler, HTTPServer
 from backend.core.container import container, Services
 from backend.services.browser_service import BrowserService
 from backend.services.sniffer import NetworkSniffer
+
+
+async def test_browser_recovers_after_a_previous_shared_browser_disconnects(monkeypatch):
+    stale = SimpleNamespace(is_connected=lambda: False, close=AsyncMock())
+    previous = SimpleNamespace(stop=AsyncMock())
+    fresh = SimpleNamespace(is_connected=lambda: True, close=AsyncMock())
+    current = SimpleNamespace(chromium=SimpleNamespace(launch=AsyncMock(return_value=fresh)), stop=AsyncMock())
+    monkeypatch.setattr("backend.services.browser_service.async_playwright", lambda: SimpleNamespace(start=AsyncMock(return_value=current)))
+    service = BrowserService()
+    service._browser, service._playwright = stale, previous
+    service._contexts.add(object())
+    service._contexts_drained.clear()
+    await service.start()
+    assert service._browser is fresh
+    previous.stop.assert_awaited_once()
+    assert not service._contexts and service._contexts_drained.is_set()
+    await service.stop()
+
+
+async def test_failed_browser_launch_releases_the_driver_and_allows_retry(monkeypatch):
+    first = SimpleNamespace(chromium=SimpleNamespace(launch=AsyncMock(side_effect=RuntimeError("launch failed"))), stop=AsyncMock())
+    fresh = SimpleNamespace(close=AsyncMock(), is_connected=lambda: True)
+    second = SimpleNamespace(chromium=SimpleNamespace(launch=AsyncMock(return_value=fresh)), stop=AsyncMock())
+    start = AsyncMock(side_effect=[first, second])
+    monkeypatch.setattr("backend.services.browser_service.async_playwright", lambda: SimpleNamespace(start=start))
+    service = BrowserService()
+    with pytest.raises(RuntimeError, match="launch failed"):
+        await service.start()
+    first.stop.assert_awaited_once()
+    assert service._browser is None and service._playwright is None
+    await service.start()
+    assert service._browser is fresh
+    await service.stop()
 
 # --- Local Server Setup ---
 HTML_CONTENT = b"""

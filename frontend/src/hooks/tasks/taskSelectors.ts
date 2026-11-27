@@ -16,6 +16,7 @@ import {
 } from "../../services/ui/mediaReference";
 import {
   isTaskActive,
+  hasCurrentTaskDetails,
 } from "../../services/tasks/taskRuntimeState";
 
 export const isTranslatorMode = (value: unknown): value is TranslatorExecutionMode =>
@@ -90,6 +91,7 @@ export const getActiveDownloadTasks = (tasks: Task[]): Task[] =>
 export const findActiveTranslationTask = (
   tasks: Task[],
   sourceFileRef: MediaReference | null,
+  sourceSegments?: SubtitleSegment[],
 ): Task | undefined =>
   tasks.find((task) => {
     if (task.primary_operation !== "translate") return false;
@@ -101,7 +103,7 @@ export const findActiveTranslationTask = (
     if (sourceIdentity) {
       const taskMediaRefs = getTranslationTaskMediaRefs(task);
       const sourceSubtitleIdentity = resolveMediaReferencePath(taskMediaRefs.sourceSubtitleRef);
-      return sourceSubtitleIdentity === sourceIdentity;
+      return sourceSubtitleIdentity === sourceIdentity && matchesTranslationSource(task, sourceSegments);
     }
 
     return false;
@@ -110,20 +112,33 @@ export const findActiveTranslationTask = (
 export const findCompletedTranslationTask = (
   tasks: Task[],
   sourceFileRef: MediaReference | null,
+  sourceSegments?: SubtitleSegment[],
 ): Task | undefined =>
   tasks.find((task) => {
     if (task.primary_operation !== "translate") return false;
     if (task.status !== "completed") return false;
+    if (!hasCurrentTaskDetails(task)) return false;
 
     const sourceIdentity = resolveMediaReferencePath(sourceFileRef);
     if (sourceIdentity) {
       const taskMediaRefs = getTranslationTaskMediaRefs(task);
       const sourceSubtitleIdentity = resolveMediaReferencePath(taskMediaRefs.sourceSubtitleRef);
-      return sourceSubtitleIdentity === sourceIdentity;
+      return sourceSubtitleIdentity === sourceIdentity && matchesTranslationSource(task, sourceSegments);
     }
 
     return false;
   });
+
+function matchesTranslationSource(task: Task, current?: SubtitleSegment[]) {
+  if (current === undefined) return true;
+  const step = task.request_params?.steps.find((item) => item.step_name === "translate");
+  if (!step || step.step_name !== "translate") return false;
+  const submitted = step.params.segments;
+  return submitted?.length === current.length && current.every((segment, index) => {
+    const source = submitted[index];
+    return source.start === segment.start && source.end === segment.end && source.text === segment.text;
+  });
+}
 
 export const findActiveTranscribeTask = (
   tasks: Task[],
@@ -149,9 +164,11 @@ export const findActiveTranscribeTask = (
 export const findCompletedTranscribeTask = (
   tasks: Task[],
   fileRef: MediaReference | null,
+  requireDetails = true,
 ): Task | undefined =>
   tasks.find((task) => {
     if (task.status !== "completed") return false;
+    if (requireDetails && !hasCurrentTaskDetails(task)) return false;
     if (!hasTranscribeStep(task)) return false;
 
     const mediaIdentity = resolveMediaReferencePath(fileRef);

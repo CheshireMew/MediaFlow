@@ -15,6 +15,7 @@ from backend.contracts import (
     require_task_type,
     task_lifecycle,
     task_persistence_scope,
+    require_task_status_transition,
 )
 from backend.core.database import get_session_context
 from backend.models.application_errors import InvalidInputError, TaskConsistencyError
@@ -167,6 +168,7 @@ class TaskRepository:
                     Task.primary_operation,
                     Task.summary_artifacts,
                     Task.created_at,
+                    (Task.request_params.is_not(None) & (Task.type == "pipeline") & (Task.status == "failed")).label("can_retry"),
                 )
                 .where(Task.status.in_(TASK_HISTORY_STATUSES))
                 .order_by(Task.created_at.desc(), Task.id.desc())
@@ -233,7 +235,6 @@ class TaskRepository:
         async with get_session_context() as session:
             session.add(new_task)
             await session.commit()
-            await session.refresh(new_task)
 
         return new_task
 
@@ -271,6 +272,8 @@ class TaskRepository:
             db_task = await session.get(Task, task_id)
             if db_task:
                 incoming_status = kwargs.get("status")
+                if incoming_status is not None:
+                    require_task_status_transition(db_task.status, str(incoming_status))
                 if db_task.status in {"completed", "failed", "cancelled", "paused"} and incoming_status is None:
                     return None
                 cached_revision = int(cached_task.revision or 0) if cached_task else -1
@@ -303,7 +306,6 @@ class TaskRepository:
 
                 session.add(db_task)
                 await session.commit()
-                await session.refresh(db_task)
                 updated_task = db_task
             else:
                 logger.warning(f"Task {task_id} not found in DB during update.")
@@ -317,14 +319,15 @@ class TaskRepository:
 
         return updated_task
 
-    async def delete_task(self, task_id: str) -> bool:
+    async def delete_task(self, task_id: str) -> int | None:
         async with get_session_context() as session:
             db_task = await session.get(Task, task_id)
             if not db_task:
-                return False
+                return None
+            delete_revision = int(db_task.revision or 0) + 1
             await session.delete(db_task)
             await session.commit()
-            return True
+            return delete_revision
 
     async def delete_all_tasks(self) -> dict[str, int]:
         delete_revisions: dict[str, int] = {}

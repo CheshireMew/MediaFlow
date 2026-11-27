@@ -21,7 +21,7 @@ def test_detect_silence_uses_canonical_audio_reference(client, tmp_path, monkeyp
         return [(1.0, 2.5)]
 
     monkeypatch.setattr(
-        "backend.utils.audio_processor.AudioProcessor.detect_silence",
+        "backend.services.audio_silence.SilenceAnalyzer.detect_silence",
         fake_detect_silence,
     )
 

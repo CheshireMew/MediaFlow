@@ -9,6 +9,27 @@ afterEach(() => {
 });
 
 describe("apiClient transport errors", () => {
+  it('reads preview progress across split stream chunks and returns the final reference', async () => {
+    const encoder = new TextEncoder();
+    const media = { path: 'E:/cache/预览.mp4', name: '预览.mp4' };
+    const bytes = encoder.encode([
+      JSON.stringify({ event: 'progress', progress: { phase: 'converting', progress: 25 } }),
+      JSON.stringify({ event: 'result', result: { source_ref: media, media_ref: media, remuxed: true } }),
+    ].join('\n'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
+      start(controller) { for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.slice(i, i + 7)); controller.close(); },
+    }))));
+    const onProgress = vi.fn();
+    const result = await apiClient.resolveEditorPreviewMediaSource({ video_ref: media }, { onProgress });
+    expect(onProgress).toHaveBeenCalledWith({ phase: 'converting', progress: 25 });
+    expect(result.media_ref).toEqual(media);
+  });
+
+  it('reports stream conversion failures instead of opening the source', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"event":"error","message":"conversion failed"}\n')));
+    await expect(apiClient.resolveEditorPreviewMediaSource({ video_ref: { path: 'E:/bad.wmv', name: 'bad.wmv' } }, { onProgress: vi.fn() }))
+      .rejects.toThrow('conversion failed');
+  });
   it("throws a typed HTTP error without owning user notifications", async () => {
     const toastSpy = vi.spyOn(toast, "error");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(

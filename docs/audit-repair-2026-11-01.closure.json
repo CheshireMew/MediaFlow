@@ -1,0 +1,1153 @@
+{
+  "schema": "project-steward-findings-closure/v2",
+  "claim": "all-findings-resolved",
+  "original_findings": [
+    {
+      "id": "MF-01",
+      "title": "MF-01 重开同一文件丢失修改",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "01-a",
+          "text": "同一视频重开保留脏数据保护",
+          "evidence_scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "01-b",
+          "text": "同一字幕重开具有相同保护，取消后内容和撤销历史保持完整",
+          "evidence_scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-02",
+      "title": "MF-02 保存期间编辑被误标已保存",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "02-a",
+          "text": "只确认实际写入的版本",
+          "evidence_scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "02-b",
+          "text": "旧文档的保存结果不能修改新文档状态",
+          "evidence_scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-03",
+      "title": "MF-03 旧队列项清掉新执行状态",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "03-a",
+          "text": "旧排队条目无法影响新一次执行",
+          "evidence_scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "03-b",
+          "text": "删除必须等待真实执行结束",
+          "evidence_scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-04",
+      "title": "MF-04 Windows 后端退出未收尾",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "04-a",
+          "text": "后端确认完成任务收尾和持久化",
+          "evidence_scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "04-b",
+          "text": "退出后自有辅助进程全部结束",
+          "evidence_scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-05",
+      "title": "MF-05 工作区可写却不可读",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "05-a",
+          "text": "写入前校验完整结果",
+          "evidence_scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "05-b",
+          "text": "超限拒绝后，最后一份有效工作区仍可重开",
+          "evidence_scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-06",
+      "title": "MF-06 翻译缓存身份不足",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "06-a",
+          "text": "供应商变化正确失效",
+          "evidence_scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "06-b",
+          "text": "相关术语变化正确失效",
+          "evidence_scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "06-c",
+          "text": "上下文变化不会误用旧结果",
+          "evidence_scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-07",
+      "title": "MF-07 术语表保存失败仍成功",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "07-a",
+          "text": "保存失败明确传回界面",
+          "evidence_scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "07-b",
+          "text": "失败不提交内存变化",
+          "evidence_scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "07-c",
+          "text": "原文件得到原子写入保护",
+          "evidence_scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-08",
+      "title": "MF-08 目录迁移遗漏术语表",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "08-a",
+          "text": "正式迁移覆盖旧术语表",
+          "evidence_scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "08-b",
+          "text": "重复迁移及新旧文件冲突不会覆盖有效用户数据",
+          "evidence_scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MF-09",
+      "title": "MF-09 翻译取消后仍有后台批次",
+      "source": {
+        "reference": "docs/audit-repair-2026-11-01.md#原始完成条件",
+        "content_identity": "baseline=c4a4861bb32e2d81fc1bc1515e5dd3b58ca0486c;original-table-sha256=c249a5edae5c36fac6ed3cb2b1554977af5929d90189f77fbc8073c1c66452c8"
+      },
+      "conditions": [
+        {
+          "id": "09-a",
+          "text": "取消阻止后续请求和迟到结果提交",
+          "evidence_scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        },
+        {
+          "id": "09-b",
+          "text": "任务终态与实际后台工作结束保持一致",
+          "evidence_scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+          "required_evidence_kinds": [
+            "automated-test"
+          ]
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "MF-01",
+      "conditions": [
+        {
+          "id": "01-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-01-32c507e35280",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same video",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same video"
+            },
+            {
+              "id": "MF-01-0c23730da469",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > rejects a late load after the document was edited",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > rejects a late load after the document was edited"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "01-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-01-794ddd22fe1b",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same subtitle",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same subtitle"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-02",
+      "conditions": [
+        {
+          "id": "02-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-02-ccc0531fb1fc",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > only marks the version actually written as saved",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > only marks the version actually written as saved"
+            },
+            {
+              "id": "MF-02-aa38c9ddedf8",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > serializes writes to the same subtitle without marking a newer edit prematurely",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > serializes writes to the same subtitle without marking a newer edit prematurely"
+            },
+            {
+              "id": "MF-02-1b44fae56829",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not overwrite a newer save when an older save-as dialog completes late",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not overwrite a newer save when an older save-as dialog completes late"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "02-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-02-ae8048cd6a44",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+              "expected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not attach an old save to a replacement document, including the same file",
+              "collected_test_identity": "frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not attach an old save to a replacement document, including the same file"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-03",
+      "conditions": [
+        {
+          "id": "03-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-03-9459c6cda805",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+              "expected_test_identity": "tests/test_task_manager.py::test_requeued_execution_keeps_running_identity_until_actual_stop",
+              "collected_test_identity": "tests/test_task_manager.py::test_requeued_execution_keeps_running_identity_until_actual_stop"
+            },
+            {
+              "id": "MF-03-e9228af15ca9",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+              "expected_test_identity": "tests/test_task_manager.py::test_replaced_queue_identity_is_rechecked_after_waiting_for_task_lock",
+              "collected_test_identity": "tests/test_task_manager.py::test_replaced_queue_identity_is_rechecked_after_waiting_for_task_lock"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "03-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-03-9459c6cda805",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+              "expected_test_identity": "tests/test_task_manager.py::test_requeued_execution_keeps_running_identity_until_actual_stop",
+              "collected_test_identity": "tests/test_task_manager.py::test_requeued_execution_keeps_running_identity_until_actual_stop"
+            },
+            {
+              "id": "MF-03-08f0b7c920b2",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+              "expected_test_identity": "tests/api/test_ws.py::test_websocket_delete_sequence_for_running_and_queued_tasks",
+              "collected_test_identity": "tests/api/test_ws.py::test_websocket_delete_sequence_for_running_and_queued_tasks"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-04",
+      "conditions": [
+        {
+          "id": "04-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-04-a84c2d2dd715",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "tests/test_task_manager.py::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause",
+              "collected_test_identity": "tests/test_task_manager.py::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause"
+            },
+            {
+              "id": "MF-04-64d2be3ede5d",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > closes a fresh production entry through its control pipe and releases the endpoint",
+              "collected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > closes a fresh production entry through its control pipe and releases the endpoint"
+            },
+            {
+              "id": "MF-04-fc1898173b94",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports a failed backend shutdown instead of acknowledging success",
+              "collected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports a failed backend shutdown instead of acknowledging success"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "04-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-04-a84c2d2dd715",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "tests/test_task_manager.py::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause",
+              "collected_test_identity": "tests/test_task_manager.py::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause"
+            },
+            {
+              "id": "MF-04-131cf6fbe5a0",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "tests/runtime/test_desktop_control.py::test_prewarm_close_waits_for_owned_process_and_thread",
+              "collected_test_identity": "tests/runtime/test_desktop_control.py::test_prewarm_close_waits_for_owned_process_and_thread"
+            },
+            {
+              "id": "MF-04-c26829042746",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+              "expected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports forced termination and stops the owned process tree",
+              "collected_test_identity": "frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports forced termination and stops the owned process tree"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-05",
+      "conditions": [
+        {
+          "id": "05-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-05-f971c0cb111a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+              "expected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > rejects an aggregate over budget before journaling and reopens the last valid state",
+              "collected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > rejects an aggregate over budget before journaling and reopens the last valid state"
+            },
+            {
+              "id": "MF-05-744232d08b72",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+              "expected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > compacts a valid journal and recovers the exact snapshot from a new session",
+              "collected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > compacts a valid journal and recovers the exact snapshot from a new session"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "05-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-05-f971c0cb111a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+              "expected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > rejects an aggregate over budget before journaling and reopens the last valid state",
+              "collected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > rejects an aggregate over budget before journaling and reopens the last valid state"
+            },
+            {
+              "id": "MF-05-744232d08b72",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+              "expected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > compacts a valid journal and recovers the exact snapshot from a new session",
+              "collected_test_identity": "frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > compacts a valid journal and recovers the exact snapshot from a new session"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-06",
+      "conditions": [
+        {
+          "id": "06-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-06-53f0a5790884",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+              "expected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse",
+              "collected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "06-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-06-53f0a5790884",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+              "expected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse",
+              "collected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "06-c",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-06-53f0a5790884",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+              "expected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse",
+              "collected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-07",
+      "conditions": [
+        {
+          "id": "07-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-07-edbece24ae14",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_api_reports_commit_failure_without_claiming_success",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_api_reports_commit_failure_without_claiming_success"
+            },
+            {
+              "id": "MF-07-6a3622250224",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "frontend/src/__tests__/glossaryFailure.test.tsx::shows a failed glossary commit and keeps the user's input for retry",
+              "collected_test_identity": "frontend/src/__tests__/glossaryFailure.test.tsx::shows a failed glossary commit and keeps the user's input for retry"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "07-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-07-577b22a35279",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[add]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[add]"
+            },
+            {
+              "id": "MF-07-579d88bc1a91",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[update]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[update]"
+            },
+            {
+              "id": "MF-07-28502888317a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[delete]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[delete]"
+            },
+            {
+              "id": "MF-07-5ba0f9ab6b6a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "07-c",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-07-577b22a35279",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[add]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[add]"
+            },
+            {
+              "id": "MF-07-579d88bc1a91",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[update]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[update]"
+            },
+            {
+              "id": "MF-07-28502888317a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[delete]",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[delete]"
+            },
+            {
+              "id": "MF-07-5ba0f9ab6b6a",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-08",
+      "conditions": [
+        {
+          "id": "08-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-08-4338e47ffc78",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+              "expected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > recovers a legacy glossary even after the v2 migration and does not replay it",
+              "collected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > recovers a legacy glossary even after the v2 migration and does not replay it"
+            },
+            {
+              "id": "MF-08-5f4ce44bad29",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+              "expected_test_identity": "tests/services/test_glossary_persistence.py::test_legacy_glossary_upgrades_once_and_current_file_wins",
+              "collected_test_identity": "tests/services/test_glossary_persistence.py::test_legacy_glossary_upgrades_once_and_current_file_wins"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "08-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-08-e501cd6ac7da",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+              "expected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > preserves current data when both old and new locations contain a glossary",
+              "collected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > preserves current data when both old and new locations contain a glossary"
+            },
+            {
+              "id": "MF-08-4cb1af7d4f4d",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+              "expected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > leaves the original recoverable and retries after a failed publication",
+              "collected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > leaves the original recoverable and retries after a failed publication"
+            },
+            {
+              "id": "MF-08-4338e47ffc78",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+              "expected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > recovers a legacy glossary even after the v2 migration and does not replay it",
+              "collected_test_identity": "frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > recovers a legacy glossary even after the v2 migration and does not replay it"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    },
+    {
+      "id": "MF-09",
+      "conditions": [
+        {
+          "id": "09-a",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-09-7017480a3d79",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+              "expected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results",
+              "collected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results"
+            },
+            {
+              "id": "MF-09-b047d7657646",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+              "expected_test_identity": "tests/services/test_llm_translator.py::test_translate_segments_parallel_batches_respect_cancel_check",
+              "collected_test_identity": "tests/services/test_llm_translator.py::test_translate_segments_parallel_batches_respect_cancel_check"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        },
+        {
+          "id": "09-b",
+          "state": "resolved",
+          "last_evidence": [
+            {
+              "id": "MF-09-7017480a3d79",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+              "expected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results",
+              "collected_test_identity": "tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results"
+            },
+            {
+              "id": "MF-09-c67117c6bbe5",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+              "expected_test_identity": "tests/services/test_llm_translator.py::test_translate_segments_parallel_failure_drains_already_started_batches",
+              "collected_test_identity": "tests/services/test_llm_translator.py::test_translate_segments_parallel_failure_drains_already_started_batches"
+            },
+            {
+              "id": "MF-09-0b4769e25c8e",
+              "kind": "automated-test",
+              "status": "pass",
+              "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+              "expected_test_identity": "tests/test_task_manager.py::test_cancelled_task_is_terminal_only_after_owned_worker_finishes",
+              "collected_test_identity": "tests/test_task_manager.py::test_cancelled_task_is_terminal_only_after_owned_worker_finishes"
+            }
+          ],
+          "unverified_boundaries": [],
+          "claims_automated_regression": true
+        }
+      ]
+    }
+  ],
+  "validation_events": [
+    {
+      "id": "MF-01-32c507e35280",
+      "status": "pass",
+      "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same video"
+    },
+    {
+      "id": "MF-01-0c23730da469",
+      "status": "pass",
+      "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > rejects a late load after the document was edited"
+    },
+    {
+      "id": "MF-01-794ddd22fe1b",
+      "status": "pass",
+      "scope": "编辑器文件加载、导航与恢复；正式 hook 和 store 回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > protects dirty history when reopening the same subtitle"
+    },
+    {
+      "id": "MF-02-ccc0531fb1fc",
+      "status": "pass",
+      "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > only marks the version actually written as saved"
+    },
+    {
+      "id": "MF-02-aa38c9ddedf8",
+      "status": "pass",
+      "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > serializes writes to the same subtitle without marking a newer edit prematurely"
+    },
+    {
+      "id": "MF-02-1b44fae56829",
+      "status": "pass",
+      "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not overwrite a newer save when an older save-as dialog completes late"
+    },
+    {
+      "id": "MF-02-ae8048cd6a44",
+      "status": "pass",
+      "scope": "文档会话、保存快照、文件写入与 savedRevision；延迟写入回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/editorDocumentSafety.test.tsx::editor document safety > does not attach an old save to a replacement document, including the same file"
+    },
+    {
+      "id": "MF-03-9459c6cda805",
+      "status": "pass",
+      "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/test_task_manager.py::test_requeued_execution_keeps_running_identity_until_actual_stop"
+    },
+    {
+      "id": "MF-03-e9228af15ca9",
+      "status": "pass",
+      "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/test_task_manager.py::test_replaced_queue_identity_is_rechecked_after_waiting_for_task_lock"
+    },
+    {
+      "id": "MF-03-08f0b7c920b2",
+      "status": "pass",
+      "scope": "队列执行身份、任务控制、删除；真实 asyncio 队列与 SQLite 任务入口",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/api/test_ws.py::test_websocket_delete_sequence_for_running_and_queued_tasks"
+    },
+    {
+      "id": "MF-04-a84c2d2dd715",
+      "status": "pass",
+      "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/test_task_manager.py::test_shutdown_waits_for_owned_thread_and_process_before_persisting_pause"
+    },
+    {
+      "id": "MF-04-64d2be3ede5d",
+      "status": "pass",
+      "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > closes a fresh production entry through its control pipe and releases the endpoint"
+    },
+    {
+      "id": "MF-04-fc1898173b94",
+      "status": "pass",
+      "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports a failed backend shutdown instead of acknowledging success"
+    },
+    {
+      "id": "MF-04-131cf6fbe5a0",
+      "status": "pass",
+      "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/runtime/test_desktop_control.py::test_prewarm_close_waits_for_owned_process_and_thread"
+    },
+    {
+      "id": "MF-04-c26829042746",
+      "status": "pass",
+      "scope": "Electron 子进程控制、Uvicorn lifespan、工作线程；Windows 新进程关闭测试",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/backendShutdown.integration.test.ts::Windows backend shutdown > reports forced termination and stops the owned process tree"
+    },
+    {
+      "id": "MF-05-f971c0cb111a",
+      "status": "pass",
+      "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > rejects an aggregate over budget before journaling and reopens the last valid state"
+    },
+    {
+      "id": "MF-05-744232d08b72",
+      "status": "pass",
+      "scope": "主进程补丁、日志和快照；真实隔离文件读写、压缩与重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/workspacePersistence.integration.test.ts::workspace file persistence > compacts a valid journal and recovers the exact snapshot from a new session"
+    },
+    {
+      "id": "MF-06-53f0a5790884",
+      "status": "pass",
+      "scope": "请求生产者与缓存身份；正式翻译器到本地 provider、缓存重用检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_translation_request_lifecycle.py::test_effective_request_identity_controls_cache_reuse"
+    },
+    {
+      "id": "MF-07-edbece24ae14",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_glossary_api_reports_commit_failure_without_claiming_success"
+    },
+    {
+      "id": "MF-07-6a3622250224",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/glossaryFailure.test.tsx::shows a failed glossary commit and keeps the user's input for retry"
+    },
+    {
+      "id": "MF-07-577b22a35279",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[add]"
+    },
+    {
+      "id": "MF-07-579d88bc1a91",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[update]"
+    },
+    {
+      "id": "MF-07-28502888317a",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_glossary_failed_commit_preserves_file_and_memory[delete]"
+    },
+    {
+      "id": "MF-07-5ba0f9ab6b6a",
+      "status": "pass",
+      "scope": "术语表命令、存储、API/界面错误；真实文件与受控失败回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_corrupt_glossary_is_preserved_and_not_replaced_with_empty_state"
+    },
+    {
+      "id": "MF-08-4338e47ffc78",
+      "status": "pass",
+      "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > recovers a legacy glossary even after the v2 migration and does not replay it"
+    },
+    {
+      "id": "MF-08-5f4ce44bad29",
+      "status": "pass",
+      "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_glossary_persistence.py::test_legacy_glossary_upgrades_once_and_current_file_wins"
+    },
+    {
+      "id": "MF-08-e501cd6ac7da",
+      "status": "pass",
+      "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > preserves current data when both old and new locations contain a glossary"
+    },
+    {
+      "id": "MF-08-4cb1af7d4f4d",
+      "status": "pass",
+      "scope": "Electron 迁移与后端唯一路径；旧生产者格式、失败/冲突和重开",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/frontend-final.json; frontend/src/__tests__/desktopGlossaryMigration.test.ts::desktop glossary migration > leaves the original recoverable and retries after a failed publication"
+    },
+    {
+      "id": "MF-09-7017480a3d79",
+      "status": "pass",
+      "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_translation_request_lifecycle.py::test_cancellation_drains_real_requests_and_rejects_late_results"
+    },
+    {
+      "id": "MF-09-b047d7657646",
+      "status": "pass",
+      "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_llm_translator.py::test_translate_segments_parallel_batches_respect_cancel_check"
+    },
+    {
+      "id": "MF-09-c67117c6bbe5",
+      "status": "pass",
+      "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/services/test_llm_translator.py::test_translate_segments_parallel_failure_drains_already_started_batches"
+    },
+    {
+      "id": "MF-09-0b4769e25c8e",
+      "status": "pass",
+      "scope": "流水线取消、批次执行器、provider 重试和任务终态；受控慢请求与真实线程回归",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/backend-final.xml; tests/test_task_manager.py::test_cancelled_task_is_terminal_only_after_owned_worker_finishes"
+    },
+    {
+      "id": "hydration-shutdown-hang",
+      "status": "fail",
+      "scope": "本轮中途验证，已被同边界最终通过证据替代",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "关闭等待未完成水合；中止并修复，最终相关测试通过"
+    },
+    {
+      "id": "cancellation-old-timing-assertions",
+      "status": "fail",
+      "scope": "本轮中途验证，已被同边界最终通过证据替代",
+      "classification": "verifier",
+      "blocking": false,
+      "relevance": "旧断言要求立即返回且假定全部批次已启动；改为实际工作排空证据"
+    },
+    {
+      "id": "python310-future-timeout-type",
+      "status": "fail",
+      "scope": "本轮中途验证，已被同边界最终通过证据替代",
+      "classification": "verifier",
+      "blocking": false,
+      "relevance": "使用 concurrent.futures.TimeoutError 修正 Python 3.10 兼容断言"
+    },
+    {
+      "id": "supplementary-task-type-fixture",
+      "status": "fail",
+      "scope": "本轮中途验证，已被同边界最终通过证据替代",
+      "classification": "verifier",
+      "blocking": false,
+      "relevance": "取消终态测试误用 translate；改用 pipeline 后通过；保留 backend-62-fixture-failure.xml/.log"
+    },
+    {
+      "id": "closure-metadata-helper",
+      "status": "fail",
+      "scope": "本轮中途验证，已被同边界最终通过证据替代",
+      "classification": "verifier",
+      "blocking": false,
+      "relevance": "根级 Vitest 身份、模糊子串和原表选择错误触发生成中止；校验器正确拒绝缺失账本；改为唯一身份与固定原表后重新核对"
+    },
+    {
+      "id": "final-typecheck",
+      "status": "pass",
+      "scope": "当前 Windows 工作树静态检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/typecheck.log; exit=0"
+    },
+    {
+      "id": "final-eslint",
+      "status": "pass",
+      "scope": "当前 Windows 工作树静态检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/eslint.log; exit=0"
+    },
+    {
+      "id": "final-ruff",
+      "status": "pass",
+      "scope": "当前 Windows 工作树静态检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/ruff.log; exit=0"
+    },
+    {
+      "id": "final-architecture",
+      "status": "pass",
+      "scope": "当前 Windows 工作树静态检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/architecture.log; exit=0"
+    },
+    {
+      "id": "final-contract",
+      "status": "pass",
+      "scope": "当前 Windows 工作树静态检查",
+      "classification": "product",
+      "blocking": false,
+      "relevance": "output/audit-repair-20261101/contract.log; exit=0"
+    }
+  ]
+}

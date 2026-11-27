@@ -19,6 +19,7 @@ import {
 } from "./translatorFileHelpers";
 import { toast } from "../../utils/toast";
 import { useShallow } from "zustand/react/shallow";
+import { beginTranslatorDocumentLoad, captureTranslatorDocumentVersion } from "./translatorDocumentOperation";
 
 export function useTranslatorFileLoader() {
   const { t } = useTranslation("translator");
@@ -73,7 +74,7 @@ export function useTranslatorFileLoader() {
     [sourceFilePath, sourceSegments],
   );
 
-  const tryLoadExistingTarget = useCallback(async (sourcePath: string) => {
+  const tryLoadExistingTarget = useCallback(async (sourcePath: string, isCurrent: () => boolean) => {
     if (!isDesktopRuntime()) return;
 
     const priorities = getTranslatorAutoloadSuffixes(targetLang, mode);
@@ -82,6 +83,7 @@ export function useTranslatorFileLoader() {
 
       try {
         const parsed = await loadTranslatorSubtitle(targetPath);
+        if (!isCurrent()) return;
         if (parsed && parsed.length > 0) {
           const foundLang = getTranslationTargetLanguageBySuffix(suffix);
           if (foundLang) setTargetLang(foundLang);
@@ -104,8 +106,10 @@ export function useTranslatorFileLoader() {
       toast.warning(t("feedback.unsupportedSubtitle"));
       return;
     }
+    const operation = beginTranslatorDocumentLoad();
     try {
       const parsed = await loadTranslatorSubtitle(path);
+      if (!operation.isCurrent()) return;
       if (!parsed || parsed.length === 0) {
         toast.warning(t("feedback.emptySubtitle", { path }));
         return;
@@ -118,7 +122,8 @@ export function useTranslatorFileLoader() {
       setTargetSegments(parsed.map((s) => ({ ...s, text: "" })));
       setTargetSubtitleRef(null);
       if (shouldReuseExistingTarget) {
-        await tryLoadExistingTarget(path);
+        const isCurrent = captureTranslatorDocumentVersion();
+        await tryLoadExistingTarget(path, () => operation.isLatest() && isCurrent());
       }
     } catch (error) {
       console.error("File load error:", error);

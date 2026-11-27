@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SegmentsTable } from "../components/translator/SegmentsTable";
 import { installElectronMock } from "./testUtils/electronMock";
 
@@ -26,6 +26,25 @@ vi.mock("../components/translator/FileUploader", () => ({
 }));
 
 describe("Translator SegmentsTable", () => {
+  test.each(["different text", "same text"])("discards old drafts on document replacement with %s", async (change) => {
+    vi.useFakeTimers();
+    const onUpdateTarget = vi.fn();
+    const props = (text: string) => ({ sourceSegments: [{ id: "1", start: 0, end: 1, text }],
+      targetSegments: [{ id: "1", start: 0, end: 1, text }], onUpdateTarget, onFileSelect: vi.fn() });
+    try {
+      const { rerender } = render(<SegmentsTable {...props("first")} />);
+      const input = screen.getByRole("textbox");
+      input.focus();
+      fireEvent.change(input, { target: { value: "old draft" } });
+      const next = change === "same text" ? "first" : "second";
+      rerender(<SegmentsTable {...props(next)} />);
+      await act(async () => { vi.advanceTimersByTime(400); });
+      expect(onUpdateTarget).not.toHaveBeenCalled();
+      expect(screen.getByRole("textbox")).toHaveValue(next);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   test("virtualizes large subtitle documents", () => {
     const sourceSegments = Array.from({ length: 5_000 }, (_, index) => ({
       id: String(index),

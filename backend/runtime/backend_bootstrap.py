@@ -12,6 +12,7 @@ POST_HEALTH_BOOTSTRAP_DELAY_SECONDS = 0.25
 
 def _create_fastapi_app(dependencies):
     from fastapi import FastAPI, Request
+    from fastapi.encoders import jsonable_encoder
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
     from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -93,7 +94,7 @@ def _create_fastapi_app(dependencies):
             content=ApiErrorResponse(
                 code="request_validation_failed",
                 message="Request validation failed",
-                details={"errors": exc.errors()},
+                details={"errors": jsonable_encoder(exc.errors(), custom_encoder={ValueError: str})},
             ).model_dump(mode="json"),
         )
 
@@ -176,6 +177,13 @@ class BackendBootstrap:
             return
 
     def health_snapshot(self) -> tuple[Literal["starting", "ready", "failed"], str | None]:
+        if self._health_status == "ready" and self._runtime is not None and self._container is not None:
+            from backend.core.container import Services
+
+            if self._container.is_instantiated(Services.TASK_MANAGER):
+                error = self._container.get(Services.TASK_MANAGER).runtime_health_error
+                if isinstance(error, str) and error:
+                    return "starting", error
         return self._health_status, self._health_error
 
     async def ensure_ready(self) -> None:
@@ -203,16 +211,15 @@ class BackendBootstrap:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
-        if self._runtime is not None:
-            await self._runtime.stop()
-            self._runtime = None
-
-        self._ready_task = None
-        self._background_task = None
-        self._api_app = None
-        self._loop = None
-        self._health_status = "starting"
-        self._health_error = None
+        try:
+            await self._stop_runtime()
+        finally:
+            self._ready_task = None
+            self._background_task = None
+            self._api_app = None
+            self._loop = None
+            self._health_status = "starting"
+            self._health_error = None
 
     def _bind_running_loop(self) -> None:
         current_loop = asyncio.get_running_loop()
@@ -236,26 +243,32 @@ class BackendBootstrap:
             runtime = await self._start_runtime()
             await self._load_api_app(runtime.build_api_dependencies())
         except asyncio.CancelledError:
+            await self._stop_runtime()
+            self._api_app = None
             raise
         except Exception as error:
             self._health_status = "failed"
             self._health_error = str(error) or error.__class__.__name__
-            if self._runtime is not None:
-                await self._runtime.stop()
-                self._runtime = None
+            await self._stop_runtime()
             self._api_app = None
             logger.exception("Backend bootstrap failed")
             raise
         else:
             self._health_status = "ready"
             self._health_error = None
+            logger.bind(console_notice=True).info("MediaFlow 已就绪。正常请求日志已隐藏，警告和错误会继续显示。")
 
-    async def _start_runtime(self) -> None:
+    async def _stop_runtime(self) -> None:
+        if self._runtime is not None:
+            runtime, self._runtime = self._runtime, None
+            await runtime.stop()
+
+    async def _start_runtime(self):
         from backend.runtime.application_runtime import ApplicationRuntime
 
         runtime = ApplicationRuntime(self._container)
-        registered_count = await runtime.start()
         self._runtime = runtime
+        registered_count = await runtime.start()
         logger.info(f"Registered {registered_count} services")
         return runtime
 

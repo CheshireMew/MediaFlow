@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+from backend.utils.owned_process import run_process
+
 import math
 import re
 import shutil
-import subprocess
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from datetime import datetime, timezone
 from pathlib import Path
 
 from loguru import logger
 
 from backend.config import settings
+from backend.core.owned_work import check_work_control
 from backend.models.editor_contracts import ClipExportSegment
 from backend.models.media_contracts import MediaReference
 from backend.models.synthesis_contracts import SynthesisOptions, SynthesisRuntimeOptions
@@ -83,6 +86,7 @@ def export_clips(
             ) as executor:
                 futures = {
                     executor.submit(
+                        copy_context().run,
                         _export_planned_clip,
                         video_synthesis=video_synthesis,
                         source=source,
@@ -122,6 +126,9 @@ def export_clips(
                     )
                 )
 
+        check_work_control()
+        if callable(getattr(progress_callback, "checkpoint", None)):
+            progress_callback.checkpoint()
         staging_dir.rename(final_dir)
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)
@@ -259,7 +266,7 @@ def _try_stream_copy(
         "+faststart",
         output_path,
     ]
-    completed = subprocess.run(
+    completed = run_process(
         command,
         capture_output=True,
         text=True,
@@ -306,7 +313,7 @@ def _starts_on_keyframe(source_path: str, start: float) -> bool:
         "csv=p=0",
         source_path,
     ]
-    completed = subprocess.run(
+    completed = run_process(
         command,
         capture_output=True,
         text=True,
@@ -392,6 +399,8 @@ def _clip_progress_callback(parent_callback, index: int, total: int):
             message_params or {},
         )
 
+    if callable(getattr(parent_callback, "checkpoint", None)):
+        progress.checkpoint = parent_callback.checkpoint
     return progress
 
 

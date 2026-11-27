@@ -556,4 +556,10 @@ test("translates a subtitle and renders the completed task output", async ({ pag
 
   await expect(page.locator("textarea")).toHaveValue("Playwright 已显示翻译结果");
   await expect(page).toHaveScreenshot('translator-completed.png');
+
+  await page.locator("textarea").fill("人工校订后的译文");
+  await page.goto("/#/transcriber");
+  await expect(page.getByRole("heading", { name: "Audio Transcriber" })).toBeVisible();
+  await page.goto("/#/translator");
+  await expect(page.locator("textarea")).toHaveValue("人工校订后的译文");
 });

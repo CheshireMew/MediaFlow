@@ -21,6 +21,7 @@ def test_shared_options_enable_anonymous_provider_without_browser_cookies(
         proxy="http://127.0.0.1:7897",
     )
     assert options["extractor_args"]["youtube"]["player_client"] == ["mweb"]
+    assert options["extractor_args"]["youtube"]["player_js_variant"] == ["tv"]
     assert options["extractor_args"]["youtubepot-bgutilscript"]["server_home"] == [
         str(server)
     ]
@@ -42,4 +43,4 @@ def test_youtube_short_url_reuses_explicitly_saved_youtube_cookies(tmp_path):
 def test_uninstalled_provider_does_not_force_unsupported_client(tmp_path, monkeypatch):
     monkeypatch.setenv("MEDIAFLOW_YOUTUBE_TOOLS_DIR", str(tmp_path))
     monkeypatch.setattr("backend.services.youtube_runtime.shutil.which", lambda _: None)
-    assert "extractor_args" not in youtube_options()
+    assert youtube_options()["extractor_args"] == {"youtube": {"player_js_variant": ["tv"]}}

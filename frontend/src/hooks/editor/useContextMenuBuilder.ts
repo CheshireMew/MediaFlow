@@ -2,11 +2,12 @@ import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { createOpenSubtitleFolderMenuItem } from "../../components/ui/subtitleFileContextMenuItems";
 import type { MediaReference } from "../../services/ui/mediaReference";
-import { formatSRTTime } from "../../utils/subtitleParser";
+import { toSRT } from "../../utils/subtitleParser";
 import type { ContextMenuItem } from "../../components/ui/ContextMenu";
 import type { SubtitleSegment } from "../../types/task";
 import { toast } from "../../utils/toast";
 import { useSegmentProcessingActions } from "./useSegmentProcessingActions";
+import { captureEditorDocumentVersion } from "./editorDocumentLoad";
 
 type ContextMenuEvent = MouseEvent | React.MouseEvent;
 
@@ -110,13 +111,18 @@ export function useContextMenuBuilder({
       const targetSelectedIds = currentSelectedIds.includes(id) ? currentSelectedIds : [id];
 
       // Check continuity for merge
-      const indices = targetSelectedIds
-        .map((sid) => regionsRef.current.findIndex((r) => r.id === sid))
-        .sort((a, b) => a - b);
-      let isContinuous = targetSelectedIds.length >= 2;
-      for (let i = 0; i < indices.length - 1; i++) {
-        if (indices[i + 1] !== indices[i] + 1) isContinuous = false;
-      }
+      const targetIdSet = new Set(targetSelectedIds);
+      let firstIndex = -1;
+      let lastIndex = -1;
+      let selectedCount = 0;
+      regionsRef.current.forEach((region, index) => {
+        if (!targetIdSet.has(String(region.id))) return;
+        if (firstIndex < 0) firstIndex = index;
+        lastIndex = index;
+        selectedCount++;
+      });
+      const isContinuous = selectedCount >= 2 && selectedCount === targetIdSet.size
+        && lastIndex - firstIndex + 1 === selectedCount;
 
       const subtitlePath = subtitleReferenceRef.current?.path;
 
@@ -135,7 +141,7 @@ export function useContextMenuBuilder({
           label: t("contextMenu.translateSelection"),
           onClick: async () => {
             const selected = regionsRef.current.filter((r) =>
-              targetSelectedIds.includes(String(r.id)),
+              targetIdSet.has(String(r.id)),
             );
             if (selected.length === 0) return;
 
@@ -159,15 +165,10 @@ export function useContextMenuBuilder({
           label: t("contextMenu.copySelection"),
           onClick: async () => {
             const selected = regionsRef.current.filter((r) =>
-              targetSelectedIds.includes(String(r.id)),
+              targetIdSet.has(String(r.id)),
             );
             if (selected.length === 0) return;
-            const srtBlock = selected
-              .map(
-                (seg, idx) =>
-                  `${idx + 1}\n${formatSRTTime(seg.start)} --> ${formatSRTTime(seg.end)}\n${seg.text}`,
-              )
-              .join("\n\n");
+            const srtBlock = toSRT(selected);
 
             try {
               await navigator.clipboard.writeText(srtBlock);
@@ -181,6 +182,7 @@ export function useContextMenuBuilder({
         {
           label: t("contextMenu.pasteReplace"),
           onClick: async () => {
+            const isCurrent = captureEditorDocumentVersion();
             try {
               const text = await navigator.clipboard.readText();
               if (!text.trim()) {
@@ -189,6 +191,7 @@ export function useContextMenuBuilder({
               }
 
               const { parseSRT } = await import("../../utils/subtitleParser");
+              if (!isCurrent()) return;
               const parsed = parseSRT(text);
 
               let newTexts: string[];

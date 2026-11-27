@@ -13,6 +13,8 @@ function createBaseElectronMock(): MockedElectronAPI {
   return {
     openFile: vi.fn(),
     readFile: vi.fn(),
+    readFileSnapshot: vi.fn(),
+    writeFileIfUnchanged: vi.fn(),
     showSaveDialog: vi.fn(),
     selectDirectory: vi.fn(),
     showInExplorer: vi.fn(),
@@ -24,13 +26,15 @@ function createBaseElectronMock(): MockedElectronAPI {
     writeWorkspaceState: vi.fn().mockResolvedValue(true),
     getDesktopRuntimeInfo: vi.fn().mockResolvedValue({
       status: "pong",
-      contract_version: 6,
+      contract_version: 7,
       bridge_version: "test-bridge",
       capabilities: [
         "getDesktopRuntimeInfo",
         "readWorkspaceState",
         "writeWorkspaceState",
         "onPrepareToClose",
+        "readFileSnapshot",
+        "writeFileIfUnchanged",
       ],
       backend: {
         status: "external",
@@ -56,6 +60,14 @@ export function installElectronMock(
     ...createBaseElectronMock(),
     ...overrides,
   };
+  if (!overrides.readFileSnapshot) mock.readFileSnapshot = vi.fn(async (path: string) => {
+    const content = await mock.readFile(path);
+    return content == null ? null : { content, version: `mock:${content}` };
+  });
+  if (!overrides.writeFileIfUnchanged) mock.writeFileIfUnchanged = vi.fn(async (path: string, content: string) =>
+    await mock.writeFile(path, content) === false
+      ? { status: "error" as const, message: "Failed to write subtitle file" }
+      : { status: "saved" as const, version: `mock:${content}` });
   const target = window as Window & { electronAPI?: ElectronAPI };
   target.electronAPI = mock as unknown as ElectronAPI;
   return mock;

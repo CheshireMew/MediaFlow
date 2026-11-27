@@ -11,6 +11,11 @@ from backend.main import create_app
 from backend.runtime.backend_bootstrap import BackendBootstrap
 
 
+def pytest_addoption(parser):
+    parser.addoption("--retain-test-artifacts", action="store_true", default=False,
+                     help="Keep workspace-local temporary fixtures after the run.")
+
+
 @pytest.fixture
 def runtime_container():
     return ServiceContainer()
@@ -47,9 +52,10 @@ def mock_llm(runtime_container):
     yield mock
 
 @pytest.fixture
-def tmp_path():
+def tmp_path(request):
     """Workspace-local temp path to avoid host TMP permission issues."""
     path = Path(__file__).resolve().parent.parent / ".temp" / "pytest" / str(uuid.uuid4())
     path.mkdir(parents=True, exist_ok=True)
     yield path
-    shutil.rmtree(path, ignore_errors=True)
+    if not request.config.getoption("--retain-test-artifacts"):
+        shutil.rmtree(path, ignore_errors=True)

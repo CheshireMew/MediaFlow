@@ -26,9 +26,19 @@ export function buildRelatedVideoCandidatesForSubtitle(subtitlePath: string): st
     (extension) => `${mediaStemPath}${extension}`,
   );
 
-  return basePathAlreadyIncludesVideoExtension
+  const managed = subtitlePath.replaceAll("\\", "/").match(/^(.*)\/\.mediaflow-tasks\/([^/]+)\/[^/]+\/([^/]+)$/);
+  const taskCandidates: string[] = [];
+  if (managed) {
+    const stem = stripTranslationLanguageSuffix(managed[3].replace(/\.[^.]+$/, ""));
+    for (const extension of RELATED_VIDEO_EXTENSIONS) {
+      taskCandidates.push(`${managed[1]}/.mediaflow-tasks/${managed[2]}/download/${stem}${extension}`);
+      taskCandidates.push(`${managed[1]}/${stem}${extension}`);
+    }
+  }
+  const localCandidates = basePathAlreadyIncludesVideoExtension
     ? [basePath, ...candidates.filter((candidate) => candidate !== basePath)]
     : candidates;
+  return [...new Set([...localCandidates, ...taskCandidates])];
 }
 
 export function formatRelatedVideoCandidateSummary(subtitlePath: string): string {
@@ -43,8 +53,11 @@ export function formatRelatedVideoCandidateSummary(subtitlePath: string): string
 
 export async function findRelatedVideoForSubtitle(
   subtitlePath: string,
+  sourcePath?: string | null,
 ): Promise<string | null> {
-  for (const videoPath of buildRelatedVideoCandidatesForSubtitle(subtitlePath)) {
+  const sourceCandidates = sourcePath && RELATED_VIDEO_EXTENSIONS.some((ext) => sourcePath.toLowerCase().endsWith(ext))
+    ? [sourcePath] : sourcePath ? buildRelatedVideoCandidatesForSubtitle(sourcePath) : [];
+  for (const videoPath of [...sourceCandidates, ...buildRelatedVideoCandidatesForSubtitle(subtitlePath)]) {
     try {
       const size = await fileService.getFileSize(videoPath);
       if (size && size > 0) {

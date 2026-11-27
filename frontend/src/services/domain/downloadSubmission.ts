@@ -97,11 +97,8 @@ function buildDownloadPipeline({
     extraInfo,
     lastAnalysis,
   );
-  const directUrl =
-    typeof extraInfo.direct_src === "string" && extraInfo.direct_src
-      ? extraInfo.direct_src
-      : null;
-  const isAudio = extraInfo.media_kind === "audio";
+  const isAudio = resolution === "audio" || extraInfo.media_kind === "audio"
+    || lastAnalysis?.media_kind === "audio";
 
   return {
     pipeline_id: "downloader_tool",
@@ -113,7 +110,7 @@ function buildDownloadPipeline({
           ...extraInfo,
           // Audio pages need to be resolved again by the backend so the original
           // episode URL remains available as the media request Referer.
-          url: isAudio ? item.url : directUrl || item.url,
+          url: item.url,
           playlist_title: playlistTitle,
           playlist_items: item.index ? item.index.toString() : undefined,
           download_subs: isAudio ? false : downloadSubs,

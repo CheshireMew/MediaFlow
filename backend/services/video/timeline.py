@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.services.video.media_prober import MediaProber
+from backend.services.video.black_frame_detector import BlackFrameDetector
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,7 @@ def resolve_media_export_timeline(
 ) -> MediaExportTimeline:
     """Resolve full-video export bounds from Whisper's existing speech timeline."""
     duration = max(0.0, MediaProber.get_duration(video_path))
-    leading_black_end = max(0.0, MediaProber.detect_leading_black_end(video_path))
+    leading_black_end = max(0.0, BlackFrameDetector.detect_leading_black_end(video_path))
     speech_intervals = sorted(
         (
             max(0.0, min(duration, segment.start)),

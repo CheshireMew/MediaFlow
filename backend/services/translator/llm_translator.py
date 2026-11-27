@@ -1,14 +1,20 @@
+import hashlib
+import json
 from collections.abc import Callable
+from contextvars import ContextVar
+from copy import deepcopy
 from typing import Literal
 
 from loguru import logger
 
 from backend.config import settings
+from backend.core.task_control import TaskControlRequested
+from backend.models.glossary_contracts import GlossaryTerm
 from backend.models.subtitle_contracts import SubtitleSegment
+from backend.services.llm_clients import LlmClientProvider
 from backend.services.llm_io_logger import log_llm_messages, log_llm_response
-from backend.services.translator.text_normalizer import (
-    normalize_text_for_target_language,
-)
+from backend.services.translator.intelligent_timing import map_intelligent_timing
+from backend.services.translator.structured_request import request_structured
 from backend.services.translator.translation_batch_runner import (
     build_translation_batches,
     checkpoint,
@@ -17,7 +23,6 @@ from backend.services.translator.translation_batch_runner import (
     run_translation_batches,
 )
 from backend.services.translator.translation_cache import TranslationCache
-from backend.services.translator.translation_client import TranslationClientFactory
 from backend.services.translator.translation_models import (
     IntelligentTranslationResponse,
     TranslationBatch,
@@ -28,23 +33,28 @@ from backend.services.translator.translation_prompts import TranslationPromptBui
 from backend.services.translator.translation_response_parser import (
     TranslationResponseParser,
 )
+from backend.services.translator.translation_session import provider_from_snapshot
 from backend.services.translator.translation_validator import (
     TranslationResponseValidator,
 )
 
+_execution_session = ContextVar("translation_execution_session", default=None)
+
 
 class LLMTranslator:
-    def __init__(self, *, settings_manager, glossary_service):
+    def __init__(self, *, settings_manager, glossary_service, client_provider=None):
         self._cache = TranslationCache()
         self.model = settings.LLM_MODEL
         self._glossary_service = glossary_service
-        self._client_factory = TranslationClientFactory(settings_manager)
+        self._owns_clients = client_provider is None
+        self._client_factory = client_provider if client_provider is not None else LlmClientProvider(settings_manager)
         self._prompt_builder = TranslationPromptBuilder()
         self._response_parser = TranslationResponseParser()
         self._response_validator = TranslationResponseValidator()
 
     def close(self) -> None:
-        self._client_factory.close()
+        if self._owns_clients:
+            self._client_factory.close()
 
     def _translate_planned_batch(
         self,
@@ -77,7 +87,7 @@ class LLMTranslator:
     ) -> TranslationOutcome:
         logger.warning(f"[LLM] {mode_label}: falling back to single-line translation for {len(segments)} segments")
         result = []
-        cacheable = True
+        failed_ids = []
         for segment in segments:
             self._checkpoint(cancel_check)
             try:
@@ -92,7 +102,9 @@ class LLMTranslator:
                     model=model_name,
                     messages=messages,
                     temperature=0.3,
+                    max_retries=1,
                 )
+                self._checkpoint(cancel_check)
                 log_llm_response(request_label, completion)
                 translated_text = self._response_parser.extract_plain_text_from_completion(completion)
                 if translated_text:
@@ -104,14 +116,20 @@ class LLMTranslator:
                         )
                     )
                 else:
-                    logger.warning(f"[LLM] Single-line returned empty text for [{segment.id}], keeping source text")
-                    cacheable = False
-                    result.append(segment)
+                    logger.warning(f"[LLM] Single-line returned empty text for [{segment.id}]")
+                    failed_ids.append(str(segment.id))
+            except TaskControlRequested:
+                raise
             except Exception as exc:  # noqa: BLE001 - provider SDK errors require fallback
+                self._checkpoint(cancel_check)
                 logger.warning(f"[LLM] Single-line failed for [{segment.id}]: {exc}")
-                cacheable = False
-                result.append(segment)
-        return TranslationOutcome(segments=result, cacheable=cacheable)
+                failed_ids.append(str(segment.id))
+        if failed_ids:
+            raise RuntimeError(
+                f"Translation incomplete: {len(failed_ids)}/{len(segments)} segments failed "
+                f"(IDs: {', '.join(failed_ids[:20])}). No subtitle output was published."
+            )
+        return TranslationOutcome(segments=result, cacheable=True)
 
     def _translate_with_correction(
         self,
@@ -129,47 +147,23 @@ class LLMTranslator:
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": input_json_str},
         ]
-        log_llm_messages(mode_label, messages)
-        self._checkpoint(cancel_check)
         try:
-            resp = client.chat.completions.create(
-                model=model_name,
-                response_model=TranslationResponse,
-                messages=messages,
-                temperature=0.3,
+            resp = request_structured(
+                client=client, model_name=model_name, messages=messages,
+                response_model=TranslationResponse, mode_label=mode_label,
+                temperature=0.3, response_parser=self._response_parser,
+                cancel_check=cancel_check,
             )
-        except Exception as exc:  # noqa: BLE001 - provider SDK errors require recovery
-            recovered = self._response_parser.recover_structured_response_from_exception(
-                exc,
-                TranslationResponse,
-                mode_label,
+        except TaskControlRequested:
+            raise
+        except Exception as exc:
+            self._checkpoint(cancel_check)
+            logger.warning(f"[LLM] {mode_label}: batch request failed, falling back to single-line: {exc}")
+            return self._translate_single_fallback(
+                client, model_name, segments, target_language, mode_label,
+                cancel_check=cancel_check,
             )
-            if recovered is None:
-                recovered = self._response_parser.request_raw_structured_response(
-                    client,
-                    model_name,
-                    messages,
-                    TranslationResponse,
-                    mode_label,
-                )
-            if recovered is None:
-                logger.warning(
-                    f"[LLM] {mode_label}: batch request failed, falling back to single-line for all {segment_count} segments: {exc}"
-                )
-                return self._translate_single_fallback(
-                    client,
-                    model_name,
-                    segments,
-                    target_language,
-                    mode_label,
-                    cancel_check=cancel_check,
-                )
-            logger.warning(
-                f"[LLM] {mode_label}: recovered batch response after structured parse failure"
-            )
-            resp = recovered
 
-        log_llm_response(mode_label, resp)
         logger.info(f"[LLM IO] {mode_label}: input {segment_count}, output {len(resp.segments)}")
 
         is_valid, error_msg, mapped = self._response_validator.validate(resp, segments, target_language)
@@ -195,7 +189,8 @@ class LLMTranslator:
         cancel_check: Callable[[], None] | None = None,
     ) -> list[SubtitleSegment]:
         self._checkpoint(cancel_check)
-        client, model_name = self._client_factory.get_client()
+        session = _execution_session.get()
+        client, model_name = session[0] if session else self._client_factory.get_client()
         if not client:
             raise ValueError("LLM Client not initialized (Check Settings)")
 
@@ -203,8 +198,28 @@ class LLMTranslator:
         subtitle_dict = {row["id"]: row["source_text"] for row in subtitle_rows}
         segment_count = len(segments)
 
+        user_content = self._prompt_builder.build_user_content(subtitle_rows, mode, context_before)
+        text = " ".join(subtitle_dict.values())
+        relevant_terms = ([term for term in session[1] if term.source.lower() in text.lower()]
+                          if session and session[1] is not None else self._glossary_service.get_relevant_terms(text))
+        base_system_prompt = self._prompt_builder.build_base_system_prompt(target_language, relevant_terms)
+        if mode == "proofread":
+            system_prompt = self._prompt_builder.build_proofread_system_prompt(
+                base_system_prompt, segment_count, bool(context_before),
+            )
+        elif mode == "intelligent":
+            system_prompt = self._prompt_builder.build_intelligent_system_prompt(base_system_prompt, target_language)
+        else:
+            system_prompt = self._prompt_builder.build_standard_system_prompt(
+                base_system_prompt, segment_count, bool(context_before),
+            )
+        request_identity = hashlib.sha256(json.dumps(
+            [self._client_factory.identity_for(client), system_prompt, user_content],
+            ensure_ascii=False,
+        ).encode("utf-8")).hexdigest()
+
         if mode in ("standard", "proofread"):
-            cached = self._cache.get(subtitle_dict, model_name, target_language, mode)
+            cached = self._cache.get(subtitle_dict, model_name, target_language, mode, request_identity=request_identity)
             if cached:
                 normalized_cached = {
                     str(segment.id): self._response_validator.map_segment(
@@ -215,7 +230,9 @@ class LLMTranslator:
                     for segment in segments
                 }
                 if normalized_cached != cached:
-                    self._cache.put(subtitle_dict, model_name, target_language, mode, normalized_cached)
+                    self._checkpoint(cancel_check)
+                    self._cache.put(subtitle_dict, model_name, target_language, mode, normalized_cached, request_identity=request_identity)
+                self._checkpoint(cancel_check)
                 return [
                     self._response_validator.map_segment(
                         segment,
@@ -225,23 +242,7 @@ class LLMTranslator:
                     for segment in segments
                 ]
 
-        user_content = self._prompt_builder.build_user_content(
-            subtitle_rows,
-            mode,
-            context_before,
-        )
-        relevant_terms = self._glossary_service.get_relevant_terms(" ".join(subtitle_dict.values()))
-        base_system_prompt = self._prompt_builder.build_base_system_prompt(
-            target_language,
-            relevant_terms,
-        )
-
-        if mode == "standard":
-            system_prompt = self._prompt_builder.build_standard_system_prompt(
-                base_system_prompt,
-                segment_count,
-                bool(context_before),
-            )
+        if mode in ("standard", "proofread"):
             outcome = self._translate_with_correction(
                 client,
                 model_name,
@@ -249,7 +250,7 @@ class LLMTranslator:
                 segments,
                 user_content,
                 target_language,
-                "Standard",
+                "Standard" if mode == "standard" else "Proofread",
                 cancel_check=cancel_check,
             )
             self._checkpoint(cancel_check)
@@ -260,107 +261,31 @@ class LLMTranslator:
                     target_language,
                     mode,
                     {str(segment.id): segment.text for segment in outcome.segments},
-                )
-            return outcome.segments
-
-        if mode == "proofread":
-            system_prompt = self._prompt_builder.build_proofread_system_prompt(
-                base_system_prompt,
-                segment_count,
-                bool(context_before),
-            )
-            outcome = self._translate_with_correction(
-                client,
-                model_name,
-                system_prompt,
-                segments,
-                user_content,
-                target_language,
-                "Proofread",
-                cancel_check=cancel_check,
-            )
-            self._checkpoint(cancel_check)
-            if outcome.cacheable:
-                self._cache.put(
-                    subtitle_dict,
-                    model_name,
-                    target_language,
-                    mode,
-                    {str(segment.id): segment.text for segment in outcome.segments},
+                    request_identity=request_identity,
                 )
             return outcome.segments
 
         if mode == "intelligent":
-            system_prompt = self._prompt_builder.build_intelligent_system_prompt(
-                base_system_prompt,
-                target_language,
-            )
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ]
-            log_llm_messages("Intelligent", messages)
-            self._checkpoint(cancel_check)
-            try:
-                resp = client.chat.completions.create(
-                    model=model_name,
-                    response_model=IntelligentTranslationResponse,
-                    messages=messages,
-                    temperature=0.7,
-                )
-            except Exception as exc:
-                recovered = self._response_parser.recover_structured_response_from_exception(
-                    exc,
-                    IntelligentTranslationResponse,
-                    "Intelligent",
-                )
-                if recovered is None:
-                    recovered = self._response_parser.request_raw_structured_response(
-                        client,
-                        model_name,
-                        messages,
-                        IntelligentTranslationResponse,
-                        "Intelligent",
-                    )
-                if recovered is None:
-                    raise
-                logger.warning("[LLM] Intelligent: recovered batch response after structured parse failure")
-                resp = recovered
-
-            log_llm_response("Intelligent", resp)
-            logger.info(f"[LLM IO] Intelligent: input {len(segments)} -> output {len(resp.segments)}")
-
-            total_start = segments[0].start
-            total_end = segments[-1].end
-            total_duration = total_end - total_start
-            total_pct = sum(segment.time_percentage for segment in resp.segments) or 1.0
-            start_id = int(segments[0].id) if str(segments[0].id).isdigit() else 0
-
-            new_segments = []
-            current_time = total_start
-            for index, segment in enumerate(resp.segments):
-                self._checkpoint(cancel_check)
-                duration = (segment.time_percentage / total_pct) * total_duration
-                segment_start = current_time
-                segment_end = current_time + duration
-                if index == len(resp.segments) - 1:
-                    segment_end = total_end
-                new_segments.append(
-                    SubtitleSegment(
-                        id=str(start_id + index),
-                        text=normalize_text_for_target_language(
-                            segment.text,
-                            target_language=target_language,
-                            source_text=None,
-                        ),
-                        start=round(segment_start, 3),
-                        end=round(segment_end, 3),
-                    )
-                )
-                current_time = segment_end
-            return new_segments
+            return self._translate_intelligent(client, model_name, system_prompt, user_content,
+                                               segments, target_language, cancel_check)
 
         return segments
+
+    def _translate_intelligent(self, client, model_name, system_prompt, user_content,
+                               segments, target_language, cancel_check):
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ]
+        resp = request_structured(
+            client=client, model_name=model_name, messages=messages,
+            response_model=IntelligentTranslationResponse, mode_label="Intelligent",
+            temperature=0.7, response_parser=self._response_parser,
+            cancel_check=cancel_check,
+        )
+        logger.info(f"[LLM IO] Intelligent: input {len(segments)} -> output {len(resp.segments)}")
+
+        return map_intelligent_timing(resp, segments, target_language, cancel_check)
 
     def translate_segments(
         self,
@@ -371,11 +296,13 @@ class LLMTranslator:
         progress_callback=None,
         max_concurrency: int | None = None,
         cancel_check: Callable[[], None] | None = None,
+        execution_settings: dict | None = None,
     ) -> list[SubtitleSegment]:
         if not segments:
             logger.warning("[Translate] Received empty segments list.")
             return []
 
+        cancel_check = cancel_check or getattr(progress_callback, "checkpoint", None)
         self._cache.cleanup()
         self._checkpoint(cancel_check)
 
@@ -391,12 +318,26 @@ class LLMTranslator:
             f"max_concurrency={resolved_max_concurrency}"
         )
 
+        if execution_settings is not None:
+            session = (self._client_factory.get_client_for(provider_from_snapshot(execution_settings)),
+                       [GlossaryTerm.model_validate(term) for term in execution_settings["terms"]])
+        else:
+            list_terms = getattr(self._glossary_service, "list_terms", None)
+            session = (self._client_factory.get_client(), deepcopy(list_terms()) if callable(list_terms) else None)
+
+        def translate_batch(*args):
+            token = _execution_session.set(session)
+            try:
+                return self._translate_planned_batch(*args)
+            finally:
+                _execution_session.reset(token)
+
         translated_segments = run_translation_batches(
             batches=batches,
             target_language=target_language,
             mode=effective_mode,
             max_concurrency=resolved_max_concurrency,
-            translate_batch=self._translate_planned_batch,
+            translate_batch=translate_batch,
             progress_callback=progress_callback,
             cancel_check=cancel_check,
         )

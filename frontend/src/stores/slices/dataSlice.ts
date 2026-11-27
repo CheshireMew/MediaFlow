@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import type { SubtitleSegment } from "../../types/task";
 import { splitSubtitleSegment } from "../../utils/subtitleSplit";
+import { mergeSubtitleTexts } from "../../utils/mergeSubtitleText";
 import type { DataSlice, EditorState } from "../editorStoreTypes";
 import {
   createEditorDocument,
@@ -9,7 +10,7 @@ import {
 } from "../editorDocument";
 
 const TEXT_EDIT_COALESCE_MS = 750;
-let lastTextEdit: { segmentId: string; timestamp: number } | null = null;
+let lastTextEdit: { segmentId: string; timestamp: number; revisionClock: number; session: number } | null = null;
 
 function withChangedRegions(
   state: EditorState,
@@ -31,6 +32,8 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
   get,
 ) => ({
   document: createEmptyEditorDocument(),
+  documentSession: 0,
+  lastSavedOperation: 0,
   revisionClock: 0,
 
   replaceRegionsWithUndo: (regions) => {
@@ -56,6 +59,8 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
 
       return {
         document,
+        documentSession: state.documentSession + 1,
+        lastSavedOperation: 0,
         revisionClock: revision,
         activeSegmentId,
         selectedIds,
@@ -68,8 +73,10 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
     set((state) => ({
       document: { ...state.document, previewUrl },
     })),
-  markDocumentSaved: (subtitle) =>
-    set((state) => ({
+  markDocumentSaved: (subtitle, snapshot) =>
+    set((state) => state.documentSession !== snapshot.session
+      || snapshot.operation < state.lastSavedOperation ? {} : ({
+      lastSavedOperation: snapshot.operation,
       document: {
         ...state.document,
         documentId: createEditorDocumentId(
@@ -78,20 +85,22 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
           state.document.previewUrl,
         ),
         subtitle,
-        savedRevision: state.document.revision,
+        subtitleVersion: snapshot.diskVersion ?? null,
+        savedRevision: snapshot.revision,
       },
     })),
 
   deleteSegments: (ids) => {
     if (ids.length === 0) return;
+    const idSet = new Set(ids);
     get().snapshot();
     set((state) => {
       const newRegions = state.document.regions.filter(
-        (r) => !ids.includes(String(r.id)),
+        (r) => !idSet.has(String(r.id)),
       );
-      const newSelected = state.selectedIds.filter((id) => !ids.includes(id));
+      const newSelected = state.selectedIds.filter((id) => !idSet.has(id));
       const newActive =
-        state.activeSegmentId && ids.includes(state.activeSegmentId)
+        state.activeSegmentId && idSet.has(state.activeSegmentId)
           ? null
           : state.activeSegmentId;
       return {
@@ -105,19 +114,20 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
   mergeSegments: (ids) => {
     if (ids.length < 2) return;
     const state = get();
-    const selected = state.document.regions.filter((r) => ids.includes(String(r.id)));
+    const idSet = new Set(ids);
+    const selected: SubtitleSegment[] = [];
+    let firstIndex = -1;
+    let lastIndex = -1;
+    state.document.regions.forEach((region, index) => {
+      if (!idSet.has(String(region.id))) return;
+      if (firstIndex < 0) firstIndex = index;
+      lastIndex = index;
+      selected.push(region);
+    });
     if (selected.length < 2) return;
 
     // Continuity Check
-    const indices = selected
-      .map((s) => state.document.regions.findIndex((r) => r.id === s.id))
-      .sort((a, b) => a - b);
-
-    for (let i = 0; i < indices.length - 1; i++) {
-      if (indices[i + 1] !== indices[i] + 1) {
-        return;
-      }
-    }
+    if (lastIndex - firstIndex + 1 !== selected.length) return;
 
     get().snapshot();
 
@@ -125,7 +135,7 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
     selected.sort((a, b) => a.start - b.start);
     const first = selected[0];
     const last = selected[selected.length - 1];
-    const mergedText = selected.map((s) => s.text).join("");
+    const mergedText = mergeSubtitleTexts(selected.map((s) => s.text));
 
     const newSegment = {
       ...first,
@@ -134,7 +144,7 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
     };
 
     set((state) => {
-      const filtered = state.document.regions.filter((r) => !ids.includes(String(r.id)));
+      const filtered = state.document.regions.filter((r) => !idSet.has(String(r.id)));
       const newRegions = [...filtered, newSegment].sort(
         (a, b) => a.start - b.start,
       );
@@ -245,11 +255,14 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
       if (
         !lastTextEdit ||
         lastTextEdit.segmentId !== String(id) ||
+        lastTextEdit.revisionClock !== state.revisionClock ||
+        lastTextEdit.session !== state.documentSession ||
         now - lastTextEdit.timestamp > TEXT_EDIT_COALESCE_MS
       ) {
         state.snapshot();
       }
-      lastTextEdit = { segmentId: String(id), timestamp: now };
+      lastTextEdit = { segmentId: String(id), timestamp: now,
+        revisionClock: state.revisionClock + 1, session: state.documentSession };
       set((currentState) => withChangedRegions(
         currentState,
         currentState.document.regions.map((r) =>

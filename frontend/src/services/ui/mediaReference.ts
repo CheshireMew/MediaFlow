@@ -15,6 +15,7 @@ type MediaReferenceDefaults = {
   media_kind?: string | null;
   role?: string | null;
   origin?: string | null;
+  source_path?: string | null;
 };
 
 function getBasenameFromPath(filePath: string, defaultName?: string) {
@@ -48,8 +49,9 @@ function createMediaReference(params: {
   media_kind?: string | null;
   role?: string | null;
   origin?: string | null;
+  source_path?: string | null;
 }): MediaReference {
-  const { path, name, size, type, media_id, media_kind, role, origin } = params;
+  const { path, name, size, type, media_id, media_kind, role, origin, source_path } = params;
   const reference: MediaReference = {
     path,
     name: name?.trim() || getBasenameFromPath(path, "media"),
@@ -60,6 +62,7 @@ function createMediaReference(params: {
   if (media_kind !== undefined) reference.media_kind = media_kind;
   if (role !== undefined) reference.role = role;
   if (origin !== undefined) reference.origin = origin;
+  if (source_path !== undefined) reference.source_path = source_path;
   return reference;
 }
 
@@ -85,6 +88,7 @@ export function normalizeMediaReference(
     media_kind: typeof value.media_kind === "string" ? value.media_kind : defaults.media_kind,
     role: typeof value.role === "string" ? value.role : defaults.role,
     origin: typeof value.origin === "string" ? value.origin : defaults.origin,
+    source_path: typeof value.source_path === "string" ? value.source_path : defaults.source_path,
   });
 }
 
@@ -116,11 +120,21 @@ export function mediaReferenceFromElectronFile(
 }
 
 export function toElectronFile(reference: MediaReference): ElectronFile {
+  const kind = resolveMediaReferenceKind(reference);
+  const extension = reference.path.split('.').pop()?.toLowerCase() ?? '';
+  const audioTypes: Record<string, string> = {
+    mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', aac: 'audio/aac',
+    ogg: 'audio/ogg', m4a: 'audio/mp4', wma: 'audio/x-ms-wma', opus: 'audio/opus',
+  };
+  const type = reference.type && (!kind || reference.type.startsWith(`${kind}/`))
+    ? reference.type
+    : kind === 'audio' ? audioTypes[extension] ?? 'audio/octet-stream'
+      : kind === 'video' ? 'video/mp4' : '';
   return {
     name: reference.name,
     path: reference.path,
     size: reference.size ?? 0,
-    type: reference.type ?? "video/mp4",
+    type,
   } as ElectronFile;
 }
 
@@ -140,10 +154,6 @@ export function resolveMediaReferenceKind(
     return explicitKind;
   }
 
-  const mimeType = reference.type?.trim().toLowerCase();
-  if (mimeType?.startsWith("video/")) return "video";
-  if (mimeType?.startsWith("audio/")) return "audio";
-
   const lowerPath = reference.path.toLowerCase();
   if ([...VIDEO_EXTENSIONS].some((extension) => lowerPath.endsWith(extension))) {
     return "video";
@@ -151,6 +161,9 @@ export function resolveMediaReferenceKind(
   if ([...AUDIO_EXTENSIONS].some((extension) => lowerPath.endsWith(extension))) {
     return "audio";
   }
+  const mimeType = reference.type?.trim().toLowerCase();
+  if (mimeType?.startsWith("video/")) return "video";
+  if (mimeType?.startsWith("audio/")) return "audio";
   return null;
 }
 

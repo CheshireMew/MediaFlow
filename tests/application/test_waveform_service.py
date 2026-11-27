@@ -17,7 +17,7 @@ class _FakeProcess:
         self.stdout = io.BytesIO(struct.pack(f"<{len(samples)}h", *samples))
         self.stderr = io.BytesIO()
 
-    def wait(self) -> int:
+    def wait(self, timeout=None) -> int:
         return 0
 
 

@@ -36,10 +36,18 @@ class YtDlpErrorCapture:
         logger.debug("yt-dlp: {}", message)
 
     def warning(self, message: str) -> None:
-        self._warnings.append(str(message))
-        logger.warning("yt-dlp: {}", message)
+        message = str(message)
+        if message in self._warnings:
+            return
+        self._warnings.append(message)
+        logger.bind(console_once=True).warning("yt-dlp: {}", message)
 
     def error(self, message: str) -> None:
+        # yt-dlp sends deprecations to warning() and then to stderr/error().
+        # They remain warnings and must not masquerade as extraction failures.
+        if str(message).lstrip().startswith("Deprecated Feature:"):
+            self.warning(message)
+            return
         self._errors.append(str(message))
         logger.error("yt-dlp: {}", message)
 
@@ -66,6 +74,19 @@ def classify_download_error(
 
     # Specific transport/runtime failures must precede the generic login phrases
     # in yt-dlp's advice (which often mentions cookies even for public videos).
+    if _contains_any(normalized, (
+        "module 'datetime' has no attribute 'utc'",
+        "unsupported version of python",
+        "only python versions 3.11 and above are supported",
+    )):
+        return ClassifiedDownloadError(
+            code="python_incompatible",
+            title="下载组件与 Python 版本不兼容",
+            cause="当前下载组件使用了此 Python 版本不支持的功能。",
+            action="安装与当前 Python 兼容的 yt-dlp 后重启 MediaFlow，或升级 Python 运行环境。",
+            original=original,
+        )
+
     if _contains_any(
         normalized,
         (

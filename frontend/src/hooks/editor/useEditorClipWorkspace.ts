@@ -1,3 +1,4 @@
+import { handleExecutionSetupError } from "../../services/ui/executionSetupError";
 import { useCallback, useEffect, useMemo, useReducer, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,6 +18,7 @@ import type { EditorContextMenuState } from "./editorClipTypes";
 import { useClipContextMenu } from "./useClipContextMenu";
 import { useClipExport, type SaveSubtitleFile } from "./useClipExport";
 import { useClipPlayback } from "./useClipPlayback";
+import { useOperationScope } from "../useOperationScope";
 
 interface UseEditorClipWorkspaceParams {
   document: EditorDocument;
@@ -42,6 +44,7 @@ export function useEditorClipWorkspace({
     undefined,
     createEditorClipWorkspaceState,
   );
+  const beginDetection = useOperationScope(document, () => dispatch({ type: "set-detecting", value: false }));
   const hasSubtitleContent = useMemo(
     () => document.regions.some((region) => region.text.trim().length > 0),
     [document.regions],
@@ -91,6 +94,7 @@ export function useEditorClipWorkspace({
       setWorkspaceMode("subtitles");
       return;
     }
+    const operation = beginDetection();
     dispatch({ type: "set-detecting", value: true });
     setWorkspaceMode("clips");
     try {
@@ -100,17 +104,21 @@ export function useEditorClipWorkspace({
         max_candidates: 6,
         min_duration: 12,
         max_duration: 75,
-      });
+      }, { signal: operation.signal });
+      if (!operation.isCurrent()) return;
       dispatch({ type: "merge-detected", candidates: response.candidates });
       if (response.candidates.length === 0) toast.warning(t("clips.detectNoCandidates"));
       else toast.success(t("clips.detectSuccess", { count: response.candidates.length }));
     } catch (error) {
+      if (!operation.isCurrent()) return;
+      if (handleExecutionSetupError(error)) return;
       console.error("[EditorClips] Failed to detect highlights", error);
       toast.error(t("clips.detectError"));
     } finally {
-      dispatch({ type: "set-detecting", value: false });
+      if (operation.ownsLatest()) dispatch({ type: "set-detecting", value: false });
+      operation.finish();
     }
-  }, [document.regions, document.video, hasSubtitleContent, t]);
+  }, [beginDetection, document.regions, document.video, hasSubtitleContent, t]);
 
   const handleClipClick = useCallback((id: string) => {
     dispatch({ type: "set-active", id });

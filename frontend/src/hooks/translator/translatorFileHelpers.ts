@@ -4,9 +4,9 @@ import {
   TRANSLATION_TARGET_LANGUAGES,
   type TranslationTargetLanguage,
 } from "../../services/domain";
-import { parseSubtitleContent } from "../../utils/subtitleParser";
+import { parseSubtitleContent, formatSRTTime } from "../../utils/subtitleParser";
 import { fileService } from "../../services/fileService";
-import { buildSuffixedOutputPath } from "../../services/ui/generatedOutputPath";
+import { buildSuffixedOutputPath, logicalOutputPath } from "../../services/ui/generatedOutputPath";
 
 export const TRANSLATOR_SUBTITLE_EXTENSIONS = [
   ".srt",
@@ -41,7 +41,7 @@ export function buildTranslatorOutputPath(
   suffix: string,
   extension = ".srt",
 ): string {
-  return buildSuffixedOutputPath(sourcePath, suffix, extension);
+  return buildSuffixedOutputPath(logicalOutputPath(sourcePath), suffix, extension);
 }
 
 export function getTranslatorAutoloadSuffixes(
@@ -66,9 +66,4 @@ export async function loadTranslatorSubtitle(path: string) {
   return parseSubtitleContent(content, path);
 }
 
-export const formatTranslatorTimestamp = (seconds: number) => {
-  const date = new Date(0);
-  date.setMilliseconds(Math.round(seconds * 1000));
-  const iso = date.toISOString();
-  return iso.substring(11, 23).replace(".", ",");
-};
+export const formatTranslatorTimestamp = formatSRTTime;

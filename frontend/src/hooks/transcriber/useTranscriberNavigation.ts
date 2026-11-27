@@ -48,8 +48,7 @@ export function useTranscriberNavigation(params: {
         attachElectronFileSource(
           toElectronFile(
             normalizeMediaReference(
-              { ...videoRef, size: fileSize, type: videoRef.type ?? "video/mp4" },
-              { size: fileSize, type: "video/mp4" },
+              { ...videoRef, size: fileSize },
             )!,
           ),
           toNavigationFileSource(videoRef),

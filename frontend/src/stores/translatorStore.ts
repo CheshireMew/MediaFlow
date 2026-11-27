@@ -28,6 +28,15 @@ export type TranslatorExecutionMode = TranslationExecutionMode;
 export type TranslatorResultMode = TranslatorExecutionMode | null;
 export type TranslatorSubmissionPhase = "idle" | "submitting";
 
+export interface TranslatorTaskResult {
+  key: string;
+  taskId: string;
+  segments: SubtitleSegment[];
+  sourceSubtitleRef: MediaReference | null;
+  targetSubtitleRef: MediaReference | null;
+  mode: TranslatorExecutionMode;
+}
+
 export interface TranslatorState {
   // Data
   sourceSegments: SubtitleSegment[];
@@ -44,6 +53,7 @@ export interface TranslatorState {
   taskId: string | null;
   submissionPhase: TranslatorSubmissionPhase;
   localError: string | null;
+  appliedTaskResult: string | null;
 
   // Actions
   setSourceSegments: (segments: SubtitleSegment[]) => void;
@@ -59,6 +69,7 @@ export interface TranslatorState {
   setTaskId: (id: string | null) => void;
   setSubmissionPhase: (phase: TranslatorSubmissionPhase) => void;
   setLocalError: (error: string | null) => void;
+  applyTaskResult: (result: TranslatorTaskResult) => void;
   resetTask: () => void;
 }
 
@@ -71,6 +82,7 @@ type TranslatorSnapshot = Pick<
   | "sourceFileRef"
   | "targetSubtitleRef"
   | "resultMode"
+  | "appliedTaskResult"
 >;
 
 function normalizeTranslatorSnapshot(
@@ -91,6 +103,7 @@ function normalizeTranslatorSnapshot(
       ? payload.targetSegments
       : [],
     sourceFileRef,
+    appliedTaskResult: typeof payload?.appliedTaskResult === "string" ? payload.appliedTaskResult : null,
     targetSubtitleRef,
     resultMode:
       payload?.resultMode === "standard" ||
@@ -119,7 +132,8 @@ function persistTranslatorSnapshot(state: TranslatorState) {
     state.targetSegments === lastPersistedTranslatorState.targetSegments &&
     state.sourceFileRef === lastPersistedTranslatorState.sourceFileRef &&
     state.targetSubtitleRef === lastPersistedTranslatorState.targetSubtitleRef &&
-    state.resultMode === lastPersistedTranslatorState.resultMode
+    state.resultMode === lastPersistedTranslatorState.resultMode &&
+    state.appliedTaskResult === lastPersistedTranslatorState.appliedTaskResult
   ) {
     return;
   }
@@ -129,6 +143,7 @@ function persistTranslatorSnapshot(state: TranslatorState) {
     sourceFileRef: state.sourceFileRef,
     targetSubtitleRef: state.targetSubtitleRef,
     resultMode: state.resultMode,
+    appliedTaskResult: state.appliedTaskResult,
   } satisfies TranslatorSnapshot;
   lastPersistedTranslatorState = snapshot;
   writeWorkspaceStateValue(TRANSLATOR_STORE_KEY, snapshot);
@@ -152,7 +167,24 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
       taskId: null,
       submissionPhase: "idle",
       localError: null,
+      appliedTaskResult: initialTranslatorSnapshot.appliedTaskResult,
 
+      // The result and its identity become visible in one notification/persistence snapshot.
+      applyTaskResult: (result) => set((state) => {
+        if (state.appliedTaskResult === result.key) return state;
+        const sourceFileRef = result.sourceSubtitleRef ?? state.sourceFileRef;
+        return {
+          targetSegments: result.segments,
+          sourceFileRef,
+          targetSubtitleRef: sourceFileRef?.path === result.targetSubtitleRef?.path
+            ? null : result.targetSubtitleRef,
+          resultMode: result.mode,
+          taskId: result.taskId,
+          activeMode: null,
+          localError: null,
+          appliedTaskResult: result.key,
+        };
+      }),
       // Actions
       setSourceSegments: (segments) => set({ sourceSegments: segments }),
       setTargetSegments: (segments) => set({ targetSegments: segments }),
@@ -210,6 +242,7 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           activeMode: null,
           resultMode: null,
           targetSubtitleRef: null,
+          appliedTaskResult: null,
         }),
 }));
 
@@ -225,6 +258,7 @@ subscribeWorkspaceStateInitialized(() => {
     sourceFileRef: snapshot.sourceFileRef,
     targetSubtitleRef: snapshot.targetSubtitleRef,
     resultMode: snapshot.resultMode,
+    appliedTaskResult: snapshot.appliedTaskResult,
   });
   lastPersistedTranslatorState = snapshot;
   isHydratingTranslatorSnapshot = false;

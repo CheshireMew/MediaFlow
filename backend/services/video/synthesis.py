@@ -7,6 +7,7 @@ from backend.services.video.encoder_config import EncoderConfigResolver
 from backend.services.video.ffmpeg_runner import FfmpegRunner
 from backend.services.video.filter_graph_builder import FilterGraphBuilder
 from backend.services.video.media_prober import MediaProber
+from backend.services.video.black_frame_detector import BlackFrameDetector
 from backend.models.synthesis_contracts import SynthesisOptions, SynthesisRuntimeOptions
 
 
@@ -36,6 +37,13 @@ class SynthesisOrchestrator:
         temp_fonts_dir = None
         try:
             self._ensure_media_inputs_exist(video_path, srt_path, runtime_options)
+            if any(value is None for value in (runtime_options.source_duration, runtime_options.source_has_audio,
+                                                runtime_options.source_width, runtime_options.source_height)):
+                info = MediaProber.probe_media(video_path)
+                runtime_options = runtime_options.model_copy(update={
+                    "source_duration": info.duration, "source_has_audio": info.has_audio,
+                    "source_width": info.width, "source_height": info.height,
+                })
             runtime_options = self._resolve_timeline_options(video_path, runtime_options)
             duration = self._calculate_duration(video_path, runtime_options)
             input_video, audio = self._create_input_streams(video_path, runtime_options)
@@ -84,7 +92,7 @@ class SynthesisOrchestrator:
 
         manual_trim_start = options.trim_start
         if manual_trim_start <= 0:
-            leading_black_end = MediaProber.detect_leading_black_end(video_path)
+            leading_black_end = BlackFrameDetector.detect_leading_black_end(video_path)
             if leading_black_end <= 0:
                 return options
             logger.info(

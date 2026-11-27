@@ -1,5 +1,5 @@
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useEditorFileLoader } from "../hooks/editor/useEditorFileLoader";
 import { editorService } from "../services/domain";
 import { useEditorStore } from "../stores/editorStore";
@@ -9,15 +9,54 @@ import { installElectronMock } from "./testUtils/electronMock";
 import { ConfirmationProvider } from "../components/ui/ConfirmationProvider";
 import i18n from "../i18n";
 import { createEditorDocument } from "../stores/editorDocument";
+import { cancelEditorDocumentLoad, useEditorPreviewPreparation } from "../hooks/editor/editorDocumentLoad";
 
 describe("useEditorFileLoader", () => {
   beforeEach(() => {
     resetEditorStoreForTests();
+    vi.spyOn(editorService, "resolvePreviewMediaSource").mockImplementation(async ({ video_ref }) => ({
+      source_ref: video_ref, media_ref: video_ref, remuxed: false,
+    }));
 
     installElectronMock({
       readFile: vi.fn(),
       getFileSize: vi.fn().mockResolvedValue(1024),
     });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test("loads the task's generated subtitles when opening its downloaded video", async () => {
+    const videoPath = "E:/media/.mediaflow-tasks/task-a/download/demo.mp4";
+    const subtitlePath = "E:/media/.mediaflow-tasks/task-a/translate/demo_ZH-CN.srt";
+    const electronAPI = (window as unknown as Window & { electronAPI: ElectronAPI }).electronAPI;
+    vi.mocked(electronAPI.readFile).mockImplementation(async (path: string) =>
+      path === subtitlePath ? "1\n00:00:00,000 --> 00:00:01,000\n任务译文\n" : "",
+    );
+    const { result } = renderHook(() => useEditorFileLoader(), { wrapper: ConfirmationProvider });
+    await act(async () => { await result.current.loadMediaAndResources({ path: videoPath, name: "demo.mp4" }); });
+    expect(useEditorStore.getState().document.subtitle?.path).toBe(subtitlePath);
+    expect(useEditorStore.getState().document.regions[0]?.text).toBe("任务译文");
+  });
+
+  test('aborts an obsolete preview import and clears progress when cancelled', async () => {
+    const signals: AbortSignal[] = [];
+    vi.mocked(editorService.resolvePreviewMediaSource).mockImplementation((_request, options) => {
+      signals.push(options!.signal!);
+      options?.onProgress?.({ phase: 'converting', progress: 35 });
+      return new Promise((_resolve, reject) => options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
+    });
+    const { result } = renderHook(() => ({ loader: useEditorFileLoader(), preparation: useEditorPreviewPreparation() }), { wrapper: ConfirmationProvider });
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => { first = result.current.loader.loadMediaAndResources({ path: 'E:/first.wmv', name: 'first.wmv' }); });
+    expect(result.current.preparation?.progress).toBe(35);
+    await act(async () => { second = result.current.loader.loadMediaAndResources({ path: 'E:/second.wmv', name: 'second.wmv' }); });
+    expect(signals[0].aborted).toBe(true);
+    expect(result.current.preparation?.name).toBe('second.wmv');
+    await act(async () => { cancelEditorDocumentLoad(); expect(await first).toBe(false); expect(await second).toBe(false); });
+    expect(signals[1].aborted).toBe(true);
+    expect(result.current.preparation).toBeNull();
+    expect(useEditorStore.getState().document.video).toBeNull();
   });
 
   test("stores media refs when loading a subtitle with a related video", async () => {

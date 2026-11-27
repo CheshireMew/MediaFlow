@@ -32,6 +32,14 @@ export const fileService = {
     return await requireDesktopApiMethod("readFile", "File reading is unavailable.")(path);
   },
 
+  async readFileSnapshot(path: string) {
+    return await requireDesktopApiMethod("readFileSnapshot", "Versioned file reading is unavailable.")(path);
+  },
+
+  async writeFileIfUnchanged(path: string, content: string, expectedVersion: string | null) {
+    return await requireDesktopApiMethod("writeFileIfUnchanged", "Versioned file writing is unavailable.")(path, content, expectedVersion);
+  },
+
   async writeFile(path: string, content: string) {
     return await requireDesktopApiMethod("writeFile", "File writing is unavailable.")(
       path,

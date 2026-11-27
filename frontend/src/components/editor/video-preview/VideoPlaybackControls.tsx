@@ -3,8 +3,7 @@ import { Check, Gauge, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } fro
 import { useTranslation } from "react-i18next";
 
 import { formatMediaPlaybackTime } from "../../../utils/mediaTime";
-
-const PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
+import { PLAYBACK_RATES } from "../../../utils/videoPlayback";
 
 function formatRate(rate: number, normalLabel: string) {
   return rate === 1 ? normalLabel : `${rate}`;
@@ -54,7 +53,10 @@ export function VideoPlaybackControls({
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsRateMenuOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setIsRateMenuOpen(false);
+      }
     };
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("keydown", closeOnEscape);
@@ -72,8 +74,9 @@ export function VideoPlaybackControls({
       <div className="flex items-center gap-2.5">
         <button
           type="button"
-          title={isPlaying ? t("videoPreview.pause") : t("videoPreview.play")}
+          title={`${isPlaying ? t("videoPreview.pause") : t("videoPreview.play")} (Space / K)`}
           aria-label={isPlaying ? t("videoPreview.pause") : t("videoPreview.play")}
+          aria-keyshortcuts="Space K"
           onClick={onPlayPause}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10"
         >
@@ -84,7 +87,10 @@ export function VideoPlaybackControls({
         </span>
         <input
           type="range"
+          data-playback-seek
           aria-label={t("videoPreview.seek")}
+          aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight J L Home End 0 1 2 3 4 5 6 7 8 9"
+          title={t("videoPreview.seekShortcuts")}
           min={0}
           max={duration || 0}
           step={0.01}
@@ -96,8 +102,9 @@ export function VideoPlaybackControls({
         <div ref={rateMenuRef} className="relative z-30 shrink-0">
           <button
             type="button"
-            title={t("videoPreview.playbackRate")}
+            title={`${t("videoPreview.playbackRate")} (< / >)`}
             aria-label={t("videoPreview.playbackRate")}
+            aria-keyshortcuts="Shift+, Shift+."
             aria-haspopup="menu"
             aria-expanded={isRateMenuOpen}
             onClick={() => setIsRateMenuOpen((open) => !open)}
@@ -110,7 +117,7 @@ export function VideoPlaybackControls({
             <div
               role="menu"
               aria-label={t("videoPreview.playbackRate")}
-              className="absolute bottom-full right-0 z-50 mb-2 w-28 overflow-hidden rounded-lg border border-white/10 bg-zinc-950/95 py-1 text-sm text-slate-100 shadow-2xl backdrop-blur-md"
+              className="absolute bottom-full right-0 z-50 mb-2 max-h-64 w-28 overflow-y-auto rounded-lg border border-white/10 bg-zinc-950/95 py-1 text-sm text-slate-100 shadow-2xl backdrop-blur-md"
             >
               {PLAYBACK_RATES.map((rate) => {
                 const isActive = Math.abs(playbackRate - rate) < 0.001;
@@ -138,8 +145,9 @@ export function VideoPlaybackControls({
         </div>
         <button
           type="button"
-          title={isMuted ? t("videoPreview.unmute") : t("videoPreview.mute")}
+          title={`${isMuted ? t("videoPreview.unmute") : t("videoPreview.mute")} (M)`}
           aria-label={isMuted ? t("videoPreview.unmute") : t("videoPreview.mute")}
+          aria-keyshortcuts="M"
           onClick={onMuteToggle}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10"
         >
@@ -148,17 +156,19 @@ export function VideoPlaybackControls({
         <input
           type="range"
           aria-label={t("videoPreview.volume")}
+          title={t("videoPreview.volumeShortcuts")}
           min={0}
           max={1}
-          step={0.01}
+          step={0.05}
           value={isMuted ? 0 : volume}
           onChange={(event) => onVolumeChange(Number(event.currentTarget.value))}
           className="h-1.5 w-24 cursor-pointer accent-indigo-400"
         />
         <button
           type="button"
-          title={isFullscreen ? t("videoPreview.exitFullscreen") : t("videoPreview.fullscreen")}
+          title={`${isFullscreen ? t("videoPreview.exitFullscreen") : t("videoPreview.fullscreen")} (F / Esc)`}
           aria-label={isFullscreen ? t("videoPreview.exitFullscreen") : t("videoPreview.fullscreen")}
+          aria-keyshortcuts="F Escape"
           onClick={onFullscreenToggle}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10"
         >

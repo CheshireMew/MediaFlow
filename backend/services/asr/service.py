@@ -21,7 +21,9 @@ from backend.models.transcription_contracts import (
     TranscriptionEngine,
 )
 from backend.services.media_refs import create_media_ref
-from backend.utils.audio_processor import AudioProcessor
+from backend.services.asr.audio_preparation import AsrAudioPreparer
+from backend.services.audio_slicing import AudioSlicer
+from backend.services.video.media_prober import MediaProber
 from backend.utils.segment_refiner import SegmentRefiner
 from backend.utils.subtitle_writer import SubtitleWriter
 
@@ -30,6 +32,7 @@ from .core_strategies import CoreStrategies
 from .engine_executor import ASREngineExecutor
 from .model_manager import ModelManager
 from .workspace import create_segment_audio_path, create_transcription_work_dir
+from backend.services.task_assets import publish_subtitle_alias, task_output_path
 
 
 class ASRService:
@@ -60,6 +63,10 @@ class ASRService:
     def start_cli_prewarm(self, model_name: str = "base", device: str = "cpu") -> bool:
         return self._prewarm.start(model_name=model_name, device=device)
 
+    def close(self) -> None:
+        self._prewarm.stop()
+        self._model_manager.clear_loaded_model()
+
     @serialized_inference
     def transcribe(
         self,
@@ -89,12 +96,14 @@ class ASRService:
                 ),
             )
 
-        duration = self._audio_duration(audio_path)
         work_dir = create_transcription_work_dir(task_id)
         try:
-            prepared_audio_path = AudioProcessor.prepare_for_transcription(
+            media_info = MediaProber.probe_media(audio_path)
+            duration = media_info.duration
+            prepared_audio_path = AsrAudioPreparer.prepare_for_transcription(
                 audio_path,
                 work_dir / "input.flac",
+                media_info=media_info,
             )
         except Exception as error:
             shutil.rmtree(work_dir, ignore_errors=True)
@@ -196,16 +205,6 @@ class ASRService:
             return self._engines.transcribe_builtin(**{**kwargs, "device": "cpu"})
 
     @staticmethod
-    def _audio_duration(audio_path: str) -> float:
-        try:
-            duration = AudioProcessor.get_audio_duration(audio_path)
-            logger.info("Audio duration: {:.2f}s", duration)
-            return duration
-        except Exception as error:
-            logger.error("Failed to get audio duration: {}", error)
-            return 0.0
-
-    @staticmethod
     def _build_result(
         segments,
         *,
@@ -237,14 +236,19 @@ class ASRService:
         if progress_callback:
             progress_callback(95, "transcription_progress", {"percent": 100})
 
-        srt_path = SubtitleWriter.save_srt(normalized, audio_path)
+        from pathlib import Path
+
+        target = task_output_path(Path(audio_path).with_suffix(".srt"), task_id, "transcribe")
+        srt_path = SubtitleWriter.save_srt(normalized, str(target))
         subtitle_ref = create_media_ref(
             str(srt_path),
             "application/x-subrip",
             role="output",
+            source_path=audio_path,
         )
         if not srt_path or subtitle_ref is None:
             return TaskResult(success=False, error="Transcription output could not be referenced")
+        publish_subtitle_alias(srt_path)
 
         if progress_callback:
             progress_callback(100, "transcription_completed", {})
@@ -282,7 +286,7 @@ class ASRService:
         segment_id = str(uuid.uuid4())[:8]
         segment_path = create_segment_audio_path(segment_id)
         try:
-            AudioProcessor.extract_segment(audio_path, start, end, str(segment_path))
+            AudioSlicer.extract_segment(audio_path, start, end, str(segment_path))
             result = self.transcribe(
                 audio_path=str(segment_path),
                 model_name=model_name,

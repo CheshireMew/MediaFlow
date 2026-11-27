@@ -150,4 +150,19 @@ describe("useTranslatorFileLoader", () => {
     });
     expect(electronAPI.readFile).toHaveBeenCalledWith(translatedPath);
   });
+
+  test("autoloads the adjacent translation for a task-owned transcript", async () => {
+    const sourcePath = "E:/subs/.mediaflow-tasks/task-a/transcribe/demo.srt";
+    const translatedPath = "E:/subs/demo_ZH-CN.srt";
+    const electronAPI = (window as unknown as Window & { electronAPI: ElectronAPI }).electronAPI;
+    vi.mocked(electronAPI.readFile).mockImplementation(async (path: string) => {
+      if (path === sourcePath) return "1\n00:00:00,000 --> 00:00:01,000\nsource\n";
+      if (path === translatedPath) return "1\n00:00:00,000 --> 00:00:01,000\n译文\n";
+      return "";
+    });
+    const { result } = renderHook(() => useTranslatorFileLoader());
+    await act(async () => { await result.current.handleFileUpload({ path: sourcePath, name: "demo.srt" }); });
+    expect(useTranslatorStore.getState().targetSegments[0]?.text).toBe("译文");
+    expect(useTranslatorStore.getState().targetSubtitleRef?.path).toBe(translatedPath);
+  });
 });

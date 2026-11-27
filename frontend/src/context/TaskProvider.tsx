@@ -7,8 +7,9 @@ import { resetTaskSourceDiagnostics } from "./taskSources/diagnostics";
 import type { TaskSocketMessage } from "../hooks/tasks/useTaskStore";
 import { apiClient } from "../api/client";
 import { TaskStoreContext } from "./taskStoreContext";
+import { useTaskHistory } from "../hooks/tasks/useTaskHistory";
+import { TaskDetailsContext } from './taskDetailsContext';
 
-const ACTIVE_TASK_RECONCILE_INTERVAL_MS = 5000;
 const TERMINAL_TASK_STATUSES = new Set(["completed", "failed", "cancelled"]);
 
 type TaskProviderProps = { children: React.ReactNode; enabled?: boolean };
@@ -17,9 +18,9 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
   children,
   enabled = true,
 }) => {
-  const [remoteSnapshotReady, setRemoteSnapshotReady] = useState(false);
+  const [remoteSnapshotKey, setRemoteSnapshotKey] = useState<string | null>(null);
+  const remoteSnapshotReady = remoteSnapshotKey !== null;
   const {
-    tasks,
     store,
     applyMessage,
     addTask,
@@ -33,18 +34,7 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
           ...message,
           tasks: message.tasks.filter((task) => !TERMINAL_TASK_STATUSES.has(task.status)),
         });
-        setRemoteSnapshotReady(true);
-      } else if (
-        message.type === "update" &&
-        TERMINAL_TASK_STATUSES.has(message.task.status)
-      ) {
-        void apiClient
-          .getTaskStatus(message.task.id)
-          .then((task) => applyMessage({ type: "merge_one", task }))
-          .catch((error) => {
-            console.error(`Failed to load completed task ${message.task.id}:`, error);
-            applyMessage(message);
-          });
+        setRemoteSnapshotKey(`${message.stream_id}:${message.sequence}`);
       } else {
         applyMessage(message);
       }
@@ -52,7 +42,7 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
     [applyMessage],
   );
   const handleSocketDisconnected = useCallback(() => {
-    setRemoteSnapshotReady(false);
+    setRemoteSnapshotKey(null);
   }, []);
   const { connected: wsConnected } = useTaskSocket({
     onMessage: applySocketMessage,
@@ -61,16 +51,8 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
   });
   const connected = enabled && wsConnected;
   const remoteTasksReady = enabled && remoteSnapshotReady;
-  const tasksSettled = !enabled || remoteSnapshotReady;
-  const activeTaskKey = useMemo(
-    () =>
-      tasks
-        .filter((task) => isTaskActive(task))
-        .map((task) => task.id)
-        .sort()
-        .join("\u0000"),
-    [tasks],
-  );
+  const historyReady = useTaskHistory(enabled ? remoteSnapshotKey : null, store, applyMessage);
+  const tasksSettled = !enabled || (remoteSnapshotReady && historyReady);
 
   const pauseTask = useCallback(async (taskId: string) => {
     await apiClient.pauseTask(taskId);
@@ -106,75 +88,6 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
     resetTaskSourceDiagnostics();
   }, []);
 
-  useEffect(() => {
-    if (!enabled || !remoteSnapshotReady) {
-      return;
-    }
-
-    let cancelled = false;
-    void apiClient
-      .listTasks()
-      .then((historyTasks) => {
-        if (!cancelled) {
-          applyMessage({ type: "merge", tasks: historyTasks });
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load task history:", error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [applyMessage, enabled, remoteSnapshotReady]);
-
-  useEffect(() => {
-    if (!enabled || !remoteSnapshotReady || !activeTaskKey) {
-      return;
-    }
-
-    let cancelled = false;
-    const activeTaskIds = activeTaskKey.split("\u0000").filter(Boolean);
-
-    const reconcileActiveTasks = async () => {
-      try {
-        const taskResults = await Promise.all(
-          activeTaskIds.map(async (taskId) => {
-            try {
-              return await apiClient.getTaskStatus(taskId);
-            } catch (error) {
-              console.error(`Failed to reconcile task ${taskId}:`, error);
-              return null;
-            }
-          }),
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        taskResults.forEach((task) => {
-          if (task) {
-            applyMessage({ type: "merge_one", task });
-          }
-        });
-      } catch (error) {
-        console.error("Failed to reconcile active tasks:", error);
-      }
-    };
-
-    void reconcileActiveTasks();
-    const intervalId = setInterval(
-      () => void reconcileActiveTasks(),
-      ACTIVE_TASK_RECONCILE_INTERVAL_MS,
-    );
-
-    return () => {
-      cancelled = true;
-      clearInterval(intervalId);
-    };
-  }, [activeTaskKey, applyMessage, enabled, remoteSnapshotReady]);
-
   const actions = useMemo(() => ({
     pauseAllTasks,
     pauseTask,
@@ -198,7 +111,7 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
       React.createElement(
         TaskStoreContext.Provider,
         { value: store },
-        children,
+        React.createElement(TaskDetailsContext.Provider, { value: store }, children),
       ),
     ),
   );

@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
 import type { TaskStoreApi } from "../hooks/tasks/useTaskStore";
+import { useTaskDetailDemand } from './taskDetailsContext';
 
 export const TaskStoreContext = createContext<TaskStoreApi | null>(null);
 
 export function useTaskById(taskId: string | null | undefined) {
+  useTaskDetailDemand([taskId]);
   const store = useContext(TaskStoreContext);
   if (!store) {
     throw new Error("useTaskById must be used within a TaskProvider");

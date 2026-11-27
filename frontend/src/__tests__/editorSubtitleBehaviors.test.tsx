@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 import { act, render, renderHook } from "@testing-library/react";
 import { highlightSubtitleText } from "../components/editor/subtitleTextHighlight";
+import { ensureI18nNamespaces } from "../i18n";
 import {
   findTextMatches,
   replaceAllLiteral,
@@ -46,6 +47,11 @@ import {
 import { getSelectedTextForFindReplace } from "../hooks/editor/useEditorFindReplace";
 import { buildSuffixedOutputPath } from "../services/ui/generatedOutputPath";
 import { fixOverlaps } from "../utils/validation";
+
+beforeAll(async () => {
+  await Promise.all(["zh", "en"].map((language) =>
+    ensureI18nNamespaces(["editor", "synthesis"], language)));
+});
 
 describe("editor subtitle behaviors", () => {
   test("highlights repeated matches consistently", () => {

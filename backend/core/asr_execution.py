@@ -2,6 +2,7 @@
 import threading
 from contextlib import contextmanager
 from functools import wraps
+from backend.core.owned_work import check_work_control
 
 LONG_AUDIO_SECONDS = 900
 GPU_BATCH_SIZE = 4
@@ -13,6 +14,7 @@ INFERENCE_LOCK = threading.Lock()
 
 
 def check_control(progress_callback, state):
+    check_work_control()
     if progress_callback:
         checkpoint = getattr(progress_callback, "checkpoint", None)
         if callable(checkpoint):
@@ -39,6 +41,7 @@ def is_out_of_memory(error: Exception) -> bool:
 def inference_slot(model_name: str, progress_callback=None):
     waiting = False
     while not INFERENCE_LOCK.acquire(timeout=0.5):
+        check_work_control()
         if progress_callback and not waiting:
             progress_callback(0, "queued", {})
             waiting = True

@@ -5,6 +5,8 @@ import ffmpeg
 from loguru import logger
 
 from backend.config import settings
+from backend.utils.atomic_files import atomic_output
+from backend.utils.owned_process import iter_output, wait_process
 
 
 class FfmpegRunner:
@@ -15,32 +17,40 @@ class FfmpegRunner:
         else:
             logger.info("No audio stream detected; exporting synthesized video without audio")
 
-        out = ffmpeg.output(*output_streams, output_path, **output_kwargs)
-        out = out.global_args("-hide_banner", "-progress", "pipe:1").overwrite_output()
-        cmd_args = out.compile(cmd=settings.FFMPEG_PATH)
-        logger.info(f"FFmpeg CMD: {' '.join(cmd_args)}")
+        with atomic_output(output_path) as staged:
+            out = ffmpeg.output(*output_streams, str(staged), **output_kwargs)
+            out = out.global_args("-hide_banner", "-progress", "pipe:1").overwrite_output()
+            cmd_args = out.compile(cmd=settings.FFMPEG_PATH)
+            logger.info(f"FFmpeg CMD: {' '.join(cmd_args)}")
 
-        process = None
-        try:
-            process = subprocess.Popen(
-                cmd_args,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                universal_newlines=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            error_log = self._read_progress(process, duration, progress_callback)
-            process.wait()
-            if process.returncode != 0:
-                raise RuntimeError(
-                    f"FFmpeg failed with code {process.returncode}:\n" + "\n".join(error_log)
+            process = None
+            try:
+                process = subprocess.Popen(
+                    cmd_args,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    universal_newlines=True,
+                    encoding="utf-8",
+                    errors="replace",
                 )
-        except Exception as exc:
-            logger.error(f"FFmpeg execution failed: {exc}")
-            if process and process.poll() is None:
-                process.kill()
-            raise
+                error_log = self._read_progress(process, duration, progress_callback)
+                wait_process(process, checkpoint=getattr(progress_callback, "checkpoint", None))
+                if process.returncode != 0:
+                    raise RuntimeError(
+                        f"FFmpeg failed with code {process.returncode}:\n" + "\n".join(error_log)
+                    )
+                checkpoint = getattr(progress_callback, "checkpoint", None)
+                if callable(checkpoint):
+                    checkpoint()
+            except Exception as exc:
+                logger.error(f"FFmpeg execution failed: {exc}")
+                if process and process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                raise
+            finally:
+                if process and process.stdout:
+                    process.stdout.close()
 
     @staticmethod
     def _read_progress(process, duration, progress_callback):
@@ -49,7 +59,7 @@ class FfmpegRunner:
         current_speed = ""
         error_log = []
 
-        for line in process.stdout:
+        for line in iter_output(process, checkpoint=getattr(progress_callback, "checkpoint", None)):
             line = line.strip()
             if not line:
                 continue
@@ -73,7 +83,7 @@ class FfmpegRunner:
                     )
                     last_report = now
             elif line == "progress=end":
-                break
+                continue
             elif not line.startswith((
                 "frame=",
                 "fps=",

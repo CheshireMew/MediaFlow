@@ -98,6 +98,64 @@ def test_translation_client_factory_reuses_clients_and_closes_them(monkeypatch):
     assert [client.close_calls for client in created_clients] == [1, 1]
 
 
+def test_client_creation_closes_raw_client_if_structured_adapter_fails(monkeypatch):
+    from backend.services.llm_clients import create_llm_client
+    closed = []
+    raw = SimpleNamespace(close=lambda: closed.append(True))
+    monkeypatch.setattr(instructor, "patch", lambda _: (_ for _ in ()).throw(RuntimeError("adapter failed")))
+    with pytest.raises(RuntimeError, match="adapter failed"):
+        create_llm_client(SimpleNamespace(api_key="key", base_url="https://example.invalid"),
+                          client_factory=lambda **_: raw)
+    assert closed == [True]
+
+
+@pytest.mark.parametrize("intelligent", [False, True])
+@pytest.mark.parametrize("recover_from", ["exception", "raw"])
+def test_shared_structured_request_recovers_both_response_types(monkeypatch, intelligent, recover_from):
+    from unittest.mock import Mock
+
+    from backend.services.translator.structured_request import request_structured
+    from backend.services.translator.translation_models import (
+        IntelligentTranslationResponse,
+    )
+    model = IntelligentTranslationResponse if intelligent else TranslationResponse
+    response = model(segments=[{"text": "translated", "time_percentage": 1.0}]) if intelligent else model(segments=[])
+    create = Mock(side_effect=RuntimeError("malformed structured response"))
+    parser = SimpleNamespace(
+        recover_structured_response_from_exception=Mock(return_value=response if recover_from == "exception" else None),
+        request_raw_structured_response=Mock(return_value=response),
+    )
+    result = request_structured(client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+        model_name="model", messages=[], response_model=model, mode_label="mode",
+        temperature=0.7 if intelligent else 0.3, response_parser=parser)
+    assert result is response
+    assert create.call_args.kwargs["response_model"] is model
+    assert create.call_args.kwargs["temperature"] == (0.7 if intelligent else 0.3)
+    assert parser.request_raw_structured_response.call_count == (1 if recover_from == "raw" else 0)
+
+
+def test_shared_structured_request_rejects_a_recovery_that_finishes_after_cancellation():
+    from unittest.mock import Mock
+
+    from backend.services.translator.structured_request import request_structured
+    cancelled = []
+
+    def check():
+        if cancelled:
+            raise TaskCancelRequested("cancelled")
+
+    def recover(*_args, **_kwargs):
+        cancelled.append(True)
+        return TranslationResponse(segments=[])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=Mock(side_effect=RuntimeError("failure")))))
+    parser = SimpleNamespace(recover_structured_response_from_exception=lambda *_: None,
+                             request_raw_structured_response=recover)
+    with pytest.raises(TaskCancelRequested):
+        request_structured(client=client, model_name="model", messages=[], response_model=TranslationResponse,
+            mode_label="mode", temperature=0.3, response_parser=parser, cancel_check=check)
+
+
 def test_translate_segments_fails_immediately_when_batch_translation_cannot_fallback(monkeypatch):
     llm_translator = make_translator()
     segments = [
@@ -175,22 +233,27 @@ def test_translate_segments_parallel_batches_preserve_output_order(monkeypatch):
     assert peak_active_calls >= 2
 
 
-def test_translate_segments_parallel_batches_fail_fast_without_waiting_for_other_batches(monkeypatch):
+def test_translate_segments_parallel_failure_drains_already_started_batches(monkeypatch):
     llm_translator = make_translator()
     segments = [
         SubtitleSegment(id=str(i + 1), start=float(i), end=float(i + 1), text=f"line {i + 1}")
         for i in range(4)
     ]
 
+    second_started = threading.Event()
+    second_finished = threading.Event()
+
     def fake_translate_planned_batch(batch, target_language, mode, cancel_check=None):
         if batch.index == 1:
+            assert second_started.wait(1)
             raise ConnectionError("batch 1 failed")
+        second_started.set()
         time.sleep(0.4)
+        second_finished.set()
         return batch.segments
 
     monkeypatch.setattr(llm_translator, "_translate_planned_batch", fake_translate_planned_batch)
 
-    started = time.perf_counter()
     with pytest.raises(RuntimeError, match="Batch 1/2. Last error: batch 1 failed"):
         llm_translator.translate_segments(
             segments,
@@ -199,7 +262,7 @@ def test_translate_segments_parallel_batches_fail_fast_without_waiting_for_other
             max_concurrency=2,
         )
 
-    assert time.perf_counter() - started < 0.25
+    assert second_finished.is_set()
 
 
 def test_translate_segments_parallel_batches_respect_cancel_check(monkeypatch):
@@ -211,10 +274,14 @@ def test_translate_segments_parallel_batches_respect_cancel_check(monkeypatch):
 
     started_batch = threading.Event()
     cancel_checks = 0
+    started_batches = []
+    finished_batches = []
 
     def fake_translate_planned_batch(batch, target_language, mode, cancel_check=None):
+        started_batches.append(batch.index)
         started_batch.set()
         time.sleep(0.4)
+        finished_batches.append(batch.index)
         return batch.segments
 
     def cancel_check():
@@ -225,7 +292,6 @@ def test_translate_segments_parallel_batches_respect_cancel_check(monkeypatch):
 
     monkeypatch.setattr(llm_translator, "_translate_planned_batch", fake_translate_planned_batch)
 
-    started = time.perf_counter()
     with pytest.raises(TaskCancelRequested, match="Task cancelled by user"):
         llm_translator.translate_segments(
             segments,
@@ -235,7 +301,8 @@ def test_translate_segments_parallel_batches_respect_cancel_check(monkeypatch):
             cancel_check=cancel_check,
         )
 
-    assert time.perf_counter() - started < 0.25
+    assert started_batches
+    assert sorted(finished_batches) == sorted(started_batches)
 
 
 def test_validate_response_rejects_same_count_but_wrong_ids():
@@ -536,7 +603,8 @@ def test_translate_single_fallback_normalizes_casual_em_dash_for_chinese():
     assert result.segments[0].text == "而且，我从未遇到过任何人在我打电话时说“不”或挂断电话。"
 
 
-def test_translate_batch_struct_skips_cache_when_fallback_keeps_source(monkeypatch):
+@pytest.mark.parametrize("mode", ["standard", "proofread"])
+def test_translate_batch_struct_skips_cache_when_fallback_keeps_source(monkeypatch, mode):
     llm_translator = make_translator()
     segments = [
         SubtitleSegment(id="19", start=54.76, end=60.50, text="source line"),
@@ -564,14 +632,15 @@ def test_translate_batch_struct_skips_cache_when_fallback_keeps_source(monkeypat
     result = llm_translator._translate_batch_struct(
         segments=segments,
         target_language="SimplifiedChinese",
-        mode="standard",
+        mode=mode,
     )
 
     assert result == segments
     assert cache_put_calls == []
 
 
-def test_translate_batch_struct_normalizes_cached_chinese_text(monkeypatch):
+@pytest.mark.parametrize("mode", ["standard", "proofread"])
+def test_translate_batch_struct_normalizes_cached_chinese_text(monkeypatch, mode):
     llm_translator = make_translator()
     segments = [
         SubtitleSegment(id="19", start=54.76, end=60.50, text="source line"),
@@ -598,7 +667,7 @@ def test_translate_batch_struct_normalizes_cached_chinese_text(monkeypatch):
     result = llm_translator._translate_batch_struct(
         segments=segments,
         target_language="SimplifiedChinese",
-        mode="standard",
+        mode=mode,
     )
 
     assert result[0].text == "缓存，结果"
@@ -656,3 +725,28 @@ def test_intelligent_mode_recovers_broken_tool_call_json(monkeypatch):
 
     assert len(result) == 1
     assert result[0].text == '他说"不"。'
+
+
+def test_standard_and_proofread_reuse_their_own_cached_outputs(monkeypatch):
+    translator = make_translator()
+    client = SimpleNamespace()
+    monkeypatch.setattr(translator._client_factory, "get_client", lambda: (client, "model"))
+    cache, calls = {}, []
+    monkeypatch.setattr(translator._cache, "get", lambda *args, **kwargs: cache.get((args[3], kwargs["request_identity"])))
+
+    def put(*args, **kwargs):
+        cache[(args[3], kwargs["request_identity"])] = args[4]
+
+    def translate(*args, **kwargs):
+        label = args[6]
+        calls.append(label)
+        return TranslationOutcome(segments=[segment.model_copy(update={"text": label}) for segment in args[3]], cacheable=True)
+
+    monkeypatch.setattr(translator._cache, "put", put)
+    monkeypatch.setattr(translator, "_translate_with_correction", translate)
+    source = [SubtitleSegment(id="source-id", start=2.5, end=4.5, text="source")]
+    for mode, expected in [("standard", "Standard"), ("proofread", "Proofread")]:
+        for _ in range(2):
+            result = translator._translate_batch_struct(source, "English", mode)
+            assert result[0].model_dump() == {"id": "source-id", "start": 2.5, "end": 4.5, "text": expected}
+    assert calls == ["Standard", "Proofread"]

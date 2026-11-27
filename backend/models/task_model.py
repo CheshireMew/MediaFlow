@@ -56,6 +56,7 @@ class Task(SQLModel, table=True):
     cancelled: bool = Field(default=False)
     request_params: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     checkpoint: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
+    execution_spec: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

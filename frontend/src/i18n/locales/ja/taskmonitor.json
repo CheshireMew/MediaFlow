@@ -27,7 +27,7 @@
     "expand": { "tooltip": "実行詳細を表示" },
     "collapse": { "tooltip": "実行詳細を隠す" }
   },
-  "progress": { "label": "タスク進捗" },
+  "progress": { "label": "処理工程の進捗" },
   "trace": {
     "title": "実行トレース",
     "error": "エラー：{{error}}",
@@ -87,7 +87,6 @@
     "resumed": "タスクを再開しました",
     "already_running": "タスクはすでに実行中です",
     "already_active": "同じタスクがすでに処理中です",
-    "execution_spec_missing": "タスク実行設定がありません",
     "pipeline_starting": "処理フローを開始しています…",
     "pipeline_step_running": "ステップを実行中：{{step}}",
     "pipeline_step_failed": "ステップに失敗しました：{{step}}",

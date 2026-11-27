@@ -34,6 +34,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+let settingsOperations: Promise<unknown> = Promise.resolve();
+
+function serializeSettingsOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const next = settingsOperations.catch(() => {}).then(operation);
+  settingsOperations = next;
+  return next;
+}
+
 export function resolveUserSettings(settings: WireUserSettings): ResolvedUserSettings {
   return {
     llm_providers: (settings.llm_providers ?? []).map((provider) => ({
@@ -53,22 +61,22 @@ export function resolveUserSettings(settings: WireUserSettings): ResolvedUserSet
 
 export const settingsService = {
   getSettings(): Promise<ResolvedUserSettings> {
-    return apiClient.getSettings().then(resolveUserSettings);
+    return serializeSettingsOperation(() => apiClient.getSettings().then(resolveUserSettings));
   },
 
   updatePreferences(patch: UserPreferencesPatch): Promise<ResolvedUserSettings> {
-    return apiClient.updatePreferences(patch).then(resolveUserSettings);
+    return serializeSettingsOperation(() => apiClient.updatePreferences(patch).then(resolveUserSettings));
   },
 
   patchUiState(
     patch: UiStatePatch,
     options?: { keepalive?: boolean },
   ): Promise<ResolvedUserSettings> {
-    return apiClient.patchUiState(patch, options).then(resolveUserSettings);
+    return serializeSettingsOperation(() => apiClient.patchUiState(patch, options).then(resolveUserSettings));
   },
 
   setActiveProvider(providerId: string): Promise<ActiveProviderResponse> {
-    return apiClient.setActiveProvider(providerId);
+    return serializeSettingsOperation(() => apiClient.setActiveProvider(providerId));
   },
 
   testProviderConnection(
