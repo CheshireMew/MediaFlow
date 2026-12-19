@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import patch
+from yt_dlp.extractor.youtube import YoutubeIE, YoutubeTabIE
 
 from backend.services.analyzer import AnalyzerService
 from backend.services.cookie_manager import CookieManager
@@ -12,6 +13,37 @@ def make_analyzer() -> AnalyzerService:
         platform_factory=PlatformFactory(),
         cookie_manager=CookieManager(),
     )
+
+
+@pytest.mark.asyncio
+async def test_youtube_analysis_returns_details_without_streams_or_token_generation(monkeypatch):
+    def metadata_only(ie, url):
+        assert ie._configuration_arg("fetch_pot") == ["never"]
+        assert not ie.get_param("js_runtimes")
+        return {
+            "id": "K2OiWFYyP7Y", "title": "我的交易系統", "duration": 2829,
+            "uploader": "LEI", "formats": [],
+        }
+
+    monkeypatch.setattr(YoutubeIE, "_real_extract", metadata_only)
+    result = await make_analyzer().analyze("https://youtu.be/K2OiWFYyP7Y")
+    assert (result.type, result.title, result.duration) == ("single", "我的交易系統", 2829)
+
+
+@pytest.mark.asyncio
+async def test_youtube_playlist_keeps_items_without_resolving_each_video(monkeypatch):
+    def playlist(ie, url):
+        return ie.playlist_result([
+            ie.url_result(f"https://www.youtube.com/watch?v={video_id}", "Youtube", video_id, title)
+            for video_id, title in [("K2OiWFYyP7Y", "First"), ("rh6UC4TlNnU", "Second")]
+        ], "PL12345678901234567890123456789012", "Trading")
+
+    monkeypatch.setattr(YoutubeTabIE, "_real_extract", playlist)
+    with patch.object(YoutubeIE, "_real_extract", side_effect=AssertionError("unexpected video request")):
+        result = await make_analyzer().analyze("https://www.youtube.com/playlist?list=PL12345678901234567890123456789012")
+    assert result.type == "playlist"
+    assert [item.title for item in result.items] == ["First", "Second"]
+
 
 @pytest.mark.asyncio
 async def test_analyze_single_video():

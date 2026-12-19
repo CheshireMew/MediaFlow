@@ -245,7 +245,7 @@ class TaskStateStore:
             )
             task.progress = max(
                 float(task.progress or 0.0),
-                max(0.0, min(100.0, float(kwargs["progress"]))),
+                max(0.0, min(99.0, float(kwargs["progress"]))),
             )
             task.message_code = message_code
             task.message_params = message_params

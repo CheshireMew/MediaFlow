@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.api.v1.settings import create_router
+from backend.application.request_work import await_connected
 from backend.application.editor_service import EditorApplicationService
 from backend.application.settings_service import SettingsApplicationService
 from backend.core.container import ServiceContainer, Services
@@ -13,6 +14,7 @@ from backend.core.owned_work import OwnedWorkRegistry, check_work_control
 from backend.core.shutdown import ShutdownError
 from backend.core.ws_notifier import WebSocketNotifier
 from backend.models.editor_contracts import EditorPreviewMediaRequest
+from backend.models.application_errors import RequestDisconnectedError
 from backend.runtime.application_runtime import ApplicationRuntime
 from backend.runtime.backend_bootstrap import BackendBootstrap
 from backend.services.runtime_tools.downloads import download_with_resume
@@ -204,6 +206,39 @@ async def test_cancelled_tool_request_owns_and_cancels_the_physical_download(tmp
         await asyncio.wait_for(request, 2)
     assert closed.is_set() and len(reads) == 1
     assert not registry._active
+    await registry.close()
+
+
+async def test_disconnected_request_drains_owned_work_before_reporting_client_closure():
+    registry = OwnedWorkRegistry()
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+    detected = asyncio.Event()
+
+    def work():
+        started.set()
+        try:
+            assert release.wait(3)
+        finally:
+            finished.set()
+
+    async def disconnected():
+        if started.is_set():
+            detected.set()
+            return True
+        return False
+
+    request = asyncio.create_task(await_connected(disconnected, registry.run(work)))
+    try:
+        await asyncio.wait_for(detected.wait(), 2)
+        await asyncio.sleep(0)
+        assert not request.done()
+        assert registry._active
+    finally:
+        release.set()
+    with pytest.raises(RequestDisconnectedError) as failure:
+        await asyncio.wait_for(request, 2)
+    assert failure.value.code == "request_disconnected"
+    assert finished.is_set() and not registry._active
     await registry.close()
 
 

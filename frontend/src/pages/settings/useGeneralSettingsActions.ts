@@ -16,6 +16,8 @@ type UseGeneralSettingsActionsArgs = {
   showNotification: ShowSettingsNotification;
   t: TFunction<"settings">;
   updatePreferences: (patch: UserPreferencesPatch, successMessage?: string) => Promise<UserSettings | null>;
+  fasterWhisperCliPathInput: string;
+  setFasterWhisperCliPathInput: Dispatch<SetStateAction<string>>;
 };
 
 export function useGeneralSettingsActions({
@@ -25,6 +27,8 @@ export function useGeneralSettingsActions({
   showNotification,
   t,
   updatePreferences,
+  fasterWhisperCliPathInput,
+  setFasterWhisperCliPathInput,
 }: UseGeneralSettingsActionsArgs) {
   const [isUpdatingYtDlp, setIsUpdatingYtDlp] = useState(false);
   const [isInstallingFasterWhisperCli, setIsInstallingFasterWhisperCli] = useState(false);
@@ -56,6 +60,7 @@ export function useGeneralSettingsActions({
     });
     try {
       const result = await settingsService.installFasterWhisperCli();
+      setFasterWhisperCliPathInput(current => current === fasterWhisperCliPathInput ? result.cli_path : current);
       setFasterWhisperCliInstallProgress({
         progress: 100,
         message: t("general.cliInstallSuccess"),

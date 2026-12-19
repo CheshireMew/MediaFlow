@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import shutil
 import sys
@@ -40,7 +41,48 @@ def activate_youtube_packages() -> None:
         importlib.invalidate_caches()
 
 
-def youtube_options() -> dict:
+def prepare_provider_launcher(server: Path) -> Path:
+    """Keep the provider's version probe independent of its heavy JS imports."""
+    launcher = server.parent.parent / f"bgutil-launcher-{PROVIDER_VERSION}"
+    build = launcher / "build"
+    build.mkdir(parents=True, exist_ok=True)
+    (launcher / "package.json").write_text('{"type":"commonjs"}\n', encoding="utf-8")
+    package_file = json.dumps(str((server / "package.json").resolve()))
+    script_url = json.dumps((server / "build" / "generate_once.js").resolve().as_uri())
+    (build / "generate_once.js").write_text(
+        'if (process.argv.length === 3 && process.argv[2] === "--version") {\n'
+        f'  const metadata = JSON.parse(require("node:fs").readFileSync({package_file}, "utf8"));\n'
+        '  console.log(metadata.version);\n'
+        '} else {\n'
+        f'  import({script_url}).catch(error => {{\n'
+        '    console.error(error);\n'
+        '    process.exitCode = 1;\n'
+        '  });\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    return launcher
+
+
+def youtube_options(*, metadata_only: bool = False) -> dict:
+    if metadata_only:
+        # download=False still resolves streams by default. Link analysis only needs
+        # video details or playlist entries, so keep JS and token generation out of it.
+        return {
+            "cachedir": str(settings.CACHE_DIR / "yt-dlp"),
+            "js_runtimes": {},
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["default"],
+                    "fetch_pot": ["never"],
+                    "player_skip": ["js"],
+                    "skip": ["hls", "dash", "translated_subs"],
+                },
+            },
+            "socket_timeout": 10,
+            "extractor_retries": 1,
+        }
+
     activate_youtube_packages()
     root = youtube_tools_dir()
     opts: dict = {
@@ -48,9 +90,8 @@ def youtube_options() -> dict:
         # An in-app yt-dlp upgrade may require a newer EJS than the bundled copy.
         # yt-dlp checks the required version and caches the official matching scripts.
         "remote_components": {"ejs:github"},
-        # Match yt-dlp's new default: recent web players break EJS challenge
-        # solving on older compatible releases (yt-dlp/yt-dlp#18123).
-        "extractor_args": {"youtube": {"player_js_variant": ["tv"]}},
+        # Let yt-dlp choose a player variant compatible with the current player.
+        "extractor_args": {"youtube": {}},
     }
     runtimes = {}
     for name in ("deno", "node"):
@@ -62,8 +103,24 @@ def youtube_options() -> dict:
 
     server = root / f"bgutil-{PROVIDER_VERSION}" / "server"
     if (server / "build" / "generate_once.js").is_file() and "node" in runtimes:
-        # These are temporary playback attestations, not account cookies.
-        opts["extractor_args"]["youtube"]["player_client"] = ["mweb"]
-        opts["extractor_args"]["youtubepot-bgutilscript"] = {"server_home": [str(server)]}
+        # Keep the provider available without forcing every download through mweb.
+        launcher = root / f"bgutil-launcher-{PROVIDER_VERSION}"
+        provider_home = launcher if (launcher / "build" / "generate_once.js").is_file() else server
+        opts["extractor_args"]["youtubepot-bgutilscript"] = {"server_home": [str(provider_home)]}
         os.environ.setdefault("XDG_CACHE_HOME", str(settings.CACHE_DIR))
     return opts
+
+
+def youtube_playback_fallback(options: dict) -> dict | None:
+    """Try the installed mobile playback provider once if default clients failed."""
+    args = options.get("extractor_args", {})
+    youtube = args.get("youtube", {})
+    if "youtubepot-bgutilscript" not in args or youtube.get("player_client"):
+        return None
+    return {
+        **options,
+        "extractor_args": {
+            **args,
+            "youtube": {**youtube, "player_client": ["mweb"]},
+        },
+    }

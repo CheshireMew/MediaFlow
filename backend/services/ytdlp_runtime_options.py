@@ -23,6 +23,7 @@ class YtDlpRuntimeOptions:
         cookie_file: Optional[str] = None,
         logger_sink: Optional[Any] = None,
         include_referer: bool = False,
+        metadata_only: bool = False,
     ) -> dict[str, Any]:
         opts: dict[str, Any] = {
             "quiet": True,
@@ -35,7 +36,7 @@ class YtDlpRuntimeOptions:
         }
 
         if is_youtube_url(url):
-            opts.update(youtube_options())
+            opts.update(youtube_options(metadata_only=metadata_only))
 
         resolved_proxy = proxy or settings.DOWNLOADER_PROXY
         if resolved_proxy:

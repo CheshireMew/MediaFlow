@@ -23,6 +23,7 @@ import {
 import { toast } from "../../utils/toast";
 import { useShallow } from "zustand/react/shallow";
 import { captureTranslatorDocumentVersion } from "./translatorDocumentOperation";
+import { getTranslationTargetLanguageFromPath } from "../../services/domain";
 
 export function createTranslatorEditorNavigationPayload(params: {
   video: MediaReference | null;
@@ -39,26 +40,29 @@ export function useTranslatorOutputActions() {
   const {
     sourceFileRef,
     targetSubtitleRef,
-    targetLang,
-    mode,
+    resultLanguage,
+    resultMode,
     targetSegments,
     setTargetSubtitleRef,
   } = useTranslatorStore(useShallow((state) => ({
     sourceFileRef: state.sourceFileRef,
     targetSubtitleRef: state.targetSubtitleRef,
-    targetLang: state.targetLang,
-    mode: state.mode,
+    resultLanguage: state.resultLanguage,
+    resultMode: state.resultMode,
     targetSegments: state.targetSegments,
     setTargetSubtitleRef: state.setTargetSubtitleRef,
   })));
   const sourceFilePath = sourceFileRef?.path ?? null;
+  const language = resultLanguage ?? getTranslationTargetLanguageFromPath(targetSubtitleRef?.path);
+  const outputSuffix = resultMode === "proofread" ? "_PR"
+    : language ? getTranslatorOutputSuffix(language, resultMode ?? "standard") : "_translated";
 
   const exportSRT = useCallback(async () => {
     if (!sourceFilePath || !isDesktopRuntime()) return;
     const isCurrent = captureTranslatorDocumentVersion();
 
-    const suffix = getTranslatorOutputSuffix(targetLang, mode);
-    const defaultPath = buildTranslatorOutputPath(sourceFilePath, suffix);
+    const defaultPath = targetSubtitleRef?.path.toLowerCase().endsWith(".srt")
+      ? targetSubtitleRef.path : buildTranslatorOutputPath(sourceFilePath, outputSuffix);
 
     try {
       const savePath = await fileService.showSaveDialog({
@@ -95,7 +99,7 @@ export function useTranslatorOutputActions() {
       console.error(error);
       toast.error(t("feedback.exportFailed"));
     }
-  }, [mode, setTargetSubtitleRef, sourceFilePath, t, targetLang, targetSegments]);
+  }, [outputSuffix, setTargetSubtitleRef, sourceFilePath, t, targetSegments, targetSubtitleRef]);
 
   const handleOpenInEditor = useCallback(async () => {
     if (!sourceFilePath || targetSegments.length === 0 || !isDesktopRuntime()) {
@@ -106,8 +110,7 @@ export function useTranslatorOutputActions() {
     const videoPath = await findRelatedVideoForSubtitle(sourceFilePath, sourceFileRef?.source_path);
     if (!isCurrent()) return;
 
-    const suffix = getTranslatorOutputSuffix(targetLang, mode);
-    const fallbackTargetSrtPath = buildTranslatorOutputPath(sourceFilePath, suffix);
+    const fallbackTargetSrtPath = buildTranslatorOutputPath(sourceFilePath, outputSuffix);
     const existingSubtitle = targetSubtitleRef?.path.toLowerCase().endsWith(".srt") ? targetSubtitleRef : null;
     const targetSrtPath = existingSubtitle?.path ?? fallbackTargetSrtPath;
 
@@ -148,7 +151,7 @@ export function useTranslatorOutputActions() {
         subtitle: resolvedTargetSubtitleRef,
       }),
     );
-  }, [mode, setTargetSubtitleRef, sourceFilePath, sourceFileRef, t, targetLang, targetSegments, targetSubtitleRef]);
+  }, [outputSuffix, setTargetSubtitleRef, sourceFilePath, sourceFileRef, t, targetSegments, targetSubtitleRef]);
 
   return {
     exportSRT,

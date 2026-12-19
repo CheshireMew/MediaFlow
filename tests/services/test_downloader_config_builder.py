@@ -17,8 +17,7 @@ def test_config_builder_uses_custom_output_directory(tmp_path: Path):
     )
 
     assert Path(options["outtmpl"]).parent == tmp_path
-    assert Path(options["outtmpl"]).name.startswith("sample-video [")
-    assert options["outtmpl"].endswith("].%(ext)s")
+    assert Path(options["outtmpl"]).name == "sample-video.%(ext)s"
 
 
 def test_config_builder_applies_shared_ytdlp_runtime_options(tmp_path: Path):

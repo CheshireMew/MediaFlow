@@ -38,6 +38,10 @@ class DependencyUnavailableError(ApplicationError):
     status_code = 503
 
 
+class RequestDisconnectedError(ApplicationError):
+    status_code = 499
+
+
 class TaskConsistencyError(ApplicationError):
     status_code = 500
 

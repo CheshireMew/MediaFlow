@@ -5,9 +5,11 @@ import { TRANSLATION_TARGET_LANGUAGES } from "../domain/translationTargetLanguag
 export const RELATED_VIDEO_EXTENSIONS = getMediaExtensionsWithDot("video");
 
 export function stripTranslationLanguageSuffix(pathWithoutExtension: string): string {
-  for (const { suffix } of TRANSLATION_TARGET_LANGUAGES) {
-    if (pathWithoutExtension.endsWith(suffix)) {
-      return pathWithoutExtension.slice(0, -suffix.length);
+  const version = pathWithoutExtension.match(/ \(\d+\)$/)?.[0] ?? "";
+  const base = version ? pathWithoutExtension.slice(0, -version.length) : pathWithoutExtension;
+  for (const suffix of [...TRANSLATION_TARGET_LANGUAGES.map((language) => language.suffix), "_PR"]) {
+    if (base.endsWith(suffix)) {
+      return base.slice(0, -suffix.length) + version;
     }
   }
   return pathWithoutExtension;
@@ -25,6 +27,10 @@ export function buildRelatedVideoCandidatesForSubtitle(subtitlePath: string): st
   const candidates = RELATED_VIDEO_EXTENSIONS.map(
     (extension) => `${mediaStemPath}${extension}`,
   );
+  const unversionedStem = mediaStemPath.replace(/ \(\d+\)$/, "");
+  if (unversionedStem !== mediaStemPath) {
+    candidates.push(...RELATED_VIDEO_EXTENSIONS.map((extension) => `${unversionedStem}${extension}`));
+  }
 
   const managed = subtitlePath.replaceAll("\\", "/").match(/^(.*)\/\.mediaflow-tasks\/([^/]+)\/[^/]+\/([^/]+)$/);
   const taskCandidates: string[] = [];

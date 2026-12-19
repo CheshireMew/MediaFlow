@@ -235,7 +235,6 @@ describe("service media contract", () => {
           params: {
             url: "https://example.com/video",
             resolution: "1080",
-            output_dir: "D:/MediaFlow Downloads",
           },
         },
       ],

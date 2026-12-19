@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getTranslationTargetLanguageFromPath, isTranslationTargetLanguage } from "../services/domain";
 import type { SubtitleSegment } from "../types/task";
 import type {
   GlossaryTerm,
@@ -35,6 +36,7 @@ export interface TranslatorTaskResult {
   sourceSubtitleRef: MediaReference | null;
   targetSubtitleRef: MediaReference | null;
   mode: TranslatorExecutionMode;
+  language?: TranslationTargetLanguage | null;
 }
 
 export interface TranslatorState {
@@ -50,6 +52,7 @@ export interface TranslatorState {
   mode: TranslatorMode;
   activeMode: TranslatorExecutionMode | null;
   resultMode: TranslatorResultMode;
+  resultLanguage: TranslationTargetLanguage | null;
   taskId: string | null;
   submissionPhase: TranslatorSubmissionPhase;
   localError: string | null;
@@ -57,7 +60,9 @@ export interface TranslatorState {
 
   // Actions
   setSourceSegments: (segments: SubtitleSegment[]) => void;
-  setTargetSegments: (segments: SubtitleSegment[]) => void;
+  setTargetSegments: (segments: SubtitleSegment[], identity?: {
+    mode: TranslatorResultMode; language: TranslationTargetLanguage | null;
+  }) => void;
   updateTargetSegment: (index: number, text: string) => void;
   setGlossary: (terms: GlossaryTerm[]) => void;
   setSourceFileRef: (reference: MediaReference | null) => void;
@@ -82,6 +87,7 @@ type TranslatorSnapshot = Pick<
   | "sourceFileRef"
   | "targetSubtitleRef"
   | "resultMode"
+  | "resultLanguage"
   | "appliedTaskResult"
 >;
 
@@ -105,6 +111,8 @@ function normalizeTranslatorSnapshot(
     sourceFileRef,
     appliedTaskResult: typeof payload?.appliedTaskResult === "string" ? payload.appliedTaskResult : null,
     targetSubtitleRef,
+    resultLanguage: isTranslationTargetLanguage(payload?.resultLanguage)
+      ? payload.resultLanguage : getTranslationTargetLanguageFromPath(targetSubtitleRef?.path),
     resultMode:
       payload?.resultMode === "standard" ||
       payload?.resultMode === "intelligent" ||
@@ -133,6 +141,7 @@ function persistTranslatorSnapshot(state: TranslatorState) {
     state.sourceFileRef === lastPersistedTranslatorState.sourceFileRef &&
     state.targetSubtitleRef === lastPersistedTranslatorState.targetSubtitleRef &&
     state.resultMode === lastPersistedTranslatorState.resultMode &&
+    state.resultLanguage === lastPersistedTranslatorState.resultLanguage &&
     state.appliedTaskResult === lastPersistedTranslatorState.appliedTaskResult
   ) {
     return;
@@ -143,6 +152,7 @@ function persistTranslatorSnapshot(state: TranslatorState) {
     sourceFileRef: state.sourceFileRef,
     targetSubtitleRef: state.targetSubtitleRef,
     resultMode: state.resultMode,
+    resultLanguage: state.resultLanguage,
     appliedTaskResult: state.appliedTaskResult,
   } satisfies TranslatorSnapshot;
   lastPersistedTranslatorState = snapshot;
@@ -164,6 +174,7 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
       mode: initialTranslationPreferences.mode,
       activeMode: null,
       resultMode: initialTranslatorSnapshot.resultMode,
+      resultLanguage: initialTranslatorSnapshot.resultLanguage,
       taskId: null,
       submissionPhase: "idle",
       localError: null,
@@ -179,6 +190,8 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           targetSubtitleRef: sourceFileRef?.path === result.targetSubtitleRef?.path
             ? null : result.targetSubtitleRef,
           resultMode: result.mode,
+          resultLanguage: result.mode === "proofread" ? null
+            : result.language ?? getTranslationTargetLanguageFromPath(result.targetSubtitleRef?.path),
           taskId: result.taskId,
           activeMode: null,
           localError: null,
@@ -187,7 +200,9 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
       }),
       // Actions
       setSourceSegments: (segments) => set({ sourceSegments: segments }),
-      setTargetSegments: (segments) => set({ targetSegments: segments }),
+      setTargetSegments: (segments, identity) => set({ targetSegments: segments,
+        ...(identity ? { resultMode: identity.mode, resultLanguage: identity.language } : {}),
+      }),
 
       updateTargetSegment: (index, text) =>
         set((state) => {
@@ -195,7 +210,9 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           if (newSegments[index]) {
             newSegments[index] = { ...newSegments[index], text };
           }
-          return { targetSegments: newSegments };
+          return { targetSegments: newSegments,
+            ...(state.resultMode === null ? { resultMode: state.mode, resultLanguage: state.targetLang } : {}),
+          };
         }),
 
       setGlossary: (terms) => set({ glossary: terms }),
@@ -241,6 +258,7 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           localError: null,
           activeMode: null,
           resultMode: null,
+          resultLanguage: null,
           targetSubtitleRef: null,
           appliedTaskResult: null,
         }),
@@ -258,6 +276,7 @@ subscribeWorkspaceStateInitialized(() => {
     sourceFileRef: snapshot.sourceFileRef,
     targetSubtitleRef: snapshot.targetSubtitleRef,
     resultMode: snapshot.resultMode,
+    resultLanguage: snapshot.resultLanguage,
     appliedTaskResult: snapshot.appliedTaskResult,
   });
   lastPersistedTranslatorState = snapshot;

@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +23,7 @@ const requestedBackendPort = parseOptionalPort(
 );
 const defaultBackendPort = 8800;
 const readyFile = path.join(frontendRoot, "dist-electron", ".dev-build-ready");
+const execFileAsync = promisify(execFile);
 
 let stopping = false;
 let viteServer = null;
@@ -180,6 +182,16 @@ function stopOnProcessError(name, child) {
 }
 
 async function main() {
+  const python = resolveBackendPython();
+  try {
+    const { stdout } = await execFileAsync(python, [
+      "-c",
+      "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3, 11) else 1)",
+    ], { cwd: projectRoot, timeout: 10_000, windowsHide: true });
+    console.log(`[dev] backend Python ${stdout.trim()}: ${python}`);
+  } catch (error) {
+    throw new Error(`MediaFlow requires Python 3.11+. Check ${python} or set MEDIAFLOW_PYTHON. ${error.stdout?.trim() || error.message}`);
+  }
   await rm(readyFile, { force: true });
 
   const backendPort = await resolvePort({
@@ -223,7 +235,6 @@ async function main() {
       throw new Error(`Electron dev build exited before becoming ready with code ${buildExitCode}.`);
     }
   });
-  const python = resolveBackendPython();
   backendProcess = spawn(python, ["run.py"], {
     cwd: projectRoot,
     stdio: "inherit",

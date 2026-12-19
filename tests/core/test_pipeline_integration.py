@@ -1,4 +1,5 @@
 import pytest
+from pathlib import Path
 from unittest.mock import MagicMock, AsyncMock
 from backend.core.pipeline import PipelineRunner
 from backend.models.pipeline_contracts import DownloadParams, PipelineStepRequest, TranscribeParams, TranslateParams
@@ -13,6 +14,8 @@ from backend.application.pipeline_steps.download import DownloadStep
 from backend.application.pipeline_steps.registry import StepRegistry
 from backend.application.pipeline_steps.transcribe import TranscribeStep
 from backend.application.pipeline_steps.translate import TranslateStep
+
+pytestmark = pytest.mark.usefixtures("output_workspace")
 
 
 def _pipeline_runner(*, task_manager, downloader=None, asr=None, translator=None):
@@ -75,16 +78,17 @@ def _transcription_result(path: str, text: str) -> TaskResult:
     )
 
 @pytest.mark.asyncio
-async def test_pipeline_orchestration_flow():
+async def test_pipeline_orchestration_flow(tmp_path):
     downloader = MagicMock()
     asr = MagicMock()
     mock_tm = AsyncMock()
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
     runner = _pipeline_runner(task_manager=mock_tm, downloader=downloader, asr=asr)
 
-    downloader.download = AsyncMock(
-        return_value=_download_result("video", "/tmp/video.mp4", title="Test Video")
-    )
+    staged = tmp_path / "staged" / "video.mp4"
+    staged.parent.mkdir()
+    staged.write_bytes(b"completed video")
+    downloader.download = AsyncMock(return_value=_download_result("video", str(staged), title="Test Video"))
     asr.transcribe.return_value = _transcription_result(
         "/tmp/video.srt", "Transcribed Text"
     )
@@ -101,7 +105,7 @@ async def test_pipeline_orchestration_flow():
     downloader.download.assert_called_once()
     asr.transcribe.assert_called_once()
     call_args = asr.transcribe.call_args
-    assert call_args.kwargs["audio_path"] == "/tmp/video.mp4"
+    assert Path(call_args.kwargs["audio_path"]) == tmp_path / "video.mp4"
     assert call_args.kwargs["engine"] == "builtin"
 
     last_update = mock_tm.update_task.call_args_list[-1]
@@ -152,16 +156,17 @@ async def test_pipeline_transcribe_step_forwards_cli_engine():
     )
 
 @pytest.mark.asyncio
-async def test_pipeline_orchestration_with_audio_download():
+async def test_pipeline_orchestration_with_audio_download(tmp_path):
     downloader = MagicMock()
     asr = MagicMock()
     mock_tm = AsyncMock()
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
     runner = _pipeline_runner(task_manager=mock_tm, downloader=downloader, asr=asr)
 
-    downloader.download = AsyncMock(
-        return_value=_download_result("audio", "/tmp/audio.m4a", title="Test Audio")
-    )
+    staged = tmp_path / "staged" / "audio.m4a"
+    staged.parent.mkdir()
+    staged.write_bytes(b"completed audio")
+    downloader.download = AsyncMock(return_value=_download_result("audio", str(staged), title="Test Audio"))
     asr.transcribe.return_value = _transcription_result(
         "/tmp/audio.srt", "Transcribed Audio"
     )
@@ -180,7 +185,7 @@ async def test_pipeline_orchestration_with_audio_download():
     assert result["history"] == ["download", "transcribe"]
     asr.transcribe.assert_called_once()
     call_args = asr.transcribe.call_args
-    assert call_args.kwargs["audio_path"] == "/tmp/audio.m4a"
+    assert Path(call_args.kwargs["audio_path"]) == tmp_path / "audio.m4a"
 
     last_update = mock_tm.update_task.call_args_list[-1]
     assert last_update.kwargs["status"] == "completed"

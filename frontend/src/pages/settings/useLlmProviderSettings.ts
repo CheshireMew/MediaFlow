@@ -25,6 +25,7 @@ type UseLlmProviderSettingsArgs = {
   settings: UserSettings | null;
   setSettings: Dispatch<SetStateAction<UserSettings | null>>;
   showNotification: ShowSettingsNotification;
+  clearNotification: () => void;
   t: TFunction<"settings">;
 };
 
@@ -33,10 +34,15 @@ export function useLlmProviderSettings({
   settings,
   setSettings,
   showNotification,
+  clearNotification,
   t,
 }: UseLlmProviderSettingsArgs) {
   const confirmAction = useConfirmation();
-  const [openModal, setOpenModal] = useState(false);
+  const [openModal, setOpenModalState] = useState(false);
+  const setOpenModal = (open: boolean) => {
+    clearNotification();
+    setOpenModalState(open);
+  };
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [selectedProviderPreset, setSelectedProviderPreset] = useState<LLMProviderPresetKey>(
     DEFAULT_LLM_PROVIDER_PRESET_KEY,
@@ -52,6 +58,7 @@ export function useLlmProviderSettings({
 
   const handleSaveProvider = async () => {
     if (!settings) return;
+    clearNotification();
 
     const preset = getLlmProviderPreset(selectedProviderPreset);
     const normalizedProvider = {
@@ -207,6 +214,7 @@ export function useLlmProviderSettings({
   };
 
   const handleTestConnection = async () => {
+    clearNotification();
     const base_url = formData.base_url?.trim() || "";
     const api_key = formData.api_key?.trim() || "";
     const model = formData.model?.trim() || "";

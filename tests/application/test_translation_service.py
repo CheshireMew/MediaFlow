@@ -1,8 +1,11 @@
 from pathlib import Path
+import pytest
 
 from backend.application.translation_service import build_translation_task_result
 from backend.models.media_contracts import MediaReference
 from backend.models.subtitle_contracts import SubtitleSegment
+
+pytestmark = pytest.mark.usefixtures("output_workspace")
 
 
 def test_translation_keeps_adjacent_autoload_path_and_owned_results(tmp_path):
@@ -10,7 +13,7 @@ def test_translation_keeps_adjacent_autoload_path_and_owned_results(tmp_path):
     from backend.services.task_assets import task_output_path
 
     source = task_output_path(tmp_path / "demo.srt", "transcription", "transcribe")
-    source.parent.mkdir(parents=True)
+    source.parent.mkdir(parents=True, exist_ok=True)
     source.write_text("source transcript", encoding="utf-8")
     versions = []
     for task_id, text in (("first", "第一版"), ("second", "第二版")):
@@ -20,7 +23,7 @@ def test_translation_keeps_adjacent_autoload_path_and_owned_results(tmp_path):
             context_ref=create_media_ref(str(source), "application/x-subrip"), task_id=task_id,
         )
         versions.append(Path(result.artifacts[0].ref.path))
-        assert (tmp_path / "demo_ZH-CN.srt").read_text(encoding="utf-8") == versions[-1].read_text(encoding="utf-8")
+        assert versions[-1].parent == tmp_path
     assert versions[0] != versions[1]
     assert "第一版" in versions[0].read_text(encoding="utf-8")
     assert "第二版" in versions[1].read_text(encoding="utf-8")
@@ -58,7 +61,7 @@ def test_build_translation_task_result_emits_output_artifact(monkeypatch):
     assert result.artifacts[0].ref.role == "output"
 
 
-def test_build_translation_task_result_prefers_normalized_context_ref(monkeypatch):
+def test_build_translation_task_result_prefers_normalized_context_ref(monkeypatch, tmp_path):
     saved_path = Path("C:/tmp/demo_ZH-CN.srt")
     captured = {}
 
@@ -84,7 +87,7 @@ def test_build_translation_task_result_prefers_normalized_context_ref(monkeypatc
         ),
     )
 
-    assert captured["output_path"] == "C:\\canonical\\demo_ZH-CN.srt"
+    assert captured["output_path"] == str(tmp_path / "demo_ZH-CN.srt")
     assert result.artifacts[0].ref.path == str(saved_path)
 
 

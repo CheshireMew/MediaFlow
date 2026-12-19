@@ -30,6 +30,32 @@ def test_preview_progress_endpoint_streams_the_final_media_reference(isolated_ap
     assert events[-1]['result']['media_ref']['path'] == str(source)
 
 
+def test_disconnected_waveform_request_is_handled_without_server_exception(isolated_api_client, monkeypatch):
+    import asyncio
+    from starlette.requests import Request
+    from backend.application.editor_service import EditorApplicationService
+
+    finished = []
+
+    async def waveform(*_args, **_kwargs):
+        try:
+            await asyncio.Future()
+        finally:
+            finished.append(True)
+
+    async def disconnected(_self):
+        return True
+
+    monkeypatch.setattr(EditorApplicationService, "resolve_waveform", waveform)
+    monkeypatch.setattr(Request, "is_disconnected", disconnected)
+    response = isolated_api_client.post("/api/v1/editor/preview/media/waveform", json={
+        "video_ref": {"path": "E:/cancelled.mp4", "name": "cancelled.mp4"},
+    })
+    assert response.status_code == 499
+    assert response.json()["code"] == "request_disconnected"
+    assert finished == [True]
+
+
 @pytest.mark.parametrize(
     "retired_path",
     ["/api/v1/editor/synthesize", "/api/v1/editor/clips/export"],

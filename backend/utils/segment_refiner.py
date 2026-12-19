@@ -86,7 +86,10 @@ class SegmentRefiner:
         for segment in cleaned:
             duration = segment.end - segment.start
             unit_count = count_text_units(segment.text)
-            if merged and duration < 0.4 and unit_count < 3:
+            if (merged and duration < 0.4 and unit_count < 3
+                    and merged[-1].text.rstrip()[-1:] not in SENTENCE_END
+                    and 0 <= segment.start - merged[-1].end < 0.3
+                    and segment.end - merged[-1].start <= 6.5):
                 merged[-1].text = join_subtitle_text(merged[-1].text, segment.text)
                 merged[-1].end = segment.end
             else:
@@ -356,10 +359,6 @@ class SegmentRefiner:
                 combined_len = len(combined_text)
                 combined_duration = curr.end - prev.start
                 
-                # --- Classification ---
-                # A "Fragment" is a very short standalone utterance (e.g. "mistake.", "I do.")
-                is_fragment = len(curr.text) < 15 or len(curr.text.split()) < 3
-                
                 # A "Tiny Tail" is an extremely short suffix (e.g. 1-2 words), often just a trailing word
                 is_tiny_tail = len(curr.text) < 8 
                 
@@ -368,6 +367,10 @@ class SegmentRefiner:
                 
                 # --- Decision Logic ---
                 should_merge = False
+
+                if prev_ends_sentence or combined_duration > 6.5 or time_gap < 0:
+                    merged.append(curr)
+                    continue
                 
                 # Logic 1: Handle "Orphan Fragments" (The User's specific case)
                 # Scenario: "...making a grave" + "mistake."
@@ -378,12 +381,8 @@ class SegmentRefiner:
                     if combined_len <= 120 and time_gap < 2.0:
                         should_merge = True
                         
-                # Logic 2: Standard Flow Merge
-                # Merge if:
-                # 1. Fits in standard length
-                # 2. Not too much silence (gap < threshold)
-                # 3. Previous sentence didn't explicitly end (no punctuation) OR current is a fragment
-                elif not prev_ends_sentence:
+                # Only repair an unfinished sentence within the duration limit.
+                else:
                     if combined_len <= max_chars and time_gap < gap_threshold:
                         should_merge = True
                     # Sentence-level rescue: ASR often hard-wraps one sentence across
@@ -392,16 +391,10 @@ class SegmentRefiner:
                     elif (
                         looks_like_continuation
                         and combined_len <= 160
-                        and combined_duration <= 8.0
                         and time_gap < 1.2
                     ):
                         should_merge = True
                          
-                # Logic 3: Force Merge Fragments if very close
-                # If it's a fragment and there is almost NO silence (<0.3s), merge it even if prev had punctuation
-                elif is_fragment and time_gap < 0.3 and combined_len <= max_chars:
-                    should_merge = True
-
                 if should_merge:
                     # Execute Merge with smart separator
                     prev.text = join_subtitle_text(prev.text, curr.text)
@@ -460,8 +453,10 @@ class SegmentRefiner:
         if not segments:
             return []
 
-        merged = SegmentRefiner.merge_segments(segments)
-        balanced = SegmentRefiner.rebalance_segment_lengths(merged) if rebalance else merged
+        # These boundaries have already been chosen from words, punctuation and
+        # pauses. Joining them again undoes the ASR split (especially for CJK).
+        normalized = [segment.model_copy(deep=True) for segment in segments]
+        balanced = SegmentRefiner.rebalance_segment_lengths(normalized) if rebalance else normalized
         timed = SegmentRefiner.optimize_timing(balanced)
 
         for i, seg in enumerate(timed):

@@ -291,7 +291,7 @@ export const executionService = {
           ...step,
           params: omitUndefinedFields({
             ...downloadParams,
-            output_dir: settings?.default_download_path || undefined,
+            output_dir: undefined,
           }),
         };
       }),

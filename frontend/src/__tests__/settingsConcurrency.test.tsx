@@ -61,3 +61,29 @@ test("a stale initial read cannot overwrite a preference saved while the read wa
   await act(async () => { initial.resolve(original); await initial.promise; });
   expect(result.current.settings?.auto_execute_flow).toBe(true);
 });
+
+test("independent setting drafts survive unrelated saves and edits made after a save starts", async () => {
+  const original = createMockUserSettings({ smart_split_text_limit: 18, faster_whisper_cli_path: null });
+  vi.spyOn(settingsService, "getSettings").mockResolvedValue(original);
+  const pending = deferred<Awaited<ReturnType<typeof settingsService.updatePreferences>>>();
+  vi.spyOn(settingsService, "updatePreferences")
+    .mockResolvedValueOnce({ ...original, auto_execute_flow: true })
+    .mockReturnValueOnce(pending.promise);
+  const t = ((key: string) => key) as TFunction<"settings">;
+  const { result } = renderHook(() => useSettingsData("", t));
+  await act(async () => { await Promise.resolve(); });
+  act(() => {
+    result.current.setSmartSplitTextLimitInput("32");
+    result.current.setFasterWhisperCliPathInput("D:/Tools/new-whisper.exe");
+  });
+  await act(async () => { await result.current.updatePreferences({ auto_execute_flow: true }); });
+  expect(result.current.smartSplitTextLimitInput).toBe("32");
+  expect(result.current.fasterWhisperCliPathInput).toBe("D:/Tools/new-whisper.exe");
+  let save!: Promise<unknown>;
+  act(() => { save = result.current.updatePreferences({ smart_split_text_limit: 32 }); });
+  act(() => result.current.setSmartSplitTextLimitInput("18"));
+  await act(async () => { pending.resolve({ ...original, smart_split_text_limit: 32 }); await save; });
+  expect(result.current.settings?.smart_split_text_limit).toBe(32);
+  expect(result.current.smartSplitTextLimitInput).toBe("18");
+  expect(result.current.fasterWhisperCliPathInput).toBe("D:/Tools/new-whisper.exe");
+});

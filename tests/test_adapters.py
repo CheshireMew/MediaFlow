@@ -68,9 +68,9 @@ class TestFasterWhisperAdapter:
         assert "--max_comma_cent" in cmd
         assert "50" in cmd
         assert "--initial_prompt" in cmd
-        assert "None" in cmd
+        assert cmd[cmd.index("--initial_prompt") + 1] == "auto"
 
-    def test_build_command_disables_cli_default_initial_prompt(self, tmp_path):
+    def test_build_command_uses_cli_default_initial_prompt(self, tmp_path):
         audio = tmp_path / "test.wav"
         audio.touch()
 
@@ -85,7 +85,15 @@ class TestFasterWhisperAdapter:
         cmd = adapter.build_command(config)
 
         prompt_index = cmd.index("--initial_prompt")
-        assert cmd[prompt_index + 1] == "None"
+        assert cmd[prompt_index + 1] == "auto"
+
+    def test_build_command_preserves_explicit_prompt_opt_out(self, tmp_path):
+        audio = tmp_path / "test.wav"
+        audio.touch()
+        config = FasterWhisperConfig(audio_path=audio, output_dir=tmp_path / "out", model_dir=tmp_path,
+                                     initial_prompt="None")
+        cmd = FasterWhisperAdapter().build_command(config)
+        assert cmd[cmd.index("--initial_prompt") + 1] == "None"
 
     def test_build_command_passes_explicit_initial_prompt(self, tmp_path):
         audio = tmp_path / "test.wav"

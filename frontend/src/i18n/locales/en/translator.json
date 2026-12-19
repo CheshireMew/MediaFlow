@@ -2,6 +2,9 @@
   "title": "AI Translator",
   "subtitle": "Context-Aware • Glossary-Enforced",
   "glossary": {
+    "loading": "Loading glossary…",
+    "loadFailed": "Could not load the glossary. Please retry.",
+    "retry": "Retry",
     "button": "Glossary",
     "tooltip": "Glossary Manager",
     "panelTitle": "Glossary",

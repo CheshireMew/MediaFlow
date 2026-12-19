@@ -14,11 +14,7 @@ class PipelineRequestPreparer:
         changed = False
         for step in payload["steps"]:
             params = step["params"]
-            if (
-                step["step_name"] == "download"
-                and not params.get("output_dir")
-                and settings.default_download_path
-            ):
-                params["output_dir"] = settings.default_download_path
+            if step["step_name"] == "download" and params.get("output_dir") is not None:
+                params["output_dir"] = None
                 changed = True
         return PipelineRequest.model_validate(payload) if changed else request

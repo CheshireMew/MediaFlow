@@ -40,3 +40,9 @@ export function getTranslationTargetLanguageBySuffix(
   return TRANSLATION_TARGET_LANGUAGES.find((language) => language.suffix === suffix)
     ?.value ?? null;
 }
+
+export function getTranslationTargetLanguageFromPath(path?: string | null): TranslationTargetLanguage | null {
+  if (!path) return null;
+  const stem = path.replace(/\.(srt|vtt|ass|ssa)$/i, "").toUpperCase();
+  return TRANSLATION_TARGET_LANGUAGES.find(({ suffix }) => stem.endsWith(suffix.toUpperCase()))?.value ?? null;
+}

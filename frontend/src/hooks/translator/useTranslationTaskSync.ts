@@ -15,6 +15,7 @@ import {
   findActiveTranslationTask,
   getTranslationTaskMediaRefs,
   getTranslationTaskMode,
+  getTranslationTaskTargetLanguage,
   getTranslationTaskOutput,
   selectTaskById,
 } from "../tasks/taskSelectors";
@@ -86,6 +87,7 @@ export function useTranslationTaskSync({
       segments: output.segments,
       ...refs,
       mode: getTranslationTaskMode(task) ?? activeTaskModeRef.current,
+      language: getTranslationTaskTargetLanguage(task),
     });
     setExecutionMode("task_submission");
   }, [activeTaskModeRef, applyTaskResult, setActiveMode, setExecutionMode, setLocalError, setTaskId]);
@@ -181,4 +183,9 @@ export function useTranslationTaskSync({
     }
   }, [activeTaskModeRef, applyCompletedTask, tasksSettled, setActiveMode, setLocalError,
     setExecutionMode, setTaskId, taskId, tasks]);
+
+  // Do not expose an editable result while an active task is still being
+  // identified from the reconnect snapshot or its requested details.
+  return Boolean(sourceSegments?.length && (!tasksSettled || matchingActive ||
+    detailCandidate && ['pending', 'running', 'paused'].includes(detailCandidate.status)));
 }

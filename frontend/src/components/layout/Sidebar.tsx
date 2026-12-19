@@ -72,7 +72,7 @@ export function Sidebar() {
   ];
 
   return (
-    <aside className="w-24 shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] flex flex-col items-center py-4 h-full select-none z-50">
+    <aside className="w-20 shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] flex flex-col items-center py-4 h-full select-none z-50">
         {/* App Logo/Brand */}
         <div className="mb-5 cursor-default">
             <img src={mediaflowMark} alt="MediaFlow" className="w-10 h-10 rounded-xl" />

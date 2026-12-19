@@ -122,7 +122,7 @@ export const VideoExportDialog: React.FC<VideoExportDialogProps> = ({
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties & { WebkitAppRegion: 'no-drag' }}
         >
                 {/* Left: Settings Panel */}
-                <div className="z-10 flex w-[340px] shrink-0 flex-col border-r border-white/5 bg-[#161616] max-[900px]:max-h-[43%] max-[900px]:w-full max-[900px]:border-r-0 max-[900px]:border-b">
+                <div className="z-10 flex min-h-0 w-[340px] shrink-0 flex-col border-r border-white/5 bg-[#161616] max-[900px]:max-h-[43%] max-[900px]:w-full max-[900px]:border-r-0 max-[900px]:border-b">
                     <div className="p-6 pb-4 max-[900px]:p-4 max-[900px]:pb-3">
                         <h2 className="text-xl font-bold flex items-center gap-3 text-white tracking-tight">
                             <div className="p-2 bg-indigo-500/20 rounded-lg">
@@ -140,7 +140,7 @@ export const VideoExportDialog: React.FC<VideoExportDialogProps> = ({
                         )}
                     </div>
 
-                    <div className="custom-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto p-6 pt-0 max-[900px]:p-4 max-[900px]:pt-0">
+                    <div className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6 pt-0 max-[900px]:p-4 max-[900px]:pt-0">
                         <SubtitleStylePanel
                             style={style}
                             enabled={preferences.subtitleAvailable && preferences.subtitleEnabled}

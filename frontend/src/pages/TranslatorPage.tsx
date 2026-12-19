@@ -21,7 +21,11 @@ export const TranslatorPage = () => {
     const {
         sourceSegments,
         targetSegments,
+        resultLanguage,
+        resultMode,
         glossary,
+        glossaryLoading,
+        glossaryLoadFailed,
         sourceFileRef,
         targetSubtitleRef,
         targetLang,
@@ -31,6 +35,7 @@ export const TranslatorPage = () => {
         progress,
         taskError,
         isTranslating,
+        isResultReadOnly,
         updateTargetSegment,
         setTargetLang,
         setMode,
@@ -43,6 +48,7 @@ export const TranslatorPage = () => {
     } = useTranslator();
     const sourceFilePath = sourceFileRef?.path ?? null;
     const targetSubtitlePath = targetSubtitleRef?.path ?? null;
+    const resultLocked = isResultReadOnly || isTranslating || taskStatus === 'paused';
 
     const { t } = useTranslation('translator');
     
@@ -66,12 +72,12 @@ export const TranslatorPage = () => {
     // --- Glossary Handlers ---
     const handleAddTerm = async (source: string, target: string) => {
         await glossaryService.addTerm({ source, target });
-        refreshGlossary();
+        await refreshGlossary();
     };
     
     const handleDeleteTerm = async (id: string) => {
         await glossaryService.deleteTerm(id);
-        refreshGlossary();
+        await refreshGlossary();
     };
 
     return (
@@ -117,7 +123,7 @@ export const TranslatorPage = () => {
                          <ToolbarButton
                              onClick={proofreadSubtitle}
                              aria-label={t('buttons.proofread.label')}
-                             disabled={isTranslating || sourceSegments.length === 0}
+                             disabled={resultLocked || sourceSegments.length === 0}
                              icon={isTranslating && activeMode === 'proofread' ? Loader2 : Sparkles}
                              variant="success"
                              className={isTranslating && activeMode === 'proofread' ? '[&>svg]:animate-spin' : ''}
@@ -129,7 +135,7 @@ export const TranslatorPage = () => {
                          <ToolbarButton
                              onClick={startTranslation}
                              aria-label={t('buttons.translate.label')}
-                             disabled={isTranslating || sourceSegments.length === 0}
+                             disabled={resultLocked || sourceSegments.length === 0}
                              icon={isTranslating && activeMode !== 'proofread' ? Loader2 : Wand2}
                              variant="primary"
                              className={isTranslating && activeMode !== 'proofread' ? '[&>svg]:animate-spin' : ''}
@@ -184,6 +190,11 @@ export const TranslatorPage = () => {
                  <div className="flex-none px-4 py-3 border-b border-[var(--border-subtle)] flex flex-wrap justify-between items-center gap-3">
                      <div className="flex items-center gap-4">
                          <span className="text-xs font-medium text-slate-400 tabular-nums">{t('table.sourceHeader')} ({sourceSegments.length})</span>
+                         {targetSegments.length > 0 && (resultMode === 'proofread' || resultLanguage && resultLanguage !== targetLang) && (
+                             <span className="text-xs text-indigo-300">
+                                 {t('table.targetLabel')} · {resultMode === 'proofread' ? t('modes.proofread') : t(`languages.${resultLanguage}`)}
+                             </span>
+                         )}
                      </div>
                      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                          <div className="flex items-center gap-3">
@@ -232,6 +243,7 @@ export const TranslatorPage = () => {
                     onFileSelect={handleFileUpload}
                     sourceSubtitlePath={sourceFilePath}
                     targetSubtitlePath={targetSubtitlePath}
+                    readOnly={resultLocked}
                  />
                      
                  {/* Loading Overlay */}
@@ -251,6 +263,9 @@ export const TranslatorPage = () => {
                 isOpen={showGlossary} 
                 onClose={() => setShowGlossary(false)} 
                 glossary={glossary}
+                loading={glossaryLoading}
+                loadFailed={glossaryLoadFailed}
+                onRetry={refreshGlossary}
                 onAddTerm={handleAddTerm}
                 onDeleteTerm={handleDeleteTerm}
              />

@@ -17,6 +17,15 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture
+def output_workspace(tmp_path, monkeypatch):
+    from backend.config import settings
+    monkeypatch.setattr(settings, "WORKSPACE_DIR", tmp_path)
+    monkeypatch.setattr(settings, "USER_DATA_DIR", tmp_path / "state")
+    monkeypatch.setattr(settings, "TEMP_DIR", tmp_path / "temp")
+    return tmp_path
+
+
+@pytest.fixture
 def runtime_container():
     return ServiceContainer()
 

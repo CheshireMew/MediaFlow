@@ -60,7 +60,7 @@ export function PreviewActionBar({
         <Play size={18} fill="currentColor" className="ml-0.5" />
       </button>
 
-      <div className="flex-1 flex flex-col justify-center gap-1.5 pt-1">
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 pt-1">
         <input
           aria-label={t("preview.seek")}
           type="range"
@@ -86,7 +86,7 @@ export function PreviewActionBar({
 
       <div className="h-8 w-[1px] bg-white/5 mx-2" />
 
-      <div className="flex items-center gap-3 min-w-[260px] justify-end">
+      <div className="flex shrink-0 items-center justify-end gap-3">
         <button
           type="button"
           onClick={onExportClick}

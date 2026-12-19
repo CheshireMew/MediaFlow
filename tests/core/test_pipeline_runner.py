@@ -24,11 +24,13 @@ def test_pipeline_step_request_resolves_params_from_the_step_catalog():
     assert request.params.mode == "proofread"
 
 @pytest.mark.asyncio
-async def test_pipeline_runner_success():
+async def test_pipeline_runner_success(tmp_path):
     # Setup
     mock_tm = AsyncMock()
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
     mock_step = AsyncMock()
+    video = tmp_path / "video.mp4"
+    video.write_bytes(b"completed video")
     async def execute(ctx, _params, _task_id):
         ctx.publish_download(
             DownloadOutput(
@@ -41,7 +43,7 @@ async def test_pipeline_runner_success():
         )
         ctx.set_media(
             "video_ref",
-            MediaReference(path="/tmp/video.mp4", name="video.mp4"),
+            MediaReference(path=str(video), name="video.mp4"),
             kind="video",
         )
 
@@ -109,11 +111,13 @@ async def test_pipeline_runner_step_failure():
 
 
 @pytest.mark.asyncio
-async def test_pipeline_runner_resume_skips_steps_captured_by_the_checkpoint():
+async def test_pipeline_runner_resume_skips_steps_captured_by_the_checkpoint(tmp_path):
     mock_tm = AsyncMock()
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
     completed_download = AsyncMock()
     resumed_transcription = AsyncMock()
+    video = tmp_path / "video.mp4"
+    video.write_bytes(b"completed video")
 
     async def execute_transcription(ctx, _params, _task_id):
         subtitle = MediaReference(path="/tmp/video.srt", name="video.srt")
@@ -162,7 +166,7 @@ async def test_pipeline_runner_resume_skips_steps_captured_by_the_checkpoint():
     )
     context.set_media(
         "video_ref",
-        MediaReference(path="/tmp/video.mp4", name="video.mp4"),
+        MediaReference(path=str(video), name="video.mp4"),
         kind="video",
     )
     context.history.append("download")

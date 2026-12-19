@@ -73,7 +73,8 @@ def test_unrelated_or_later_dependencies_do_not_block_downloads(isolated_api_cli
             glossary.write_text("[]", encoding="utf-8")
         release.set()
         completed = wait_completed(client, response.json()["task_id"])
-        assert len(downloads) == 1 and downloads[0].read_bytes() == b"downloaded audio"
+        media = next(a for a in completed["result"]["artifacts"] if a["kind"] == "audio")
+        assert len(downloads) == 1 and Path(media["ref"]["path"]).read_bytes() == b"downloaded audio"
         if case == "unreadable_glossary":
             error = client.get("/api/v1/glossary/")
             assert error.status_code == 500 and error.json()["code"] == "glossary_read_failed"

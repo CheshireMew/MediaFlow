@@ -21,7 +21,7 @@ from backend.config import settings
 from backend.core.context import PipelineContext
 from backend.core.owned_work import OwnedWorkRegistry, check_work_control
 from backend.core.task_schema_migrations import _migrate_task_execution_spec_v11_to_v12
-from backend.models.application_errors import ConflictError, DependencyUnavailableError
+from backend.models.application_errors import ConflictError, DependencyUnavailableError, RequestDisconnectedError
 from backend.models.glossary_contracts import GlossaryTerm
 from backend.models.pipeline_contracts import PipelineRequest
 from backend.models.settings_contracts import LLMProvider
@@ -64,12 +64,12 @@ def ref(path):
     return {"path": str(path), "name": Path(path).name}
 
 
-def test_download_identity_includes_stable_source_and_format(tmp_path):
+def test_download_names_are_readable_and_tasks_isolate_staging(tmp_path):
     builder = YtDlpConfigBuilder(tmp_path, runtime_options=SimpleNamespace(build_base=lambda **_: {}))
     variants = [builder.build_media_download(url=url, filename="Same title", resolution=resolution, codec=codec)["outtmpl"]
                 for url, resolution, codec in [("https://x/a", "best", "best"), ("https://x/b", "best", "best"),
                                               ("https://x/a", "720", "best"), ("https://x/a", "best", "h264")]]
-    assert len(set(variants)) == 4
+    assert {Path(path).name for path in variants} == {"Same title.%(ext)s"}
 
 
 async def test_download_execution_resolves_a_fresh_direct_url_each_time(monkeypatch):
@@ -86,7 +86,7 @@ async def test_download_execution_resolves_a_fresh_direct_url_each_time(monkeypa
     assert [call.kwargs["url"] for call in perform.call_args_list] == ["https://cdn.invalid/first.mp4", "https://cdn.invalid/second.mp4"]
 
 
-async def test_download_resume_reuses_only_the_current_tasks_directory(tmp_path):
+async def test_download_resume_reuses_only_the_current_tasks_directory(tmp_path, output_workspace):
     roots = []
     async def download(url, **kwargs):
         directory = Path(kwargs["output_dir"])
@@ -98,11 +98,15 @@ async def test_download_resume_reuses_only_the_current_tasks_directory(tmp_path)
         return TaskResult(success=True, artifacts=[TaskArtifact(kind="video", role="output", ref=MediaReference(**ref(output)))],
             outputs=PipelineOutputs(download=DownloadOutput(id=kwargs["task_id"], title="same", duration=1, filename=output.name, source_url=url)))
     step = DownloadStep(downloader=SimpleNamespace(download=download), task_manager=SimpleNamespace())
+    outputs = []
     for task_id in ("first", "first", "second"):
-        await step.execute(PipelineContext(), {"url": "https://example.invalid/media", "output_dir": str(tmp_path)}, task_id)
-    assert roots[0] == roots[1] and roots[0] != roots[2]
-    assert (roots[0] / "same-title.mp4").read_text() == "first"
-    assert (roots[2] / "same-title.mp4").read_text() == "second"
+        ctx = PipelineContext()
+        await step.execute(ctx, {"url": "https://example.invalid/media", "output_dir": str(tmp_path)}, task_id)
+        outputs.append(Path(ctx.video_ref.path))
+    assert len(roots) == 2 and roots[0] != roots[1]
+    assert outputs[0] == outputs[1] and outputs[0] != outputs[2]
+    assert outputs[0].parent == outputs[2].parent == tmp_path
+    assert outputs[0].read_text() == "first" and outputs[2].read_text() == "second"
 
 
 async def test_input_snapshots_and_execution_settings_survive_database_reload(tmp_path, monkeypatch, repository):
@@ -148,7 +152,7 @@ def test_checkpoint_detects_changed_subtitle_with_same_size_and_timestamp(tmp_pa
         verify_execution_spec({"format": "mediaflow-execution-v1", "inputs": []}, {"artifact_identities": [identity]})
 
 
-async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_path):
+async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_path, output_workspace):
     alias = tmp_path / "chosen.mp4"
     work = OwnedWorkRegistry()
     manager = SimpleNamespace(work_registry=work, update_task=AsyncMock(), raise_if_control_requested=lambda _: None)
@@ -156,7 +160,7 @@ async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_pat
     def synthesize(**kwargs):
         target = Path(kwargs["output_path"])
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(target.parent.parent.name)
+        target.write_text(target.stem)
         return str(target)
 
     paths = []
@@ -168,7 +172,7 @@ async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_pat
     assert paths[0] != paths[1]
     assert paths[0].read_text() != paths[1].read_text()
     assert alias.read_text() == paths[1].read_text()
-    assert task_output_path(paths[0], "second", "synthesize") == paths[1]
+    assert task_output_path(alias, "second", "synthesize") == paths[1]
     request = PipelineRequest(steps=[{"step_name": "synthesize", "params": {"video_ref": ref(tmp_path / "in.mp4"),
                                                                                    "output_ref": ref(alias)}}])
     with pytest.raises(ConflictError) as error:
@@ -354,7 +358,7 @@ async def test_disconnect_cancels_and_drains_silent_real_child(monkeypatch):
     while not started.is_set():
         await asyncio.sleep(.01)
     disconnected.set()
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(RequestDisconnectedError):
         await asyncio.wait_for(request, 3)
     assert children[0].poll() is not None and not registry._active
     await registry.close()

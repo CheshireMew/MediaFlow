@@ -3,6 +3,7 @@ import type { TranslationOutput } from "../../types/generatedApi";
 import type { SubtitleSegment, Task } from "../../types/task";
 import type { TranscribeResult } from "../../types/transcriber";
 import type { TranslatorExecutionMode } from "../../stores/translatorStore";
+import { isTranslationTargetLanguage } from "../../services/domain";
 import type { DownloadHistoryItem } from "../../stores/downloaderStore";
 import { getTaskMediaRefs } from "../../services/ui/taskMedia";
 import {
@@ -27,7 +28,16 @@ export const getTranslationTaskMode = (task: Task): TranslatorExecutionMode | nu
   const rawMode = steps?.find((step) => step.step_name === "translate")?.params
     ? (steps.find((step) => step.step_name === "translate")?.params as { mode?: unknown }).mode
     : undefined;
-  return isTranslatorMode(rawMode) ? rawMode : null;
+  const mode = rawMode ?? task.result?.outputs?.translation?.mode;
+  return isTranslatorMode(mode) ? mode : null;
+};
+
+export const getTranslationTaskTargetLanguage = (task: Task) => {
+  const outputLanguage = task.result?.outputs?.translation?.language;
+  if (isTranslationTargetLanguage(outputLanguage)) return outputLanguage;
+  const step = task.request_params?.steps.find(step => step.step_name === "translate");
+  const requested = step?.step_name === "translate" ? step.params.target_language : null;
+  return isTranslationTargetLanguage(requested) ? requested : null;
 };
 
 export const getTranslationTaskOutput = (task: Task): TranslationOutput | null =>

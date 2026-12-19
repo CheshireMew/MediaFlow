@@ -136,7 +136,9 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
         if config.language and config.language != "auto":
             cmd.extend(["--language", config.language])
 
-        cmd.extend(["--initial_prompt", config.initial_prompt or "None"])
+        # The CLI's language-specific preset also supplies punctuation examples.
+        # An explicit "None" remains available to disable it intentionally.
+        cmd.extend(["--initial_prompt", config.initial_prompt or "auto"])
 
         return cmd
 

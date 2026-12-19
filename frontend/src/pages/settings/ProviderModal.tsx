@@ -6,6 +6,8 @@ import {
 } from "../../config/llmProviderPresets";
 import type { SettingsController, SettingsT } from "./settingsTypes";
 import { Dialog } from "../../components/ui/Dialog";
+import { Switch } from "../../components/ui/Switch";
+import { SettingsNotification } from "./SettingsNotification";
 
 type ProviderModalProps = {
   controller: SettingsController;
@@ -94,22 +96,11 @@ export function ProviderModal({ controller, t, cancelLabel }: ProviderModalProps
                   {deepSeekReasoningMode ? "deepseek-reasoner" : "deepseek-chat"}
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={deepSeekReasoningMode}
+              <Switch
+                checked={deepSeekReasoningMode}
                 aria-labelledby={reasoningLabelId}
-                onClick={() => setDeepSeekReasoning(!deepSeekReasoningMode)}
-                className={`relative h-6 w-11 rounded-full transition-colors ${
-                  deepSeekReasoningMode ? "bg-indigo-500" : "bg-white/10"
-                }`}
-              >
-                <span
-                  className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                    deepSeekReasoningMode ? "translate-x-5" : "translate-x-1"
-                  }`}
-                />
-              </button>
+                onCheckedChange={setDeepSeekReasoning}
+              />
             </div>
           )}
 
@@ -159,6 +150,8 @@ export function ProviderModal({ controller, t, cancelLabel }: ProviderModalProps
             />
           </div>
         </div>
+
+        {controller.notification && <SettingsNotification notification={controller.notification} inline onDismiss={controller.clearNotification} />}
 
         <div className="shrink-0 px-6 py-4 bg-white/[0.02] border-t border-white/5 flex flex-wrap justify-end gap-3">
           <button

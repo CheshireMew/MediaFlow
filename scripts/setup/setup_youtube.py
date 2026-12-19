@@ -16,7 +16,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from backend.services.youtube_runtime import PROVIDER_VERSION, youtube_tools_dir  # noqa: E402
+from backend.services.youtube_runtime import (  # noqa: E402
+    PROVIDER_VERSION,
+    prepare_provider_launcher,
+    youtube_tools_dir,
+)
 from backend.config import settings  # noqa: E402
 
 
@@ -86,10 +90,12 @@ def main() -> None:
         subprocess.run(
             [node, "node_modules/typescript/bin/tsc"], cwd=server, env=env, check=True
         )
+    launcher = prepare_provider_launcher(server)
     actual = subprocess.check_output(
-        [node, str(server / "build" / "generate_once.js"), "--version"],
+        [node, str(launcher / "build" / "generate_once.js"), "--version"],
         env=env,
         text=True,
+        timeout=15,
     ).strip()
     if actual != PROVIDER_VERSION:
         raise RuntimeError(f"Provider version mismatch: {actual}")

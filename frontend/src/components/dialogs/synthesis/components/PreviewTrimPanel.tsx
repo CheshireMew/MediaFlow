@@ -23,7 +23,7 @@ export function PreviewTrimPanel({
   const displayedTrimEnd = trimEnd > 0 ? trimEnd : automaticRange?.end ?? 0;
 
   return (
-    <div className="bg-[#1a1a1a] border-b border-white/5 px-6 py-3 flex items-center gap-6 animate-in slide-in-from-top-2 duration-200">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/5 bg-[#1a1a1a] px-6 py-3 animate-in slide-in-from-top-2 duration-200">
       <div className="flex items-center gap-3 text-xs">
         <label htmlFor={trimStartId} className="text-slate-400 font-medium w-8">{t("preview.trimStart")}</label>
         <div className="flex items-center gap-1">

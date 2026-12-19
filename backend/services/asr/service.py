@@ -32,7 +32,7 @@ from .core_strategies import CoreStrategies
 from .engine_executor import ASREngineExecutor
 from .model_manager import ModelManager
 from .workspace import create_segment_audio_path, create_transcription_work_dir
-from backend.services.task_assets import publish_subtitle_alias, task_output_path
+from backend.services.task_assets import task_output_path
 
 
 class ASRService:
@@ -178,6 +178,17 @@ class ASRService:
             reason="real transcription is starting",
             progress_callback=progress_callback,
         )
+        if language in {None, "auto"} and (not initial_prompt or initial_prompt == "auto"):
+            try:
+                detected = self._model_manager.detect_language(str(audio_path), model_name, device, duration)
+                if isinstance(detected, str):
+                    language = detected
+            except TaskControlRequested:
+                raise
+            except Exception as error:
+                # Silence or inconclusive speech must not fail a transcription.
+                # The CLI can still use its own automatic language detection.
+                logger.warning("Initial ASR language detection unavailable: {}", error)
         config = FasterWhisperConfig(
             audio_path=audio_path,
             output_dir=work_dir,
@@ -248,7 +259,6 @@ class ASRService:
         )
         if not srt_path or subtitle_ref is None:
             return TaskResult(success=False, error="Transcription output could not be referenced")
-        publish_subtitle_alias(srt_path)
 
         if progress_callback:
             progress_callback(100, "transcription_completed", {})

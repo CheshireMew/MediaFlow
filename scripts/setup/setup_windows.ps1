@@ -22,21 +22,40 @@ function Invoke-NativeCommand($Command, [object[]]$Arguments) {
 }
 
 function Get-PythonCommand {
+    if ($env:MEDIAFLOW_PYTHON) {
+        Assert-PythonVersion $env:MEDIAFLOW_PYTHON
+        return $env:MEDIAFLOW_PYTHON
+    }
+
+    # PATH may still point to Python 3.10 after a newer Python is installed.
+    $candidates = @()
+    if (Test-Path 'D:\Tools') {
+        $candidates += Get-ChildItem 'D:\Tools' -Directory -Filter 'Python3*' |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'python.exe' }
+    }
     $python = Get-Command python -ErrorAction SilentlyContinue
     if ($python) {
-        return $python.Source
+        $candidates += $python.Source
     }
-
     $py = Get-Command py -ErrorAction SilentlyContinue
     if ($py) {
-        return $py.Source
+        $candidates += $py.Source
+    }
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        try {
+            Assert-PythonVersion $candidate
+            return $candidate
+        } catch {
+            continue
+        }
     }
 
-    throw "Python 3.10+ was not found. Install Python first, then rerun setup.bat."
+    throw "Python 3.11+ was not found. Install Python 3.12+ or set MEDIAFLOW_PYTHON, then rerun setup.bat."
 }
 
 function Assert-PythonVersion($PythonCommand) {
-    Invoke-NativeCommand $PythonCommand @('-c', 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)')
+    Invoke-NativeCommand $PythonCommand @('-c', 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)')
 }
 
 function Enable-ChinaMirrors {
@@ -67,6 +86,7 @@ Invoke-Step "Creating Python virtual environment" {
     if (-not (Test-Path $venvPython)) {
         Invoke-NativeCommand (Get-PythonCommand) @('-m', 'venv', (Join-Path $root '.venv'))
     }
+    Assert-PythonVersion $venvPython
     Invoke-NativeCommand $venvPython @('--version')
 }
 

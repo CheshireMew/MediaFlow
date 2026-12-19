@@ -8,7 +8,7 @@ import type { CropState } from "../hooks/useCrop";
 import { usePreviewDrag } from "../hooks/usePreviewDrag";
 import { usePreviewFrameMetrics } from "../hooks/usePreviewFrameMetrics";
 import { usePreviewMediaState } from "../hooks/usePreviewMediaState";
-import { resolvePreviewViewportMetrics } from "../../../../services/domain";
+import { resolveContainedViewportFrame, resolvePreviewViewportMetrics } from "../../../../services/domain";
 import { CropOverlay } from "./CropOverlay";
 import { PreviewMediaElement } from "./PreviewMediaElement";
 import {
@@ -71,6 +71,7 @@ export const VideoPreview: React.FC<Props> = ({
   actionLabel,
 }) => {
   const frameRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const outputViewportRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation("synthesis");
   const [isTrimOpen, setIsTrimOpen] = useState(false);
@@ -80,6 +81,7 @@ export const VideoPreview: React.FC<Props> = ({
     setVideoSize,
   });
   const outputViewportSize = usePreviewFrameMetrics(outputViewportRef, mediaUrl);
+  const stageSize = usePreviewFrameMetrics(stageRef, mediaUrl);
   const { dragging, startDrag, startSubtitleDrag } = usePreviewDrag({
     viewportRef: outputViewportRef,
     setWmPos: watermark.setWmPos,
@@ -101,6 +103,11 @@ export const VideoPreview: React.FC<Props> = ({
     sourceWidth: effectiveVideoSize.w,
     sourceHeight: effectiveVideoSize.h,
     crop: crop.isEnabled ? crop.crop : null,
+  });
+  const frameSize = resolveContainedViewportFrame({
+    containerWidth: stageSize.width,
+    containerHeight: stageSize.height,
+    aspectRatio: sourceViewportMetrics.aspectRatio,
   });
   const togglePreviewPlayback = useCallback(() => {
     if (dragging || mediaState.hasError || !frameReady) {
@@ -163,7 +170,7 @@ export const VideoPreview: React.FC<Props> = ({
   }, [onTimeUpdate, previewRange]);
 
   return (
-    <div className="flex-1 flex flex-col bg-[#050505] relative min-w-0">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#050505]">
       <PreviewToolbar
         output={output}
         crop={crop}
@@ -183,7 +190,8 @@ export const VideoPreview: React.FC<Props> = ({
         />
       )}
 
-      <div className="flex-1 relative flex items-center justify-center bg-[url('/grid.svg')] bg-repeat opacity-100 overflow-hidden p-8">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-[url('/grid.svg')] bg-repeat p-4 sm:p-8">
+       <div ref={stageRef} className="flex h-full w-full min-w-0 items-center justify-center">
         {mediaUrl ? (
           <div
             ref={frameRef}
@@ -194,13 +202,8 @@ export const VideoPreview: React.FC<Props> = ({
             onKeyDown={handlePreviewFrameKeyDown}
             className="relative shadow-2xl shadow-black/50 border border-white/10 bg-black rounded-lg overflow-hidden ring-1 ring-white/5 max-w-full max-h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/70"
             style={{
-              aspectRatio: `${sourceViewportMetrics.aspectRatio}`,
-              width:
-                effectiveVideoSize.w > 0 && effectiveVideoSize.h > 0
-                  ? "min(100%, calc((100vh - 240px) * var(--preview-aspect)))"
-                  : undefined,
-              height: "auto",
-              ["--preview-aspect" as string]: `${sourceViewportMetrics.aspectRatio}`,
+              width: frameSize.width > 0 ? `${frameSize.width}px` : "100%",
+              height: frameSize.height > 0 ? `${frameSize.height}px` : "100%",
             }}
           >
             <PreviewMediaElement
@@ -282,6 +285,7 @@ export const VideoPreview: React.FC<Props> = ({
         )}
       </div>
 
+       </div>
       <PreviewActionBar
         videoRef={videoRef}
         currentTime={currentTime}

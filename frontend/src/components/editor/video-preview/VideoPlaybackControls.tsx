@@ -10,7 +10,6 @@ function formatRate(rate: number, normalLabel: string) {
 }
 
 export function VideoPlaybackControls({
-  width,
   currentTime,
   duration,
   playbackRate,
@@ -25,7 +24,6 @@ export function VideoPlaybackControls({
   onMuteToggle,
   onFullscreenToggle,
 }: {
-  width: number;
   currentTime: number;
   duration: number;
   playbackRate: number;
@@ -68,23 +66,8 @@ export function VideoPlaybackControls({
 
   return (
     <div
-      className="mx-auto mt-1 shrink-0 rounded-lg border border-white/[0.07] bg-black/80 px-4 py-1 shadow-lg"
-      style={{ width: width > 0 ? `${width}px` : "100%", maxWidth: "100%" }}
+      className="mt-1 w-full min-w-0 shrink-0 rounded-lg border border-white/[0.07] bg-black/80 px-3 py-2 shadow-lg"
     >
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          title={`${isPlaying ? t("videoPreview.pause") : t("videoPreview.play")} (Space / K)`}
-          aria-label={isPlaying ? t("videoPreview.pause") : t("videoPreview.play")}
-          aria-keyshortcuts="Space K"
-          onClick={onPlayPause}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10"
-        >
-          {isPlaying ? <Pause size={17} /> : <Play size={17} />}
-        </button>
-        <span className="w-28 shrink-0 text-xs font-semibold tabular-nums text-slate-200">
-          {formatMediaPlaybackTime(currentTime)} / {formatMediaPlaybackTime(duration)}
-        </span>
         <input
           type="range"
           data-playback-seek
@@ -97,8 +80,25 @@ export function VideoPlaybackControls({
           value={Math.min(currentTime, duration || currentTime)}
           disabled={!duration}
           onChange={(event) => onSeek(Number(event.currentTarget.value))}
-          className="h-1.5 min-w-0 flex-1 cursor-pointer accent-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+          className="mb-2 block h-1.5 w-full cursor-pointer accent-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
         />
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+       <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          title={`${isPlaying ? t("videoPreview.pause") : t("videoPreview.play")} (Space / K)`}
+          aria-label={isPlaying ? t("videoPreview.pause") : t("videoPreview.play")}
+          aria-keyshortcuts="Space K"
+          onClick={onPlayPause}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10"
+        >
+          {isPlaying ? <Pause size={17} /> : <Play size={17} />}
+        </button>
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-200">
+          {formatMediaPlaybackTime(currentTime)} / {formatMediaPlaybackTime(duration)}
+        </span>
+       </div>
+       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <div ref={rateMenuRef} className="relative z-30 shrink-0">
           <button
             type="button"
@@ -162,7 +162,7 @@ export function VideoPlaybackControls({
           step={0.05}
           value={isMuted ? 0 : volume}
           onChange={(event) => onVolumeChange(Number(event.currentTarget.value))}
-          className="h-1.5 w-24 cursor-pointer accent-indigo-400"
+          className="h-1.5 w-20 cursor-pointer accent-indigo-400"
         />
         <button
           type="button"
@@ -174,6 +174,7 @@ export function VideoPlaybackControls({
         >
           {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
+       </div>
       </div>
     </div>
   );

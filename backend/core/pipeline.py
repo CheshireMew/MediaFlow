@@ -36,7 +36,7 @@ class PipelineRunner:
             if task_id:
                 await runtime.update(
                     cancelled=False,
-                    progress=(start_step_index / len(steps)) * 100.0,
+                    progress=min(99.0, (start_step_index / len(steps)) * 100.0),
                     message_code="pipeline_starting",
                     message_params={"completed_steps": start_step_index, "total_steps": len(steps)},
                 )
@@ -95,7 +95,7 @@ class PipelineRunner:
                                 and (id(item) not in previous_artifacts or Path(item.ref.path).is_file())
                             ])
                         await runtime.update(
-                            progress=((i + 1) / len(steps)) * 100.0,
+                            progress=min(99.0, ((i + 1) / len(steps)) * 100.0),
                             checkpoint=checkpoint_payload,
                         )
                         checkpoint = checkpoint_payload
@@ -118,6 +118,13 @@ class PipelineRunner:
 
             try:
                 ctx.require_step_outputs([step.step_name for step in steps])
+                if any(step.step_name == "download" for step in steps):
+                    from pathlib import Path
+                    for artifact in ctx.artifacts:
+                        if artifact.role == "output" and artifact.producer_step == "download":
+                            path = Path(artifact.ref.path)
+                            if not path.is_file() or path.stat().st_size <= 0:
+                                raise RuntimeError(f"Downloaded output is missing or empty: {path}")
                 task_result = TaskResult(
                     success=True,
                     artifacts=[

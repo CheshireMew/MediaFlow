@@ -48,6 +48,7 @@ describe("useTranslatorOutputActions", () => {
       mode: "standard",
       activeMode: null,
       resultMode: "standard",
+      resultLanguage: "SimplifiedChinese",
       taskId: null,
       submissionPhase: "idle",
       localError: null,
@@ -62,6 +63,31 @@ describe("useTranslatorOutputActions", () => {
       }),
       writeFile: vi.fn().mockResolvedValue(undefined),
     });
+  });
+
+  it("exports the current result's language after the next translation options change", async () => {
+    useTranslatorStore.setState({ targetSubtitleRef: null, targetLang: "Japanese", mode: "intelligent" });
+    const electronApi = installElectronMock({ showSaveDialog: vi.fn().mockResolvedValue({ canceled: true }) });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    await act(async () => result.current.exportSRT());
+    expect(electronApi.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "E:/subs/demo_ZH-CN.srt" }));
+  });
+
+  it("keeps proofread output separate from the selected translation mode", async () => {
+    useTranslatorStore.setState({ targetSubtitleRef: null, resultMode: "proofread", resultLanguage: null,
+      mode: "standard", targetLang: "Japanese" });
+    const electronApi = installElectronMock({ showSaveDialog: vi.fn().mockResolvedValue({ canceled: true }) });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    await act(async () => result.current.exportSRT());
+    expect(electronApi.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "E:/subs/demo_PR.srt" }));
+  });
+
+  it("does not invent a language for a legacy result without language metadata", async () => {
+    useTranslatorStore.setState({ targetSubtitleRef: null, resultMode: "standard", resultLanguage: null, targetLang: "Japanese" });
+    const electronApi = installElectronMock({ showSaveDialog: vi.fn().mockResolvedValue({ canceled: true }) });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    await act(async () => result.current.exportSRT());
+    expect(electronApi.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "E:/subs/demo_translated.srt" }));
   });
 
   it("prefers target subtitle ref when navigating to editor", async () => {

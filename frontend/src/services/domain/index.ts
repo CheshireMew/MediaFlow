@@ -10,6 +10,7 @@ export {
   DEFAULT_TRANSLATION_TARGET_LANGUAGE,
   TRANSLATION_TARGET_LANGUAGES,
   getTranslationTargetLanguageBySuffix,
+  getTranslationTargetLanguageFromPath,
   getTranslationTargetLanguageSuffix,
   isTranslationTargetLanguage,
   normalizeTranslationTargetLanguage,
