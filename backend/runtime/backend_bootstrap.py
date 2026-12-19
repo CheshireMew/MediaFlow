@@ -16,7 +16,7 @@ def _create_fastapi_app(dependencies):
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
     from starlette.exceptions import HTTPException as StarletteHTTPException
-    from backend.models.application_errors import ApiErrorResponse, ApplicationError
+    from backend.models.application_errors import ApiErrorResponse, ApplicationError, RequestDisconnectedError
     from backend.api.v1 import (
         analyze,
         audio,
@@ -70,7 +70,8 @@ def _create_fastapi_app(dependencies):
 
     @api_app.exception_handler(ApplicationError)
     async def application_error_handler(request: Request, exc: ApplicationError):
-        logger.warning(
+        log = logger.debug if isinstance(exc, RequestDisconnectedError) else logger.warning
+        log(
             "Application error {} on {} {}: {}",
             exc.code,
             request.method,

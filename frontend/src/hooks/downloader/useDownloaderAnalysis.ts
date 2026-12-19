@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { AnalyzeResult } from "../../api/client";
+import { isApiError, type AnalyzeResult } from "../../api/client";
 import { desktopBrowserService } from "../../services/desktop";
 import { downloaderService, isDesktopRuntime } from "../../services/domain";
 import { prewarmFasterWhisperCliFromStoredPreferences } from "../../services/asrCliPrewarm";
@@ -57,6 +57,12 @@ export function useDownloaderAnalysis({ url, onSingleAnalysis }: UseDownloaderAn
 
   const analyzeAndDownload = useCallback(async () => {
     if (!url) return;
+    const analysisMessage = (error: unknown) => {
+      if (isApiError(error) && error.kind === "timeout" && error.endpoint === "/analyze/") {
+        return t("feedback.analysisTimeout");
+      }
+      return error instanceof Error ? error.message : t("feedback.analysisFailed");
+    };
     prewarmFasterWhisperCliFromStoredPreferences();
     setAnalyzing(true);
     setError(null);
@@ -65,9 +71,7 @@ export function useDownloaderAnalysis({ url, onSingleAnalysis }: UseDownloaderAn
     try {
       await processAnalysis(await downloaderService.analyzeUrl(url));
     } catch (analysisError: unknown) {
-      const message = analysisError instanceof Error
-        ? analysisError.message
-        : t("feedback.analysisFailed");
+      const message = analysisMessage(analysisError);
       const domain = message.match(/COOKIES_REQUIRED:([a-zA-Z0-9.-]+)/)?.[1];
       if (!domain) {
         setError(message);
@@ -77,9 +81,7 @@ export function useDownloaderAnalysis({ url, onSingleAnalysis }: UseDownloaderAn
       try {
         await processAnalysis(await downloaderService.analyzeUrl(url));
       } catch (retryError: unknown) {
-        setError(t("feedback.analysisFailedDetail", {
-          detail: retryError instanceof Error ? retryError.message : String(retryError),
-        }));
+        setError(analysisMessage(retryError));
       }
     } finally {
       setAnalyzing(false);

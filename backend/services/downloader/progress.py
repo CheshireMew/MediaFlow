@@ -3,6 +3,7 @@ from loguru import logger
 import re
 
 from backend.models.task_message import TaskProgressCallback
+from backend.core.task_control import TaskCancelRequested, TaskControlRequested
 
 # Type aliases for callback functions
 CancelCheckCallback = Callable[[], bool]          # () -> bool (True if cancelled)
@@ -52,7 +53,7 @@ class ProgressHook:
 
     def __call__(self, d: Dict):
         if self.check_cancel_callback and self.check_cancel_callback():
-            raise Exception("Download cancelled by user")
+            raise TaskCancelRequested("Download cancelled by user")
 
         status = d.get("status")
 
@@ -68,6 +69,8 @@ class ProgressHook:
                         "download_progress",
                         _progress_params(d, percent),
                     )
+            except TaskControlRequested:
+                raise
             except Exception as e:
                 logger.warning(f"Error in progress hook: {e}")
 

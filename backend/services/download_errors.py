@@ -27,16 +27,25 @@ class DownloadExtractionError(ValueError):
         super().__init__(error.display_message)
 
 
+def _concise_ytdlp_message(message: str) -> str:
+    # The provider embeds its entire command, including session data, in TimeoutExpired.
+    if "--innertube-context" not in message:
+        return message
+    if "TimeoutExpired" in message or "timeout expired" in message.lower():
+        return "[youtube] PO Token 生成超时，部分播放格式可能不可用。"
+    return message.split("--innertube-context", 1)[0].rstrip() + " [YouTube 会话参数已省略]"
+
+
 class YtDlpErrorCapture:
     def __init__(self):
         self._errors: list[str] = []
         self._warnings: list[str] = []
 
     def debug(self, message: str) -> None:
-        logger.debug("yt-dlp: {}", message)
+        logger.debug("yt-dlp: {}", _concise_ytdlp_message(str(message)))
 
     def warning(self, message: str) -> None:
-        message = str(message)
+        message = _concise_ytdlp_message(str(message))
         if message in self._warnings:
             return
         self._warnings.append(message)
@@ -48,7 +57,8 @@ class YtDlpErrorCapture:
         if str(message).lstrip().startswith("Deprecated Feature:"):
             self.warning(message)
             return
-        self._errors.append(str(message))
+        message = _concise_ytdlp_message(str(message))
+        self._errors.append(message)
         logger.error("yt-dlp: {}", message)
 
     def clear(self) -> None:
@@ -135,6 +145,8 @@ def classify_download_error(
     if _contains_any(
         normalized,
         (
+            "generate_once.js",
+            "generate_once.ts",
             "no supported javascript runtime",
             "javascript runtime is not available",
             "challenge solving failed",

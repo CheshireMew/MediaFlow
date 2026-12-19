@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from loguru import logger
 
 from backend.config import settings
-from backend.core.task_control import TaskControlRequested
+from backend.core.task_control import TaskControlRequested, TaskPauseRequested
 from backend.models.task_snapshot import TaskSnapshot
 from backend.services.task_runtime_state import TaskRuntimeState
 
@@ -188,8 +188,18 @@ class TaskQueueRunner:
                 owns_execution = True
                 logger.info(f"[Queue:{worker_index}] Starting task {task_id}")
                 await execution.runner()
+                task = tasks.get_task(task_id)
+                if task is not None and task.status == "running":
+                    raise RuntimeError("Task execution ended without publishing a final status")
             except TaskControlRequested as e:
                 logger.info(f"[Queue:{worker_index}] Task {task_id} stopped cooperatively: {e}")
+                task = tasks.get_task(task_id)
+                if task is not None and task.status == "running":
+                    control = "pause" if isinstance(e, TaskPauseRequested) else "cancel"
+                    try:
+                        await tasks.mark_controlled_stop(task_id, control, "paused" if control == "pause" else "cancelled", {})
+                    except Exception as error:
+                        await self._persist_failure(tasks, task_id, error)
             except asyncio.CancelledError:
                 raise
             except Exception as e:

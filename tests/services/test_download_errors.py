@@ -22,6 +22,7 @@ from backend.services.download_errors import (
         ("407 Proxy Authentication Required", "proxy"),
         ("Private video. Sign in if you've been granted access.", "auth_required"),
         ("No supported JavaScript runtime could be found", "youtube_runtime"),
+        ("ERROR: Command ['node', 'D:\\Tools\\MediaFlow\\youtube\\bgutil-2.0.0\\server\\build\\generate_once.js', '--version'] timed out after 15.0 seconds", "youtube_runtime"),
         ("No formats: YouTube is forcing SABR streaming", "youtube_playback"),
         ("ERROR: module 'datetime' has no attribute 'UTC'", "python_incompatible"),
         ("You are using an unsupported version of Python. Only Python versions 3.11 and above are supported by yt-dlp", "python_incompatible"),
@@ -44,6 +45,20 @@ def test_captured_warning_keeps_rate_limit_cause_and_can_reset():
     assert classify_download_error(DownloadExtractionError(result)) is result
     capture.clear()
     assert capture.text == ""
+
+
+def test_provider_timeout_retains_cause_without_dumping_session_data(monkeypatch):
+    sink = MagicMock()
+    monkeypatch.setattr("backend.services.download_errors.logger", sink)
+    capture = YtDlpErrorCapture()
+    capture.warning(
+        '[youtube] [pot] Error fetching PO Token: TimeoutExpired(['
+        '"generate_once.js", "--innertube-context", "private-session-data"], 20.0)'
+    )
+    assert "超时" in capture.text
+    assert "private-session-data" not in capture.text
+    assert "private-session-data" not in str(sink.mock_calls)
+    assert classify_download_error(capture.text).code == "youtube_playback"
 
 
 def test_ytdlp_deprecation_stderr_is_a_single_warning_not_an_error(monkeypatch):

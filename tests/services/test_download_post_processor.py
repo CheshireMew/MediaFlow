@@ -1,5 +1,39 @@
 
 from backend.services.downloader.artifacts import DownloadArtifactResolver
+import pytest
+
+
+def test_artifact_recovery_matches_literal_brackets_and_ignores_sidecar_files(tmp_path):
+    stem = "视频 #1 [4c88f739980e]"
+    video = tmp_path / f"{stem}.mp4"
+    video.write_bytes(b"video")
+    (tmp_path / f"{stem}.info.json").write_text("{}")
+    result = DownloadArtifactResolver().finalize_download(
+        info={"id": "different-playlist-id"}, prepared_path=str(tmp_path / f"{stem}.NA"),
+        subtitle_requested=False,
+    )
+    assert result.media_path == video
+    assert result.recovery[0]["strategy"] == "matching_stem"
+
+
+def test_artifact_recovery_uses_final_reported_path_after_container_changes(tmp_path):
+    video = tmp_path / "最终文件.mkv"
+    video.write_bytes(b"video")
+    result = DownloadArtifactResolver().finalize_download(
+        info={"id": "item", "requested_downloads": [{"filepath": str(video)}]},
+        prepared_path=str(tmp_path / "before-merge.webm"), subtitle_requested=False,
+    )
+    assert result.media_path == video
+
+
+def test_artifact_recovery_does_not_publish_a_subtitle_or_partial_download_as_video(tmp_path):
+    (tmp_path / "视频 [id].mp4.part").write_bytes(b"partial")
+    (tmp_path / "视频 [id].srt").write_text("subtitle")
+    with pytest.raises(FileNotFoundError):
+        DownloadArtifactResolver().finalize_download(
+            info={"id": "id"}, prepared_path=str(tmp_path / "视频 [id].NA"),
+            subtitle_requested=False,
+        )
 
 
 def test_artifact_name_normalization_renames_media_and_matching_subtitle_without_redecoding(tmp_path):

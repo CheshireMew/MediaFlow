@@ -29,6 +29,30 @@ def make_downloader() -> DownloaderService:
     )
 
 
+def test_selected_playlist_download_publishes_the_actual_video(tmp_path):
+    media = tmp_path / "视频 #1 [4c88f739980e].mp4"
+    media.write_bytes(b"downloaded media")
+    item = {
+        "id": "2133453647623426121_1", "title": "视频 #1", "duration": 241.386,
+        "ext": "mp4", "requested_downloads": [{"filepath": str(media)}],
+    }
+    info = {"_type": "playlist", "id": "2133453647623426121", "title": "多视频帖子", "entries": [item]}
+    with patch("backend.services.downloader.service.yt_dlp.YoutubeDL") as constructor:
+        ydl = constructor.return_value.__enter__.return_value
+        ydl.extract_info.return_value = info
+        ydl.prepare_filename.side_effect = lambda entry: str(media if entry is item else media.with_suffix(".NA"))
+        result = make_downloader()._perform_download_sync(
+            url="https://x.com/Gorden_Sun/status/2133453647623426121/video/1",
+            output_dir=str(tmp_path), playlist_items="1", task_id="playlist-item",
+        )
+    assert result.success
+    assert result.artifacts[0].ref.path == str(media)
+    assert result.outputs.download.title == "视频 #1"
+    assert result.outputs.download.duration == 241.386
+    ydl.prepare_filename.assert_called_once_with(item)
+    assert constructor.call_args.args[0]["playlist_items"] == "1"
+
+
 def download_result(task_id: str, path: str, duration: float, title: str) -> TaskResult:
     return TaskResult(
         success=True,

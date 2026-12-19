@@ -25,6 +25,7 @@
     "cookiesFailed": "Cookie を取得できませんでした：{{detail}}",
     "queueFailed": "{{url}} をキューに追加できませんでした：{{detail}}",
     "analysisFailed": "メディアを解析できませんでした",
+    "analysisTimeout": "メディア情報の取得がタイムアウトしました。ダウンロードは開始されていません。しばらくしてから再試行してください。",
     "analysisFailedDetail": "メディアを解析できませんでした：{{detail}}",
     "currentItemUnknown": "現在の動画だけをダウンロードする前に、プレイリスト項目を1つ選択してください",
     "backendNotReady": "ダウンロードバックエンドの準備ができていません"

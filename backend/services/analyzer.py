@@ -13,8 +13,20 @@ from backend.services.download_errors import (
     classify_download_error,
 )
 from backend.services.media_url import normalize_media_url
+from backend.services.youtube_runtime import is_youtube_url
 from backend.services.ytdlp_runtime_options import YtDlpRuntimeOptions
 
+
+def _extract_metadata(ydl, url: str):
+    if not is_youtube_url(url):
+        return ydl.extract_info(url, download=False)
+
+    # Do not make a single video's metadata depend on format selection. Let
+    # yt-dlp resolve redirects and flatten playlists as it normally would.
+    info = ydl.extract_info(url, download=False, process=False)
+    if info and info.get("_type", "video") != "video":
+        return ydl.process_ie_result(info, download=False)
+    return info
 
 
 class AnalyzerService:
@@ -56,6 +68,7 @@ class AnalyzerService:
             **self._ytdlp_options.build_base(
                 url=url,
                 logger_sink=error_capture,
+                metadata_only=True,
             ),
             'extract_flat': 'in_playlist',  # Don't download, just extract info
             'ignoreerrors': True,
@@ -63,11 +76,7 @@ class AnalyzerService:
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             try:
-                info = await asyncio.to_thread(
-                    ydl.extract_info,
-                    url,
-                    download=False,
-                )
+                info = await asyncio.to_thread(_extract_metadata, ydl, url)
             except Exception as e:
                 classified_error = classify_download_error(
                     f"{error_capture.text}\n{e}", url=url,

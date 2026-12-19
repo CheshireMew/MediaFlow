@@ -2,6 +2,9 @@
   "title": "AI 翻译",
   "subtitle": "上下文感知 • 术语表强制",
   "glossary": {
+    "loading": "正在加载术语表…",
+    "loadFailed": "术语表加载失败，请重试。",
+    "retry": "重试",
     "button": "术语表",
     "tooltip": "术语表管理",
     "panelTitle": "术语表",

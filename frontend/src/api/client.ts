@@ -303,7 +303,7 @@ export const apiClient = {
     return request<AnalyzeResult>("/analyze/", {
       method: "POST",
       body: JSON.stringify({ url }),
-    });
+    }, 90_000);
   },
 
   listGlossaryTerms: () => {

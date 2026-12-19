@@ -25,6 +25,7 @@ type UseTranslatorReturn = Pick<
   | "mode"
   | "activeMode"
   | "resultMode"
+  | "resultLanguage"
   | "setSourceSegments"
   | "updateTargetSegment"
   | "setTargetLang"
@@ -36,7 +37,10 @@ type UseTranslatorReturn = Pick<
   taskError: string | null;
   executionMode: NullableExecutionMode;
   glossary: GlossaryTerm[];
+  glossaryLoading: boolean;
+  glossaryLoadFailed: boolean;
   isTranslating: boolean;
+  isResultReadOnly: boolean;
   handleFileUpload: (input: MediaReference) => Promise<void>;
   refreshGlossary: () => Promise<void>;
   startTranslation: () => Promise<void>;
@@ -53,6 +57,7 @@ export const useTranslator = (): UseTranslatorReturn => {
     sourceFileRef,
     activeMode,
     resultMode,
+    resultLanguage,
     targetSubtitleRef,
     setSourceSegments,
   } = useTranslatorStore(useShallow((state) => ({
@@ -61,6 +66,7 @@ export const useTranslator = (): UseTranslatorReturn => {
     sourceFileRef: state.sourceFileRef,
     activeMode: state.activeMode,
     resultMode: state.resultMode,
+    resultLanguage: state.resultLanguage,
     targetSubtitleRef: state.targetSubtitleRef,
     setSourceSegments: state.setSourceSegments,
   })));
@@ -82,6 +88,8 @@ export const useTranslator = (): UseTranslatorReturn => {
     sourceSegments,
     targetSegments,
     glossary: glo.glossary,
+    glossaryLoading: glo.loading,
+    glossaryLoadFailed: glo.loadFailed,
     sourceFileRef: io.sourceFileRef ?? sourceFileRef,
     targetSubtitleRef,
 
@@ -90,12 +98,14 @@ export const useTranslator = (): UseTranslatorReturn => {
     mode: task.mode,
     activeMode,
     resultMode,
+    resultLanguage,
     taskId: task.taskId,
     taskStatus: task.taskStatus,
     progress: task.progress,
     taskError: task.taskError,
     executionMode: task.executionMode,
     isTranslating: task.isTranslating,
+    isResultReadOnly: task.isResultReadOnly,
 
     // Actions
     setSourceSegments,

@@ -87,7 +87,7 @@ export function useTranslatorFileLoader() {
         if (parsed && parsed.length > 0) {
           const foundLang = getTranslationTargetLanguageBySuffix(suffix);
           if (foundLang) setTargetLang(foundLang);
-          setTargetSegments(parsed);
+          setTargetSegments(parsed, { mode: suffix === "_PR" ? "proofread" : mode, language: foundLang });
           setTargetSubtitleRef(mediaReferenceFromPath(targetPath));
           break;
         }

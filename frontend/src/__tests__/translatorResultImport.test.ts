@@ -9,7 +9,7 @@ test("task import publishes its result, references and identity atomically and p
       path: state.targetSubtitleRef?.path });
   });
   const result: TranslatorTaskResult = {
-    key: "task:7", taskId: "task", mode: "standard",
+    key: "task:7", taskId: "task", mode: "standard", language: "SimplifiedChinese",
     segments: [{ id: "1", start: 0, end: 1, text: "machine" }],
     sourceSubtitleRef: { path: "E:/source.srt", name: "source.srt" },
     targetSubtitleRef: { path: "E:/translated.srt", name: "translated.srt" },
@@ -18,6 +18,8 @@ test("task import publishes its result, references and identity atomically and p
     useTranslatorStore.getState().applyTaskResult(result);
     expect(observed).toEqual([{ key: "task:7", text: "machine", path: "E:/translated.srt" }]);
     useTranslatorStore.getState().updateTargetSegment(0, "manual");
+    useTranslatorStore.getState().setTargetLang("Japanese");
+    expect(useTranslatorStore.getState().resultLanguage).toBe("SimplifiedChinese");
     const count = observed.length;
     useTranslatorStore.getState().applyTaskResult(result);
     expect(observed).toHaveLength(count);

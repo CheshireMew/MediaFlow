@@ -264,14 +264,14 @@ export function TaskMonitorItem({
             {task.name || (task.primary_operation === "download" ? t("messages.downloading") : t("taskTypes.generic"))}
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="mt-3 flex min-w-0 flex-col gap-2">
             <div className="flex-1 min-w-0">
-              <p className="text-xs text-slate-400 truncate flex items-center gap-2">
+              <p className="flex items-start gap-2 whitespace-pre-wrap break-words text-xs text-slate-400 [overflow-wrap:anywhere]">
                 {task.error ? (
-                  <span className="text-rose-400 flex items-center gap-1.5">
-                    <AlertCircle size={12} />
-                    {task.error}
-                  </span>
+                  <>
+                    <AlertCircle size={12} className="mt-0.5 shrink-0 text-rose-400" aria-hidden="true" />
+                    <span className="min-w-0 text-rose-400">{task.error}</span>
+                  </>
                 ) : (
                   translateTaskMessage(t, task)
                 )}
@@ -279,7 +279,7 @@ export function TaskMonitorItem({
             </div>
 
             {(task.status === "running" || task.progress > 0) && (
-              <div className="flex w-full shrink-0 items-center gap-3 sm:w-48">
+              <div className="flex w-full max-w-48 shrink-0 items-center gap-3">
                 <div
                   role="progressbar"
                   aria-label={t("progress.label")}

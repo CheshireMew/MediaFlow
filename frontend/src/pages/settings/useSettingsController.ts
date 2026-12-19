@@ -12,6 +12,7 @@ export function useSettingsController(search: string, t: TFunction<"settings">) 
     settings: settingsData.settings,
     setSettings: settingsData.setSettings,
     showNotification: settingsData.showNotification,
+    clearNotification: settingsData.clearNotification,
     t,
   });
   const generalSettings = useGeneralSettingsActions({
@@ -21,15 +22,19 @@ export function useSettingsController(search: string, t: TFunction<"settings">) 
     showNotification: settingsData.showNotification,
     t,
     updatePreferences: settingsData.updatePreferences,
+    fasterWhisperCliPathInput: settingsData.fasterWhisperCliPathInput,
+    setFasterWhisperCliPathInput: settingsData.setFasterWhisperCliPathInput,
   });
 
   return {
     activeTab: settingsData.activeTab,
     applyProviderPreset: providerSettings.applyProviderPreset,
     changeLanguage: generalSettings.changeLanguage,
+    clearNotification: settingsData.clearNotification,
     deepSeekReasoningMode: providerSettings.deepSeekReasoningMode,
     editingProvider: providerSettings.editingProvider,
     fasterWhisperCliInstallProgress: generalSettings.fasterWhisperCliInstallProgress,
+    fasterWhisperCliPathInput: settingsData.fasterWhisperCliPathInput,
     formData: providerSettings.formData,
     handleBaseUrlChange: providerSettings.handleBaseUrlChange,
     handleDelete: providerSettings.handleDelete,
@@ -53,6 +58,7 @@ export function useSettingsController(search: string, t: TFunction<"settings">) 
     setOpenModal: providerSettings.setOpenModal,
     setSettings: settingsData.setSettings,
     setSmartSplitTextLimitInput: settingsData.setSmartSplitTextLimitInput,
+    setFasterWhisperCliPathInput: settingsData.setFasterWhisperCliPathInput,
     settings: settingsData.settings,
     showNotification: settingsData.showNotification,
     smartSplitTextLimitInput: settingsData.smartSplitTextLimitInput,

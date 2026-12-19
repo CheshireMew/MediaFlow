@@ -14,7 +14,8 @@ export function FasterWhisperCliSetting({ controller, t }: FasterWhisperCliSetti
     fasterWhisperCliInstallProgress,
     handleInstallFasterWhisperCli,
     isInstallingFasterWhisperCli,
-    setSettings,
+    fasterWhisperCliPathInput,
+    setFasterWhisperCliPathInput,
     settings,
     updatePreferences,
   } = controller;
@@ -42,8 +43,7 @@ export function FasterWhisperCliSetting({ controller, t }: FasterWhisperCliSetti
               if (!settings) return;
               const selected = await fileService.openFile({ profile: "executable" });
               if (!selected?.path) return;
-              const nextSettings = { ...settings, faster_whisper_cli_path: selected.path };
-              setSettings(nextSettings);
+              setFasterWhisperCliPathInput(selected.path);
               await updatePreferences({ faster_whisper_cli_path: selected.path });
             }}
           >
@@ -53,7 +53,7 @@ export function FasterWhisperCliSetting({ controller, t }: FasterWhisperCliSetti
             onClick={async () => {
               if (!settings) return;
               await updatePreferences({
-                faster_whisper_cli_path: settings.faster_whisper_cli_path?.trim() || null,
+                faster_whisper_cli_path: fasterWhisperCliPathInput.trim() || null,
               });
             }}
           >
@@ -63,6 +63,7 @@ export function FasterWhisperCliSetting({ controller, t }: FasterWhisperCliSetti
             variant="quiet"
             onClick={async () => {
               if (!settings) return;
+              setFasterWhisperCliPathInput("");
               await updatePreferences({ faster_whisper_cli_path: null });
             }}
           >
@@ -73,10 +74,10 @@ export function FasterWhisperCliSetting({ controller, t }: FasterWhisperCliSetti
     >
       <input
         aria-label={t("general.cliPathPlaceholder")}
-        value={settings?.faster_whisper_cli_path || ""}
+        value={fasterWhisperCliPathInput}
         onChange={(event) => {
           if (!settings) return;
-          setSettings({ ...settings, faster_whisper_cli_path: event.target.value });
+          setFasterWhisperCliPathInput(event.target.value);
         }}
         placeholder={t("general.cliPathPlaceholder")}
         className="mt-3 w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500/50 transition-all"

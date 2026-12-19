@@ -138,13 +138,40 @@ class DownloadArtifactResolver:
         info: dict[str, Any],
     ) -> tuple[Path, list[dict[str, str]]]:
         recovery: list[dict[str, str]] = []
-        if prepared_path.exists():
-            return prepared_path, recovery
+        # Postprocessing can change the extension or final path. Prefer paths
+        # reported by yt-dlp over reconstructing a name from metadata.
+        reported_paths = [info.get("filepath"), str(prepared_path), info.get("_filename")]
+        reported_paths.extend(item.get("filepath") or item.get("_filename")
+                              for item in info.get("requested_downloads") or [])
+        for reported in reported_paths:
+            if reported:
+                candidate = Path(reported)
+                if (candidate.is_file() and candidate.stat().st_size > 0
+                        and candidate.suffix.lower() in MEDIA_EXTENSIONS
+                        and not candidate.stem.startswith(prepared_path.stem + '.f')):
+                    if candidate == prepared_path:
+                        return candidate, recovery
+                    recovery.append({"strategy": "reported_filepath", "path": str(candidate)})
+                    return candidate, recovery
 
         logger.warning(f"File not found at expected path: {prepared_path}. Searching for alternatives...")
+        # Names include literal [IDs]. Treating them as glob patterns interprets
+        # the brackets as a character class and misses the file that is present.
+        candidates = [
+            path for path in prepared_path.parent.iterdir()
+            if path.is_file() and path.stat().st_size > 0 and path.suffix.lower() in MEDIA_EXTENSIONS
+            and not path.stem.startswith(prepared_path.stem + '.f')
+        ] if prepared_path.parent.is_dir() else []
+        stem_candidates = [path for path in candidates if path.stem == prepared_path.stem]
+        if stem_candidates:
+            recovered_path = self._sort_media_candidates(stem_candidates)[0]
+            recovery.append({"strategy": "matching_stem", "path": str(recovered_path)})
+            logger.info(f"Recovered downloaded file by matching stem: {recovered_path}")
+            return recovered_path, recovery
+
         media_id = info.get("id")
         if media_id:
-            id_candidates = list(prepared_path.parent.glob(f"*{media_id}*.*"))
+            id_candidates = [path for path in candidates if str(media_id) in path.name]
             if id_candidates:
                 recovered_path = self._sort_media_candidates(id_candidates)[0]
                 recovery.append(
@@ -155,18 +182,6 @@ class DownloadArtifactResolver:
                 )
                 logger.info(f"Recovered downloaded file by media id: {recovered_path}")
                 return recovered_path, recovery
-
-        stem_candidates = list(prepared_path.parent.glob(f"{prepared_path.stem}.*"))
-        if stem_candidates:
-            recovered_path = self._sort_media_candidates(stem_candidates)[0]
-            recovery.append(
-                {
-                    "strategy": "matching_stem",
-                    "path": str(recovered_path),
-                }
-            )
-            logger.info(f"Recovered downloaded file by matching stem: {recovered_path}")
-            return recovered_path, recovery
 
         raise FileNotFoundError(f"File not found: {prepared_path}")
 
@@ -218,7 +233,9 @@ class DownloadArtifactResolver:
             logger.info(f"Selected subtitle: {candidate}")
             return candidate
 
-        for candidate in sorted(media_path.parent.glob(f"{media_path.stem}*.srt")):
+        for candidate in sorted(path for path in media_path.parent.iterdir()
+                                if path.is_file() and path.suffix.lower() == '.srt'
+                                and path.stem.startswith(media_path.stem + '.')):
             logger.info(f"Selected fallback subtitle: {candidate}")
             return candidate
 

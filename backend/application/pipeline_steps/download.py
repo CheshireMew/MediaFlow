@@ -3,9 +3,7 @@ from loguru import logger
 from backend.application.pipeline_steps.base import PipelineStep
 from backend.core.context import PipelineContext
 from backend.core.task_runtime import TaskRuntimeContext
-from backend.config import settings
-from backend.services.task_assets import task_output_path
-from pathlib import Path
+from backend.services.workspace_outputs import completed_download, download_work_dir, publish_download
 
 
 class DownloadStep(PipelineStep):
@@ -37,14 +35,37 @@ class DownloadStep(PipelineStep):
 
         def check_cancel_cb():
             if task_id:
-                return tm.has_stop_request(task_id)
+                tm.raise_if_control_requested(task_id)
             return False
 
         # Run download async (it handles thread pool internally)
-        result = await self._downloader.download(
+        result = await runtime.run_blocking(lambda: completed_download(task_id))
+        if result is None:
+            result = await self._download(params, url, task_id, progress_cb, check_cancel_cb)
+            if not result.success:
+                runtime.checkpoint()
+                raise Exception(result.error or "Download failed with unknown error")
+            result = await runtime.run_blocking(lambda: publish_download(result, task_id))
+        download_output = result.outputs.download
+        if download_output is None:
+            raise RuntimeError("Download succeeded without a typed download output")
+
+        media_artifact = next((a for a in result.artifacts if a.kind in {"video", "audio"}), None)
+        if media_artifact is None:
+            raise RuntimeError("Download succeeded but no media file was returned")
+        key = "audio_ref" if media_artifact.kind == "audio" else "video_ref"
+        ctx.set_media(key, media_artifact.ref, kind=media_artifact.kind)
+        ctx.publish_download(download_output)
+        for artifact in result.artifacts:
+            if artifact.kind == "subtitle":
+                ctx.set_media("subtitle_ref", artifact.ref, kind="subtitle")
+        logger.success(f"Step Download finished. Path: {media_artifact.ref.path}")
+
+    async def _download(self, params, url, task_id, progress_cb, check_cancel_cb):
+        return await self._downloader.download(
             url, 
             proxy=params.get("proxy"),
-            output_dir=str(task_output_path(Path(params.get("output_dir") or settings.WORKSPACE_DIR) / "download", task_id, "download").parent),
+            output_dir=str(download_work_dir(task_id)),
             playlist_title=params.get("playlist_title"),
             playlist_items=params.get("playlist_items"),
             progress_callback=progress_cb,
@@ -64,49 +85,3 @@ class DownloadStep(PipelineStep):
             filename=params.get("filename") or params.get("suggested_filename"),
             codec=params.get("codec", "best")
         )
-        
-        if not result.success:
-            runtime.checkpoint()
-            raise Exception(result.error or "Download failed with unknown error")
-        download_output = result.outputs.download
-        if download_output is None:
-            raise RuntimeError("Download succeeded without a typed download output")
-
-        media_artifact = next(
-            (
-                artifact
-                for artifact in result.artifacts
-                if artifact.kind in {"video", "audio"}
-            ),
-            None,
-        )
-        if not media_artifact:
-            raise Exception("Download succeeded but no media file was returned")
-
-        if media_artifact.kind == "audio":
-            ctx.set_media(
-                "audio_ref",
-                media_artifact.ref,
-                kind="audio",
-            )
-        else:
-            ctx.set_media(
-                "video_ref",
-                media_artifact.ref,
-                kind="video",
-            )
-        ctx.publish_download(download_output)
-        
-        # Check for subtitles
-        subtitle_artifact = next(
-            (artifact for artifact in result.artifacts if artifact.kind == "subtitle"),
-            None,
-        )
-        if subtitle_artifact:
-            ctx.set_media(
-                "subtitle_ref",
-                subtitle_artifact.ref,
-                kind="subtitle",
-            )
-            
-        logger.success(f"Step Download finished. Path: {media_artifact.ref.path}")

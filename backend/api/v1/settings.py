@@ -4,6 +4,7 @@ import subprocess
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from backend.application.request_work import await_connected
+from backend.models.application_errors import RequestDisconnectedError
 
 from backend.models.settings_contracts import (
     CudaReadinessResponse,
@@ -121,6 +122,8 @@ def create_router(*, settings_application, asr_service) -> APIRouter:
             return ToolUpdateResponse.model_validate(result)
         except subprocess.TimeoutExpired as e:
             raise HTTPException(status_code=504, detail=f"yt-dlp update timed out: {e}")
+        except RequestDisconnectedError:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to run updater: {e}")
 
@@ -137,6 +140,8 @@ def create_router(*, settings_application, asr_service) -> APIRouter:
                 status_code=504,
                 detail=f"Faster-Whisper CLI install timed out: {e}",
             )
+        except RequestDisconnectedError:
+            raise
         except Exception as e:
             raise HTTPException(
                 status_code=500,

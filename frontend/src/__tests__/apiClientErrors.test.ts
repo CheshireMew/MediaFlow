@@ -54,6 +54,20 @@ describe("apiClient transport errors", () => {
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
+  it("accepts an analysis response that arrives after the regular request deadline", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((_, init: RequestInit) => (
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        setTimeout(() => resolve(Response.json({ type: "single", title: "我的交易系統" })), 36_400);
+      })
+    )));
+    const pending = apiClient.analyzeUrl("https://youtu.be/K2OiWFYyP7Y");
+    const result = expect(pending).resolves.toMatchObject({ type: "single", title: "我的交易系統" });
+    await vi.advanceTimersByTimeAsync(36_400);
+    await result;
+  });
+
   it("distinguishes transport timeouts", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn().mockImplementation((_, init: RequestInit) => (

@@ -28,6 +28,8 @@ from backend.utils.subtitle_text_splitter import (
 )
 from backend.utils.subtitle_writer import SubtitleWriter
 
+pytestmark = pytest.mark.usefixtures("output_workspace")
+
 
 @pytest.fixture
 def asr_dependencies(monkeypatch):
@@ -42,6 +44,7 @@ def asr_dependencies(monkeypatch):
         prepare_fake_audio,
     )
     model_manager = ModelManager()
+    monkeypatch.setattr(model_manager, "detect_language", MagicMock(return_value=None))
     adapter = FasterWhisperAdapter()
     core_strategies = CoreStrategies()
     prewarm = CliPrewarmManager(model_manager=model_manager, adapter=adapter)
@@ -93,7 +96,7 @@ def test_transcription_keeps_adjacent_subtitle_and_task_history(tmp_path, manage
         )
         assert result.success
         versions.append(Path(result.artifacts[0].ref.path))
-        assert (tmp_path / "demo.srt").read_text(encoding="utf-8") == versions[-1].read_text(encoding="utf-8")
+        assert versions[-1].parent == tmp_path
     assert versions[0] != versions[1]
     assert "first transcript" in versions[0].read_text(encoding="utf-8")
     assert "second transcript" in versions[1].read_text(encoding="utf-8")
@@ -335,7 +338,7 @@ def test_cli_prewarm_expires_completed_profile(asr_service, monkeypatch, tmp_pat
     assert len(calls) == 1
 
 
-def test_transcribe_does_not_inject_default_initial_prompt(
+def test_transcribe_keeps_cli_punctuation_preset_enabled(
     asr_service, asr_dependencies, monkeypatch, tmp_path
 ):
     audio_path = tmp_path / "sample.mp3"
@@ -372,7 +375,7 @@ def test_transcribe_does_not_inject_default_initial_prompt(
     assert config.initial_prompt is None
     assert config.vad_filter is False
     cmd = asr_dependencies.adapter.build_command(config)
-    assert cmd[cmd.index("--initial_prompt") + 1] == "None"
+    assert cmd[cmd.index("--initial_prompt") + 1] == "auto"
 
 
 def test_cli_transcribe_stages_input_with_short_temp_filename(
@@ -731,7 +734,7 @@ def test_normalize_segments_rebalances_overlong_english_cue():
     assert all(count_text_units(seg.text) <= HARD_WORD_LIMIT_ENGLISH for seg in normalized)
 
 
-def test_normalize_segments_can_preserve_semantic_sentence_units_for_translation():
+def test_normalize_segments_preserves_already_split_sentence_units():
     segments = [
         SubtitleSegment(
             id="3",
@@ -749,8 +752,55 @@ def test_normalize_segments_can_preserve_semantic_sentence_units_for_translation
 
     normalized = SegmentRefiner.normalize_segments(segments, rebalance=False)
 
-    assert len(normalized) == 1
-    assert "contrarian question" in normalized[0].text
+    assert len(normalized) == 2
+    assert [s.text for s in normalized] == [s.text for s in segments]
+    assert normalized[0].end == normalized[1].start == 10.0
+
+
+def test_final_result_preserves_chinese_word_splits_and_punctuation(tmp_path):
+    texts = ["这个我长相比较励志，不是故意的。", "所以像我们这样，小的时候长得不够帅。", "就得想办法，让自己变得更值钱。"]
+    segments = [SubtitleSegment(id=str(i), start=start, end=end, text=text)
+                for i, (start, end, text) in enumerate(zip((0, 6.2, 12.7), (6.2, 12.7, 15.92), texts))]
+    result = ASRService._build_result(segments, audio_path=str(tmp_path / "demo.mp4"), duration=20,
+                                    language="zh", task_id="preserve-cues", progress_callback=None)
+    assert [s.text for s in result.outputs.transcription.segments] == texts
+    assert [s.end for s in result.outputs.transcription.segments] == [6.2, 12.7, 15.92]
+    from backend.utils.subtitle_parser import SubtitleParser
+    written = SubtitleParser.parse_srt(Path(result.artifacts[0].ref.path).read_text('utf-8'))
+    assert [s.text for s in written] == texts
+
+
+def test_explicit_merge_cannot_join_complete_chinese_sentences_or_long_cues():
+    for texts, ends in [(["这是第一句话。", "这是第二句话。"], [2, 4]),
+                        (["这是还没有说完的一部分", "这是接下来说的另一部分"], [6, 12])]:
+        source = [SubtitleSegment(id='1', start=0, end=ends[0], text=texts[0]),
+                  SubtitleSegment(id='2', start=ends[0], end=ends[1], text=texts[1])]
+        assert len(SegmentRefiner.merge_segments(source)) == 2
+
+
+def test_auto_language_is_resolved_before_cli_punctuation_preset(asr_dependencies, tmp_path):
+    deps = asr_dependencies
+    deps.model_manager.detect_language.return_value = "zh"
+    with patch.object(deps.model_manager, "ensure_model_downloaded"), \
+         patch.object(deps.prewarm, "join_running"), \
+         patch.object(deps.engines, "execute_cli_with_device_fallback", return_value=[]) as execute:
+        audio = tmp_path / 'input.flac'
+        audio.write_bytes(b'audio')
+        deps.service._transcribe_cli(audio_path=audio, duration=60, work_dir=tmp_path, model_name='large-v2',
+                                    device='cuda', language=None, initial_prompt=None, vad_filter=True, progress_callback=None)
+    config = execute.call_args.args[0]
+    assert config.language == "zh"
+    cmd = deps.adapter.build_command(config)
+    assert cmd[cmd.index('--initial_prompt') + 1] == 'auto'
+
+
+def test_cli_language_detection_does_not_require_builtin_cuda(monkeypatch):
+    manager = ModelManager()
+    model = SimpleNamespace(detect_language=MagicMock(return_value=('zh', .98, [])))
+    manager.load_model = MagicMock(side_effect=[RuntimeError('Library cublas64_12.dll cannot be loaded'), model])
+    monkeypatch.setattr('backend.services.audio_slicing.AudioSlicer.decode_audio_range', lambda *_: object())
+    assert manager.detect_language('input.flac', 'large-v2', 'cuda', 60) == 'zh'
+    assert [call.args[1] for call in manager.load_model.call_args_list] == ['cuda', 'cpu']
 
 
 def test_backend_text_splitter_prefers_safe_cjk_pause_before_amount():

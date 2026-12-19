@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { ApiError } from "../api/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { downloaderService, executionService } from "../services/domain";
@@ -289,6 +290,18 @@ describe("useDownloaderController", () => {
         "Failed to queue https://example.com/broken: backend offline",
       );
     });
+  });
+
+  it("explains analysis timeouts without starting a download", async () => {
+    vi.mocked(downloaderService.analyzeUrl).mockRejectedValueOnce(
+      new ApiError("Request to /analyze/ timed out", { endpoint: "/analyze/", kind: "timeout" }),
+    );
+    const { result } = renderHook(() => useDownloaderController());
+    act(() => result.current.setUrl("https://youtu.be/K2OiWFYyP7Y"));
+    await act(async () => result.current.analyzeAndDownload());
+    expect(result.current.error).toBe("feedback.analysisTimeout");
+    expect(result.current.analyzing).toBe(false);
+    expect(executionService.download).not.toHaveBeenCalled();
   });
 
   it("uses the same playlist analysis path after a cookie retry", async () => {

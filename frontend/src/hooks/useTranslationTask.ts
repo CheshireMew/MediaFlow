@@ -74,7 +74,7 @@ export const useTranslationTask = () => {
     || taskStatus === "running"
     || taskStatus === "pending";
 
-  useTranslationTaskSync({
+  const recoveringActiveTask = useTranslationTaskSync({
     tasks,
     tasksSettled,
     ...taskBinding,
@@ -95,6 +95,7 @@ export const useTranslationTask = () => {
     mode: translatorStore.mode,
     activeMode: translatorStore.activeMode,
     isTranslating,
+    isResultReadOnly: isTranslating || taskStatus === "paused" || recoveringActiveTask,
     startTranslation,
     proofreadSubtitle,
     setTargetLang: translatorStore.setTargetLang,

@@ -3,7 +3,6 @@ import hashlib
 from pathlib import Path
 
 from backend.models.application_errors import ConflictError
-from backend.utils.atomic_files import copy_atomic
 
 
 def file_identity(path: str | Path, *, content: bool = False) -> dict:
@@ -39,17 +38,9 @@ def logical_output_path(target: str | Path) -> Path:
 
 
 def task_output_path(target: str | Path, task_id: str | None, step: str) -> Path:
+    from backend.config import settings
+    from backend.services.workspace_outputs import reserve_output
     target = logical_output_path(target)
-    if not task_id:
-        return target
-    # Task IDs are generated UUIDs; avoid interpreting external path syntax.
-    identity = hashlib.sha256(task_id.encode()).hexdigest()[:24]
-    return target.parent / ".mediaflow-tasks" / identity / step / target.name
-
-
-def publish_subtitle_alias(path: str | Path) -> None:
-    """Keep adjacent subtitle discovery while retaining the task's own output."""
-    path = Path(path)
-    target = logical_output_path(path)
-    if target != path:
-        copy_atomic(path, target, allow_empty=True)
+    if step in {"download", "transcribe", "translate"}:
+        target = settings.WORKSPACE_DIR / target.name
+    return reserve_output(target, task_id, step, numbered=step == "synthesize" and bool(task_id))

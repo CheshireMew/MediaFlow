@@ -26,6 +26,35 @@ class ModelManager:
     def get_cached_model_path(self, model_name: str) -> Path:
         return self._download_service.get_cached_model_path(model_name)
 
+    def detect_language(self, audio_path: str, model_name: str, device: str, duration: float) -> str | None:
+        """Resolve auto language before the CLI selects its initial prompt."""
+        from backend.core.owned_work import check_work_control
+        from backend.services.audio_slicing import AudioSlicer
+        from backend.services.runtime_diagnostics import RuntimeDiagnosticsService
+
+        try:
+            # Reuse the selected cached model; no second model is downloaded.
+            audio = AudioSlicer.decode_audio_range(audio_path, 0.0, min(duration, 90.0))
+            check_work_control()
+            devices = [device, "cpu"] if device.startswith("cuda") else [device]
+            for active_device in devices:
+                try:
+                    model = self.load_model(model_name, active_device)
+                    language, probability, _ = model.detect_language(
+                        audio=audio, vad_filter=True, language_detection_segments=3,
+                    )
+                    break
+                except RuntimeError as error:
+                    if active_device == "cpu" or not RuntimeDiagnosticsService.is_cuda_runtime_unavailable_error(error):
+                        raise
+                    logger.info("CLI language detection is using CPU because the built-in CUDA runtime is unavailable")
+            check_work_control()
+            logger.info("ASR language detection: language={} probability={:.3f}", language, probability)
+            return language if probability >= 0.5 else None
+        finally:
+            # The standalone CLI needs this GPU allocation for transcription.
+            self.clear_loaded_model()
+
     def load_model(self, model_name: str, device: str, progress_callback=None) -> Any:
         """
         Load or reload the Whisper model securely from the local models directory.

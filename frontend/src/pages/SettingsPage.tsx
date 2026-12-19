@@ -41,7 +41,7 @@ const SettingsPage: React.FC = () => {
         <ProviderModal controller={controller} t={t} cancelLabel={tc("cancel")} />
       )}
 
-      {notification && <SettingsNotification notification={notification} />}
+      {notification && !openModal && <SettingsNotification notification={notification} onDismiss={controller.clearNotification} />}
       </PageContent>
     </PageShell>
   );

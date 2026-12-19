@@ -6,6 +6,8 @@ import { useEditorClipWorkspace } from "../hooks/editor/useEditorClipWorkspace";
 import { createTaskExecutionOutcome } from "../services/domain/taskSubmission";
 import type { EditorDocument } from "../stores/editorDocument";
 import type { Task } from "../types/task";
+import { getClipWorkspaceKey, useEditorClipStore } from "../stores/editorClipStore";
+import { readWorkspaceStateValue } from "../services/persistence/workspaceState";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -96,6 +98,7 @@ function createOutcome(taskId: string) {
 
 describe("useEditorClipWorkspace", () => {
   beforeEach(() => {
+    useEditorClipStore.setState({ workspaces: {} });
     editorServiceMock.detectHighlightCandidates.mockReset();
     executionServiceMock.exportClips.mockReset();
     taskContextMock.addTask.mockReset();
@@ -103,6 +106,44 @@ describe("useEditorClipWorkspace", () => {
     toastMock.success.mockReset();
     toastMock.warning.mockReset();
     toastMock.error.mockReset();
+  });
+
+  it("retains edited manual clips, selection and mode across remounts without mixing media", () => {
+    const document = createDocument();
+    const videoElementRef = createVideoElementRef();
+    const mount = (current: EditorDocument) => renderHook(() => useEditorClipWorkspace({
+      document: current, mediaUrl: current.previewUrl, waveformReady: true, videoElementRef,
+      saveSubtitleFile: vi.fn(), setContextMenu: vi.fn(),
+    }));
+    const first = mount(document);
+    act(() => {
+      first.result.current.setWorkspaceMode("clips");
+      first.result.current.handleCreateManualClip();
+    });
+    const id = first.result.current.activeClipId!;
+    act(() => first.result.current.updateClipCandidate(id, { title: "Keep this cut", start: 2, end: 12, selected: false }));
+    act(() => first.result.current.handleConfigureClipExport());
+    first.unmount();
+
+    const other = mount(createDocument("D:/media/other.mp4"));
+    expect(other.result.current.candidates).toEqual([]);
+    other.unmount();
+    const restored = mount({ ...document, video: { ...document.video!, path: "d:\\MEDIA\\source.mp4", media_id: "another-task-reference" } });
+    expect(restored.result.current.workspaceMode).toBe("clips");
+    expect(restored.result.current.activeClipId).toBe(id);
+    expect(restored.result.current.candidates).toMatchObject([{ id, title: "Keep this cut", start: 2, end: 12, selected: false }]);
+    expect(restored.result.current.exportScope).toBeNull();
+    const saved = readWorkspaceStateValue<Record<string, Record<string, unknown>>>("editor-clip-workspaces")!;
+    const workspaceKey = getClipWorkspaceKey(document.video)!;
+    expect(saved[workspaceKey]).toMatchObject({ mode: "clips", activeClipId: id,
+      candidates: [{ id, title: "Keep this cut", selected: false }] });
+    expect(saved[workspaceKey].exportScope).toBeUndefined();
+    expect(saved[workspaceKey].isDetectingHighlights).toBeUndefined();
+    act(() => restored.result.current.handleDeleteClip(id));
+    restored.unmount();
+    const empty = mount(document);
+    expect(empty.result.current.candidates).toEqual([]);
+    expect(empty.result.current.activeClipId).toBeNull();
   });
 
   it("submits the canonical MediaReference when detecting highlights", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import type { TFunction } from "i18next";
 import type { UserPreferencesPatch } from "../../types/api";
 import { isApiError } from "../../api/client";
@@ -27,6 +27,28 @@ export function resolveSettingsTab(search: string): SettingsTab {
   return isSettingsTab(tab) ? tab : "llm";
 }
 
+function useSettingDraft(initialValue: string) {
+  const [value, setValueState] = useState(initialValue);
+  const draft = useRef({ value: initialValue, baseline: initialValue, revision: 0 });
+  const setValue = useCallback((update: SetStateAction<string>) => {
+    const next = typeof update === "function" ? update(draft.current.value) : update;
+    if (next === draft.current.value) return;
+    draft.current.value = next;
+    draft.current.revision += 1;
+    setValueState(next);
+  }, []);
+  const capture = useCallback(() => draft.current.revision, []);
+  const accept = useCallback((saved: string, submittedRevision?: number) => {
+    const current = draft.current;
+    if (submittedRevision === undefined ? current.value === current.baseline : submittedRevision === current.revision) {
+      current.value = saved;
+      setValueState(saved);
+    }
+    current.baseline = saved;
+  }, []);
+  return { value, setValue, capture, accept };
+}
+
 export function useSettingsData(search: string, t: TFunction<"settings">) {
   const [settings, setSettings] = useState<ResolvedUserSettings | null>(null);
   const mutationRevision = useRef(0);
@@ -34,21 +56,39 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
   const readRevision = useRef(0);
   const [notification, setNotification] = useState<Notification | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => resolveSettingsTab(search));
-  const [smartSplitTextLimitInput, setSmartSplitTextLimitInput] = useState(
+  const notificationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { value: smartSplitTextLimitInput, setValue: setSmartSplitTextLimitInput,
+    capture: captureSmartSplit, accept: acceptSmartSplit } = useSettingDraft(
     String(DEFAULT_SMART_SPLIT_TEXT_LIMIT),
   );
+  const { value: fasterWhisperCliPathInput, setValue: setFasterWhisperCliPathInput,
+    capture: captureCliPath, accept: acceptCliPath } = useSettingDraft("");
 
-  const showNotification: ShowSettingsNotification = (message, type = "success") => {
+  const clearNotification = useCallback(() => {
+    if (notificationTimer.current) clearTimeout(notificationTimer.current);
+    notificationTimer.current = null;
+    setNotification(null);
+  }, []);
+  useEffect(() => () => {
+    if (notificationTimer.current) clearTimeout(notificationTimer.current);
+  }, []);
+
+  const showNotification: ShowSettingsNotification = useCallback((message, type = "success") => {
+    if (notificationTimer.current) clearTimeout(notificationTimer.current);
     setNotification({ message, type });
-    setTimeout(() => setNotification(null), 3000);
-  };
+    notificationTimer.current = type === "success" ? setTimeout(clearNotification, 3000) : null;
+  }, [clearNotification]);
 
   const updatePreferences = async (patch: UserPreferencesPatch, successMessage?: string) => {
     const revision = ++mutationRevision.current;
+    const smartSplitSubmission = "smart_split_text_limit" in patch ? captureSmartSplit() : undefined;
+    const cliPathSubmission = "faster_whisper_cli_path" in patch ? captureCliPath() : undefined;
     try {
       const res = await settingsService.updatePreferences(patch);
       if (revision >= appliedRevision.current) {
         appliedRevision.current = revision;
+        acceptSmartSplit(String(normalizeSmartSplitTextLimit(res.smart_split_text_limit)), smartSplitSubmission);
+        acceptCliPath(res.faster_whisper_cli_path ?? "", cliPathSubmission);
         setSettings(res);
       }
       showNotification(successMessage || t("general.updateSuccess"));
@@ -93,7 +133,7 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [showNotification, t]);
 
   useEffect(() => {
     setActiveTab(resolveSettingsTab(search));
@@ -101,16 +141,20 @@ export function useSettingsData(search: string, t: TFunction<"settings">) {
 
   useEffect(() => {
     if (!settings) return;
-    setSmartSplitTextLimitInput(String(normalizeSmartSplitTextLimit(settings.smart_split_text_limit)));
-  }, [settings]);
+    acceptSmartSplit(String(normalizeSmartSplitTextLimit(settings.smart_split_text_limit)));
+    acceptCliPath(settings.faster_whisper_cli_path ?? "");
+  }, [acceptCliPath, acceptSmartSplit, settings]);
 
   return {
     activeTab,
     fetchSettings,
+    clearNotification,
+    fasterWhisperCliPathInput,
     notification,
     setActiveTab,
     setSettings,
     setSmartSplitTextLimitInput,
+    setFasterWhisperCliPathInput,
     settings,
     showNotification,
     smartSplitTextLimitInput,

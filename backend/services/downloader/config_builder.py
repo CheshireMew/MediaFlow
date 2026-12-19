@@ -1,6 +1,4 @@
 from pathlib import Path
-import hashlib
-import json
 from typing import Optional, Dict, Any
 from backend.config import settings
 from .progress import ProgressHook
@@ -27,8 +25,7 @@ class YtDlpConfigBuilder:
         filename: Optional[str] = None,
         progress_hook: Optional[ProgressHook] = None
     ) -> Dict[str, Any]:
-        identity = hashlib.sha256(json.dumps([start_url or url, resolution, codec], ensure_ascii=False).encode()).hexdigest()[:12]
-        output_template = self._get_output_template(playlist_title, filename, identity=identity)
+        output_template = self._get_output_template(playlist_title, filename)
         format_map = settings.DOWNLOADER_FORMATS
         selected_format = format_map.get(resolution, format_map["best"])
         if codec == "avc":
@@ -57,8 +54,7 @@ class YtDlpConfigBuilder:
         filename: Optional[str] = None,
         progress_hook: Optional[ProgressHook] = None,
     ) -> Dict[str, Any]:
-        identity = hashlib.sha256(json.dumps([start_url or url, "subtitles"], ensure_ascii=False).encode()).hexdigest()[:12]
-        output_template = self._get_output_template(playlist_title, filename, identity=identity)
+        output_template = self._get_output_template(playlist_title, filename)
         opts = self._build_options(
             url=url,
             start_url=start_url,
@@ -111,18 +107,8 @@ class YtDlpConfigBuilder:
             opts["progress_hooks"] = [progress_hook]
         return opts
 
-    def _get_output_template(self, playlist_title: Optional[str], filename: Optional[str], *, identity: str = "") -> str:
-        marker = f" [{identity}]" if identity else ""
-        if playlist_title:
-            safe_playlist_title = sanitize_filename(playlist_title)
-            target_dir = self.output_dir / safe_playlist_title
-            target_dir.mkdir(parents=True, exist_ok=True)
-            if filename:
-                return str(target_dir / f"{sanitize_filename(filename)}{marker}.%(ext)s")
-            else:
-                return str(target_dir / f"%(title)s [%(id)s]{marker}.%(ext)s")
-        else:
-            if filename:
-                return str(self.output_dir / f"{sanitize_filename(filename)}{marker}.%(ext)s")
-            else:
-                return str(self.output_dir / f"%(title)s [%(id)s]{marker}.%(ext)s")
+    def _get_output_template(self, playlist_title: Optional[str], filename: Optional[str]) -> str:
+        if filename:
+            name = sanitize_filename(filename).rstrip(' .')[:130].replace('%', '%%')
+            return str(self.output_dir / f"{name}.%(ext)s")
+        return str(self.output_dir / "%(title).140s.%(ext)s")

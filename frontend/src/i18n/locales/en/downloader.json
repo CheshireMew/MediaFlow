@@ -25,6 +25,7 @@
     "cookiesFailed": "Could not retrieve cookies: {{detail}}",
     "queueFailed": "Could not queue {{url}}: {{detail}}",
     "analysisFailed": "Media analysis failed",
+    "analysisTimeout": "Reading media details timed out. No download was queued. Please try again later.",
     "analysisFailedDetail": "Media analysis failed: {{detail}}",
     "currentItemUnknown": "Select one playlist item before downloading only the current video",
     "backendNotReady": "The download backend is not ready yet"

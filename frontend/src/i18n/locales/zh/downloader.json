@@ -25,6 +25,7 @@
     "cookiesFailed": "Cookie 获取失败：{{detail}}",
     "queueFailed": "无法将 {{url}} 加入队列：{{detail}}",
     "analysisFailed": "媒体分析失败",
+    "analysisTimeout": "读取媒体信息超时，下载任务尚未创建。请稍后重试。",
     "analysisFailedDetail": "媒体分析失败：{{detail}}",
     "currentItemUnknown": "请先选择一个播放列表项目，再仅下载当前视频",
     "backendNotReady": "下载后端尚未就绪"

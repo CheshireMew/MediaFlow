@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { SettingsController } from "../settingsTypes";
 import { SettingCard } from "./SettingCard";
+import { Switch } from "../../../components/ui/Switch";
 
 type BooleanPreferenceKey = "auto_execute_flow" | "auto_trim_silence";
 
@@ -33,14 +34,11 @@ export function BooleanPreferenceSetting({
       title={title}
       description={description}
       actions={
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
+        <Switch
+          checked={enabled}
           aria-label={title}
-          onClick={async () => {
+          onCheckedChange={async (nextValue) => {
             if (!settings) return;
-            const nextValue = !enabled;
             const patch = preferenceKey === "auto_execute_flow"
               ? { auto_execute_flow: nextValue }
               : { auto_trim_silence: nextValue };
@@ -49,16 +47,7 @@ export function BooleanPreferenceSetting({
               nextValue ? enabledMessage : disabledMessage,
             );
           }}
-          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#1a1a1a] ${
-            enabled ? "bg-indigo-600" : "bg-white/10"
-          }`}
-        >
-          <span
-            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-              enabled ? "translate-x-6" : "translate-x-1"
-            }`}
-          />
-        </button>
+        />
       }
     />
   );

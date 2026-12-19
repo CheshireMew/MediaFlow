@@ -33,6 +33,7 @@ interface SegmentsTableProps {
     onFileSelect: (reference: MediaReference) => void;
     sourceSubtitlePath?: string | null;
     targetSubtitlePath?: string | null;
+    readOnly?: boolean;
 }
 
 const formatTime = (seconds: number) => {
@@ -61,6 +62,7 @@ type SegmentRowLabels = {
 };
 
 type SegmentRowData = {
+    readOnly: boolean;
     labels: SegmentRowLabels;
     onColumnContextMenu: (
         event: MouseEvent<HTMLDivElement>,
@@ -80,12 +82,14 @@ function EditableTargetText({
     sourceSegments,
     label,
     onCommit,
+    readOnly,
 }: {
     index: number;
     segment: SubtitleSegment;
     sourceSegments: SubtitleSegment[];
     label: string;
     onCommit: SegmentRowData['onUpdateTarget'];
+    readOnly: boolean;
 }) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [draft, setDraft] = useState(segment.text);
@@ -141,6 +145,7 @@ function EditableTargetText({
         <textarea
             ref={textareaRef}
             aria-label={label}
+            readOnly={readOnly}
             className="w-full h-full bg-transparent text-sm text-indigo-100 placeholder-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words overflow-hidden min-h-[min-content]"
             value={draft}
             onBlur={commitDraft}
@@ -159,6 +164,7 @@ function EditableTargetText({
 }
 
 function SegmentRowComponent({
+    readOnly,
     index,
     style,
     ariaAttributes,
@@ -231,6 +237,7 @@ function SegmentRowComponent({
                                 sourceSegments={sourceSegments}
                                 label={labels.targetLabel}
                                 onCommit={onUpdateTarget}
+                                readOnly={readOnly}
                             />
                         </>
                     ) : (
@@ -253,6 +260,7 @@ export const SegmentsTable = ({
     onFileSelect,
     sourceSubtitlePath,
     targetSubtitlePath,
+    readOnly = false,
 }: SegmentsTableProps) => {
     const { t } = useTranslation('translator');
     const currentDocument = useRef({ sourceSegments, targetSegments, onUpdateTarget });
@@ -312,6 +320,7 @@ export const SegmentsTable = ({
         targetLabel: t('table.targetLabel'),
     }), [t]);
     const rowProps = useMemo<SegmentRowData>(() => ({
+        readOnly,
         labels,
         onColumnContextMenu: (event, label, subtitlePath) => {
             handleSubtitleColumnContextMenu(event, { label, subtitlePath });
@@ -322,6 +331,7 @@ export const SegmentsTable = ({
         targetSegments,
         targetSubtitlePath,
     }), [
+        readOnly,
         handleSubtitleColumnContextMenu,
         labels,
         commitTarget,

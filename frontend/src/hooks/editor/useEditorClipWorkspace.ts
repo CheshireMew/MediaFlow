@@ -1,5 +1,5 @@
 import { handleExecutionSetupError } from "../../services/ui/executionSetupError";
-import { useCallback, useEffect, useMemo, useReducer, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { EditorWorkspaceMode } from "../../components/editor/EditorHeader";
@@ -8,8 +8,7 @@ import type { EditorDocument } from "../../stores/editorDocument";
 import type { ClipCandidate } from "../../types/task";
 import { toast } from "../../utils/toast";
 import {
-  createEditorClipWorkspaceState,
-  editorClipWorkspaceReducer,
+  type EditorClipWorkspaceAction,
   getClipTimelineRegions,
   getSelectedClipSegments,
   resolveManualClipRange,
@@ -19,6 +18,7 @@ import { useClipContextMenu } from "./useClipContextMenu";
 import { useClipExport, type SaveSubtitleFile } from "./useClipExport";
 import { useClipPlayback } from "./useClipPlayback";
 import { useOperationScope } from "../useOperationScope";
+import { EMPTY_CLIP_WORKSPACE, getClipWorkspaceKey, useEditorClipStore } from "../../stores/editorClipStore";
 
 interface UseEditorClipWorkspaceParams {
   document: EditorDocument;
@@ -38,12 +38,16 @@ export function useEditorClipWorkspace({
   setContextMenu,
 }: UseEditorClipWorkspaceParams) {
   const { t } = useTranslation("editor");
-  const [workspaceMode, setWorkspaceMode] = useState<EditorWorkspaceMode>("subtitles");
-  const [state, dispatch] = useReducer(
-    editorClipWorkspaceReducer,
-    undefined,
-    createEditorClipWorkspaceState,
-  );
+  const workspaceKey = getClipWorkspaceKey(document.video);
+  const state = useEditorClipStore(store => workspaceKey
+    ? store.workspaces[workspaceKey] ?? EMPTY_CLIP_WORKSPACE : EMPTY_CLIP_WORKSPACE);
+  const workspaceMode = state.mode;
+  const dispatch = useCallback((action: EditorClipWorkspaceAction) => {
+    if (workspaceKey) useEditorClipStore.getState().dispatch(workspaceKey, action);
+  }, [workspaceKey]);
+  const setWorkspaceMode = useCallback((mode: EditorWorkspaceMode) => {
+    if (workspaceKey) useEditorClipStore.getState().setMode(workspaceKey, mode);
+  }, [workspaceKey]);
   const beginDetection = useOperationScope(document, () => dispatch({ type: "set-detecting", value: false }));
   const hasSubtitleContent = useMemo(
     () => document.regions.some((region) => region.text.trim().length > 0),
@@ -76,13 +80,11 @@ export function useEditorClipWorkspace({
     dispatch,
   });
 
-  useEffect(() => {
-    dispatch({ type: "reset" });
-  }, [document.video]);
+  useEffect(() => () => dispatch({ type: "close-export" }), [dispatch]);
 
   const updateClipCandidate = useCallback((id: string, updates: Partial<ClipCandidate>) => {
     dispatch({ type: "update-candidate", id, updates });
-  }, []);
+  }, [dispatch]);
 
   const handleDetectHighlights = useCallback(async () => {
     if (!document.video) {
@@ -118,13 +120,13 @@ export function useEditorClipWorkspace({
       if (operation.ownsLatest()) dispatch({ type: "set-detecting", value: false });
       operation.finish();
     }
-  }, [beginDetection, document.regions, document.video, hasSubtitleContent, t]);
+  }, [beginDetection, dispatch, document.regions, document.video, hasSubtitleContent, setWorkspaceMode, t]);
 
   const handleClipClick = useCallback((id: string) => {
     dispatch({ type: "set-active", id });
     const clip = state.candidates.find((candidate) => candidate.id === id);
     if (clip) playback.seek(clip.start);
-  }, [playback, state.candidates]);
+  }, [dispatch, playback, state.candidates]);
 
   const handleClipRegionClick = useCallback((id: string, event?: MouseEvent) => {
     dispatch({ type: "set-active", id });
@@ -133,7 +135,7 @@ export function useEditorClipWorkspace({
       updateClipCandidate(id, { selected: !(clip?.selected ?? false) });
     }
     if (clip) playback.seek(clip.start);
-  }, [playback, state.candidates, updateClipCandidate]);
+  }, [dispatch, playback, state.candidates, updateClipCandidate]);
 
   const handleClipRegionUpdate = useCallback((id: string, start: number, end: number) => {
     updateClipCandidate(id, { start: Number(start.toFixed(3)), end: Number(end.toFixed(3)) });
@@ -146,7 +148,7 @@ export function useEditorClipWorkspace({
 
   const handleDeleteClip = useCallback((id: string) => {
     dispatch({ type: "delete-candidate", id });
-  }, []);
+  }, [dispatch]);
 
   const addManualClip = useCallback((startValue: number, endValue: number, id?: string) => {
     const start = Number(startValue.toFixed(3));
@@ -165,7 +167,7 @@ export function useEditorClipWorkspace({
         selected: true,
       },
     });
-  }, [state.candidates.length, t]);
+  }, [dispatch, state.candidates.length, t]);
 
   const handleCreateManualClip = useCallback(() => {
     const video = videoElementRef.current;

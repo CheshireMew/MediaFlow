@@ -134,9 +134,10 @@ describe("useTranslationTask", () => {
     expect(useTranslatorStore.getState().submissionPhase).toBe("idle");
   });
 
-  test("proofread uses activeMode/resultMode without overwriting the selected mode", async () => {
+  test("proofread preserves the previous result identity until its new result arrives", async () => {
     vi.useFakeTimers();
-    useTranslatorStore.setState({ mode: "intelligent" });
+    useTranslatorStore.setState({ mode: "intelligent", resultMode: "standard", resultLanguage: "SimplifiedChinese",
+      targetSegments: [{ id: "1", start: 0, end: 1, text: "previous translation" }] });
     apiClientMock.runPipeline.mockResolvedValue({
       task_id: "task-1",
       status: "pending",
@@ -184,7 +185,9 @@ describe("useTranslationTask", () => {
       }),
     );
     expect(useTranslatorStore.getState().mode).toBe("intelligent");
-    expect(useTranslatorStore.getState().resultMode).toBe("proofread");
+    expect(useTranslatorStore.getState().resultMode).toBe("standard");
+    expect(useTranslatorStore.getState().resultLanguage).toBe("SimplifiedChinese");
+    expect(useTranslatorStore.getState().targetSegments[0].text).toBe("previous translation");
     expect(result.current.taskStatus).toBe("pending");
 
     await act(async () => {
@@ -226,6 +229,7 @@ describe("useTranslationTask", () => {
     expect(useTranslatorStore.getState().mode).toBe("intelligent");
     expect(useTranslatorStore.getState().activeMode).toBeNull();
     expect(useTranslatorStore.getState().resultMode).toBe("proofread");
+    expect(useTranslatorStore.getState().resultLanguage).toBeNull();
   });
 
   test("recovers an active translate task from task context after reload", () => {

@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event
 
 import backend.core.database as db
 from backend.api.v1.tasks import create_router
@@ -32,8 +33,9 @@ from backend.services.task_runtime_state import TaskRuntimeState
 
 
 @pytest.fixture
-async def tasks(tmp_path, monkeypatch):
+async def tasks(tmp_path, monkeypatch, output_workspace):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'tasks.db'}")
+    event.listen(engine.sync_engine, "connect", db._configure_sqlite_connection)
     monkeypatch.setattr(db, "engine", engine)
     monkeypatch.setattr(db, "async_session_maker", sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
     registry = OwnedWorkRegistry()
@@ -285,6 +287,22 @@ async def test_exception_after_terminal_commit_cannot_restart_failure_persistenc
     await asyncio.wait_for(tasks._queue_runner._queue.join(), 2)
     assert tasks.get_task(task_id).status == "completed"
     assert tasks.runtime_health_error is None
+    assert not tasks.is_task_running(task_id)
+
+
+@pytest.mark.parametrize("control", [None, "pause", "cancel"])
+async def test_runner_without_final_status_never_leaves_running_task(tasks, control):
+    from backend.core.task_control import TaskPauseRequested, TaskCancelRequested
+    task_id = await tasks.create_task("pipeline")
+
+    async def run():
+        if control:
+            raise (TaskPauseRequested if control == "pause" else TaskCancelRequested)("stop")
+
+    await tasks.enqueue_task(task_id, run)
+    await asyncio.wait_for(tasks._queue_runner._queue.join(), 2)
+    expected = {None: "failed", "pause": "paused", "cancel": "cancelled"}[control]
+    assert tasks.get_task(task_id).status == expected
     assert not tasks.is_task_running(task_id)
 
 

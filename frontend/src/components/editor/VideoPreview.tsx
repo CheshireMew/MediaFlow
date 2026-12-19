@@ -145,7 +145,6 @@ function VideoPreviewComponent({
             </div>
           </div>
           <VideoPlaybackControls
-            width={frameSize.width}
             currentTime={playback.currentTime}
             duration={playback.duration}
             playbackRate={playback.playbackRate}

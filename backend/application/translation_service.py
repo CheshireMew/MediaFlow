@@ -14,7 +14,7 @@ from backend.models.translation_target_language import (
 from backend.services.generated_output_paths import build_suffixed_output_path
 from backend.services.media_refs import create_media_ref
 from backend.application.media_input import require_input_file
-from backend.services.task_assets import logical_output_path, publish_subtitle_alias, task_output_path
+from backend.services.task_assets import logical_output_path, task_output_path
 from backend.core.owned_work import run_owned
 
 
@@ -45,8 +45,9 @@ def build_translation_task_result(
             from backend.utils.subtitle_writer import SubtitleWriter
 
             suffix = get_translation_output_suffix(target_language_value, mode)
+            from backend.config import settings
             save_path = build_suffixed_output_path(
-                logical_output_path(resolved_context_ref.path),
+                settings.WORKSPACE_DIR / logical_output_path(resolved_context_ref.path).name,
                 suffix,
                 extension=".srt",
             )
@@ -60,7 +61,6 @@ def build_translation_task_result(
             saved_path = SubtitleWriter.save_srt(segments, str(save_path))
             if not saved_path:
                 raise OSError("Translated subtitles could not be saved")
-            publish_subtitle_alias(saved_path)
             output_ref = create_media_ref(
                 str(saved_path),
                 "application/x-subrip",

@@ -6,6 +6,9 @@ from contextlib import contextmanager
 from loguru import logger
 
 
+_structured_client_lock = threading.Lock()
+
+
 def create_llm_client(provider, *, timeout=60.0, structured=True, client_factory=None):
     if client_factory is None:
         from openai import OpenAI
@@ -16,7 +19,17 @@ def create_llm_client(provider, *, timeout=60.0, structured=True, client_factory
         return client
     try:
         import instructor
-        return instructor.patch(client)
+        # Instructor 1.15.4 removes a lazy registry entry while loading handlers.
+        # Resolve it before sharing a client with concurrent translation workers.
+        with _structured_client_lock:
+            try:
+                from instructor.v2 import Mode, Provider, mode_registry
+            except ModuleNotFoundError as exc:
+                if exc.name != "instructor.v2":
+                    raise
+            else:
+                mode_registry.get_handlers(Provider.OPENAI, Mode.TOOLS)
+            return instructor.patch(client)
     except BaseException:
         client.close()
         raise

@@ -29,7 +29,6 @@ type UseTranslationCommandsParams = {
   setTaskId: (id: string | null) => void;
   setSourceFileRef: (reference: MediaReference | null) => void;
   setActiveMode: (mode: TranslatorExecutionMode | null) => void;
-  setResultMode: (mode: TranslatorExecutionMode | null) => void;
   activeTaskModeRef: React.MutableRefObject<TranslatorExecutionMode>;
   previousTranslateModeRef: React.MutableRefObject<TranslatorMode>;
 };
@@ -44,7 +43,6 @@ export function useTranslationCommands({
   setExecutionMode,
   setTaskId,
   setActiveMode,
-  setResultMode,
   activeTaskModeRef,
   previousTranslateModeRef,
 }: UseTranslationCommandsParams) {
@@ -64,7 +62,6 @@ export function useTranslationCommands({
 
     try {
       activeTaskModeRef.current = effectiveMode;
-      setResultMode(effectiveMode === "proofread" ? "proofread" : null);
       setActiveMode(effectiveMode);
       const executionResult = await executionService.translate({
         segments: sourceSegments,
@@ -105,7 +102,6 @@ export function useTranslationCommands({
       if (handleExecutionSetupError(e)) {
         activeTaskModeRef.current = effectiveMode === "proofread" ? previousTranslateModeRef.current : effectiveMode;
         setActiveMode(null);
-        setResultMode(null);
         setExecutionMode(null);
         setTaskId(null);
         setLocalError(null);

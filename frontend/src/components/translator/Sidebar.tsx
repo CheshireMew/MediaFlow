@@ -9,9 +9,12 @@ interface SidebarProps {
     glossary: GlossaryTerm[];
     onAddTerm: (source: string, target: string) => Promise<void>;
     onDeleteTerm: (id: string) => Promise<void>;
+    loading?: boolean;
+    loadFailed?: boolean;
+    onRetry?: () => void | Promise<void>;
 }
 
-export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm }: SidebarProps) => {
+export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm, loading = false, loadFailed = false, onRetry }: SidebarProps) => {
     const { t } = useTranslation('translator');
     const titleId = useId();
     const panelRef = useRef<HTMLElement>(null);
@@ -107,8 +110,16 @@ export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm }: 
                 {error && <p role="alert" className="text-xs leading-relaxed text-rose-300">{error}</p>}
             </form>
             
-            <div className="flex-1 overflow-y-auto p-2 scroll-smooth custom-scrollbar">
-                {glossary.length === 0 ? (
+            <div className="min-h-0 flex-1 overflow-y-auto p-2 scroll-smooth custom-scrollbar" aria-busy={loading}>
+                {loadFailed && (
+                    <div role="alert" className="m-2 space-y-2 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-200">
+                        <p>{t('glossary.loadFailed')}</p>
+                        <button type="button" onClick={() => void onRetry?.()} className="rounded border border-white/10 px-3 py-1.5 hover:bg-white/10">{t('glossary.retry')}</button>
+                    </div>
+                )}
+                {loading && glossary.length === 0 ? (
+                    <p role="status" className="p-4 text-center text-xs text-slate-400">{t('glossary.loading')}</p>
+                ) : !loadFailed && glossary.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-40 text-slate-400 gap-2">
                         <Book size={24} className="opacity-20" />
                         <p className="text-xs font-medium">{t('glossary.empty')}</p>
