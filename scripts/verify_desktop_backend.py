@@ -27,16 +27,22 @@ def _wait_for_ready(url: str, process: subprocess.Popen[str], timeout: float = 9
         try:
             with urlopen(url, timeout=2) as response:
                 payload = json.load(response)
-            last_status = str(payload.get("status") or "missing")
-            if response.status == 200 and last_status == "ready":
-                return payload
+                status_code = response.status
         except HTTPError as exc:
+            status_code = exc.code
             try:
-                last_status = str(json.load(exc).get("status") or f"HTTP {exc.code}")
-            except Exception:
-                last_status = f"HTTP {exc.code}"
+                with exc:
+                    payload = json.load(exc)
+            except (OSError, ValueError):
+                payload = {}
         except (OSError, URLError, ValueError):
-            pass
+            time.sleep(0.2)
+            continue
+        last_status = str(payload.get("status") or f"HTTP {status_code}")
+        if last_status == "failed":
+            raise RuntimeError(f"Production backend bootstrap failed: {payload.get('error') or 'unknown error'}")
+        if status_code == 200 and last_status == "ready":
+            return payload
         time.sleep(0.2)
     raise RuntimeError(f"Production backend did not become ready; last status: {last_status}")
 
@@ -68,8 +74,10 @@ def main() -> None:
         encoding="utf-8",
         errors="replace",
     )
+    ready = False
     try:
         payload = _wait_for_ready(f"http://127.0.0.1:{port}/health", process)
+        ready = True
         print(f"Production backend ready: {payload}")
     finally:
         if process.poll() is None:
@@ -80,7 +88,7 @@ def main() -> None:
                 process.kill()
                 process.wait(timeout=10)
         output = process.stdout.read() if process.stdout else ""
-        if process.returncode not in {0, 1} and output:
+        if output and (not ready or process.returncode not in {0, 1}):
             print(output[-8000:], file=sys.stderr)
 
 
