@@ -43,6 +43,9 @@ def build() -> None:
             "backend.application.pipeline_steps",
             "--hidden-import",
             "backend.runtime.service_registry",
+            # SQLAlchemy loads the driver dynamically for sqlite+aiosqlite.
+            "--hidden-import",
+            "aiosqlite",
             "--collect-all",
             "yt_dlp_ejs",
             "--collect-submodules",
