@@ -16,7 +16,7 @@ def prepare(
     return PipelineRequestPreparer().prepare(request, settings).model_dump(mode="json")
 
 
-def test_prepare_pipeline_request_applies_download_default_to_the_download_step():
+def test_prepare_pipeline_request_ignores_legacy_download_default():
     payload = prepare(
         {
             "pipeline_id": "downloader_tool",
@@ -35,7 +35,8 @@ def test_prepare_pipeline_request_applies_download_default_to_the_download_step(
         }
     )
 
-    assert payload["steps"][0]["params"]["output_dir"] == "E:/Downloads"
+    assert payload["steps"][0]["params"]["output_dir"] is None
+    assert payload["steps"][0]["params"]["download_subs"] is True
     assert [step["step_name"] for step in payload["steps"]] == ["download"]
 
 
@@ -60,7 +61,7 @@ def test_prepare_pipeline_request_does_not_change_non_download_steps():
     assert payload["steps"][0]["params"]["model"] == "small"
 
 
-def test_prepare_pipeline_request_preserves_explicit_download_output_dir():
+def test_prepare_pipeline_request_clears_explicit_download_directory_for_workspace_publication():
     payload = prepare(
         {
             "steps": [
@@ -74,7 +75,8 @@ def test_prepare_pipeline_request_preserves_explicit_download_output_dir():
             ]
         }
     )
-    assert payload["steps"][0]["params"]["output_dir"] == "D:/Explicit"
+    assert payload["steps"][0]["params"]["output_dir"] is None
+    assert payload["steps"][0]["params"]["url"] == "https://example.com/video"
 
 
 def test_prepare_pipeline_request_uses_contract_defaults_without_user_settings():
