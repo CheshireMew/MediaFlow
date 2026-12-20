@@ -13,6 +13,8 @@ jobs:
     name: Backend contracts, tests, and production runtime
     runs-on: windows-latest
     timeout-minutes: 75
+    outputs:
+      task_delete_events: ${{ steps.task_delete.outputs.events }}
 
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +48,12 @@ jobs:
         run: pdm run pytest
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
+      - name: Capture real task deletion events for the renderer test
+        id: task_delete
+        run: |
+          $events = pdm run python -B -m tests.fixtures.task_delete_events
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "events=$events" >> $env:GITHUB_OUTPUT
       - name: Build the production desktop backend
         run: pdm run python scripts/build_desktop_backend.py
       - name: Start and verify the production desktop backend
@@ -87,6 +95,8 @@ jobs:
         run: npm run typecheck
       - name: Run frontend tests
         run: npm test
+        env:
+          MEDIAFLOW_TASK_DELETE_EVENTS: ${{ needs.backend.outputs.task_delete_events }}
       - name: Install Playwright Chromium
         run: npx playwright install chromium
         env:

@@ -4,13 +4,20 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { isTaskSocketMessage, useTaskStore, type TaskSocketMessage } from "../hooks/tasks/useTaskStore";
 
-test("MF26-04: real backend cancellation and deletion envelopes remove the subscribed task", () => {
+function taskDeletionEvents(): string {
+  // CI generates the events in the backend job, which owns the Python environment.
+  const events = process.env.MEDIAFLOW_TASK_DELETE_EVENTS;
+  if (events !== undefined) return events;
   const root = path.resolve("..");
-  const run = spawnSync(path.join(root, ".venv/Scripts/python.exe"), ["-B", "-c",
-    "import runpy;runpy.run_path('tests/fixtures/task_delete_events.py',run_name='__main__')"],
+  const run = spawnSync(path.join(root, ".venv/Scripts/python.exe"), ["-B", "-m", "tests.fixtures.task_delete_events"],
     { cwd: root, encoding: "utf-8", timeout: 15_000, windowsHide: true });
+  if (run.error) throw run.error;
   expect(run.status, run.stderr).toBe(0);
-  const payload = JSON.parse(run.stdout) as { task_id: string; events: TaskSocketMessage[] };
+  return run.stdout;
+}
+
+test("MF26-04: real backend cancellation and deletion envelopes remove the subscribed task", () => {
+  const payload = JSON.parse(taskDeletionEvents()) as { task_id: string; events: TaskSocketMessage[] };
   const { result } = renderHook(() => useTaskStore());
   let observed = false;
   for (const event of payload.events) {
