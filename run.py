@@ -49,9 +49,11 @@ def main():
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
     try:
-        # Run Uvicorn via API, not CLI, to ensure our policy sticks
+        # A direct import lets PyInstaller discover the ASGI entrypoint.
+        from backend.main import app
+
         server = uvicorn.Server(uvicorn.Config(
-            "backend.main:app", host=settings.HOST, port=settings.PORT, reload=False,
+            app, host=settings.HOST, port=settings.PORT, reload=False,
             log_config=uvicorn_logging_config(),
         ))
         if os.environ.get("MEDIAFLOW_DESKTOP_CONTROL") == "1":
