@@ -91,11 +91,10 @@ try {
   if (runtime.backend.status !== "managed" || runtime.backend.health_status !== "ready") {
     throw new Error(`Production desktop backend was not ready: ${JSON.stringify(runtime.backend)}`);
   }
-  await page.locator("body").waitFor({ state: "visible", timeout: 30_000 });
-  const bodyText = await page.locator("body").innerText();
-  if (!bodyText.includes("MediaFlow")) {
-    throw new Error("Production renderer did not show the MediaFlow application shell.");
-  }
+  // The brand is the navigation's accessible name, not a text node.
+  const navigation = page.getByRole("navigation", { name: "MediaFlow", exact: true });
+  await navigation.locator('button[aria-current="page"]').waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("main").getByRole("heading", { level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   console.log(`Production Electron ready on backend port ${runtime.backend.port}.`);
 
   await page.close({ runBeforeUnload: true });
