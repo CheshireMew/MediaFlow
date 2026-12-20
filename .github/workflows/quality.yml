@@ -31,8 +31,21 @@ jobs:
         run: pdm run python scripts/verify/scan_god_classes.py --check
       - name: Check generated frontend contract drift
         run: pdm run python scripts/generate_frontend_api_types.py --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare and verify the pinned FFmpeg and FFprobe binaries
+        run: |
+          node frontend/scripts/prepare-bundled-tools.mjs
+          node frontend/scripts/verify-bundled-tools.mjs
+      - name: Install Python Playwright's headless Chromium
+        run: pdm run python -m playwright install --only-shell chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
       - name: Run backend tests
         run: pdm run pytest
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
       - name: Build the production desktop backend
         run: pdm run python scripts/build_desktop_backend.py
       - name: Start and verify the production desktop backend

@@ -8,7 +8,8 @@ from backend.core.pipeline import PipelineRunner
 from backend.application.pipeline_steps.registry import StepRegistry
 
 @pytest.mark.asyncio
-async def test_pipeline_runner_result_structure():
+async def test_pipeline_runner_result_structure(tmp_path):
+    output = tmp_path / "video.mp4"
     mock_tm = AsyncMock()
     mock_tm.update_task.return_value = None
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
@@ -19,11 +20,12 @@ async def test_pipeline_runner_result_structure():
         resume_policy = "idempotent"
 
         async def execute(self, ctx, params, task_id):
+            output.write_bytes(b"download fixture")
             ctx.set_media(
                 "video_ref",
                 MediaReference(
-                    path="/tmp/video.mp4",
-                    name="video.mp4",
+                    path=str(output),
+                    name=output.name,
                     media_kind="video",
                     role="output",
                 ),
@@ -63,7 +65,7 @@ async def test_pipeline_runner_result_structure():
 
     artifacts = result["artifacts"]
     assert len(artifacts) == 1
-    assert artifacts[0]["ref"]["path"] == "/tmp/video.mp4"
+    assert artifacts[0]["ref"]["path"] == str(output)
     assert artifacts[0]["kind"] == "video"
 
     outputs = result["outputs"]
