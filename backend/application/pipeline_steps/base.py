@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import ClassVar, Literal
 
 from backend.core.context import PipelineContext
+from backend.core.task_runtime import TaskRuntimeContext
 
 ResumePolicy = Literal["idempotent", "replace_output", "atomic_publish"]
 RESUME_POLICIES: frozenset[str] = frozenset(
@@ -13,6 +14,16 @@ class PipelineStep(ABC):
 
     resume_policy: ClassVar[ResumePolicy]
     
+    def __init__(self, *, task_manager=None):
+        self._task_manager = task_manager
+
+    def step_runtime(self, ctx: PipelineContext, task_id: str | None) -> TaskRuntimeContext:
+        if ctx.active_step_name != self.name:
+            ctx.begin_step(self.name)
+        return TaskRuntimeContext(
+            task_id, task_manager=self._task_manager, progress_transform=ctx.project_step_progress,
+        )
+
     @property
     @abstractmethod
     def name(self) -> str:

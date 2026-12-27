@@ -18,7 +18,7 @@ class LLMProvider(BaseModel):
 
 class UserSettings(BaseModel):
     llm_providers: list[LLMProvider] = Field(default_factory=list)
-    default_download_path: str | None = None
+    default_download_path: str | None = Field(default=None, description="Effective workspace. Read only.")
     faster_whisper_cli_path: str | None = None
     faster_whisper_cli_available: bool = False
     language: str = "zh"
@@ -33,7 +33,7 @@ class UserSettings(BaseModel):
 
 class UserPreferencesPatch(BaseModel):
     llm_providers: list[LLMProvider] | None = None
-    default_download_path: str | None = None
+    default_download_path: str | None = Field(default=None, json_schema_extra={"deprecated": True})
     faster_whisper_cli_path: str | None = None
     language: str | None = None
     auto_execute_flow: bool | None = None

@@ -1,4 +1,5 @@
 import os
+import uuid
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,10 @@ def build() -> None:
     env = os.environ.copy()
     env.setdefault("PYINSTALLER_CONFIG_DIR", str(pyinstaller_config_path))
 
+    # PyInstaller must include this invocation's input. A leftover executable cannot pass.
+    build_id = uuid.uuid4().hex
+    marker = pyinstaller_config_path / "mediaflow-build-id.txt"
+    marker.write_text(build_id, encoding="ascii")
     subprocess.run(
         [
             sys.executable,
@@ -39,6 +44,11 @@ def build() -> None:
             str(work_path),
             "--add-data",
             f"{contracts_path}{add_data_separator}contracts",
+            "--add-data",
+            f"{marker}{add_data_separator}.",
+            "--copy-metadata", "yt-dlp",
+            "--copy-metadata", "yt-dlp-ejs",
+            "--copy-metadata", "bgutil-ytdlp-pot-provider",
             "--collect-submodules",
             "backend.application.pipeline_steps",
             "--hidden-import",
@@ -55,6 +65,10 @@ def build() -> None:
         check=True,
         env=env,
     )
+    output = dist_path / "mediaflow-backend"
+    packed_id = output / "_internal" / marker.name
+    if not packed_id.is_file() or packed_id.read_text("ascii") != build_id:
+        raise RuntimeError("Backend output was not produced by this build")
 
 
 if __name__ == "__main__":

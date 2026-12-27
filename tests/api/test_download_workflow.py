@@ -13,7 +13,7 @@ from backend.models.media_contracts import MediaReference, TaskArtifact, TaskRes
 from backend.models.settings_contracts import LLMProvider
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.models.task_result_contracts import DownloadOutput, PipelineOutputs
-from backend.services.asr import ASRService
+from backend.services.asr.result import build_transcription_result
 from backend.services.downloader.service import DownloaderService
 from backend.services.workspace_outputs import completed_download, download_work_dir, publish_download
 
@@ -64,13 +64,13 @@ def test_selected_multi_video_download_through_queue_and_subtitle_pipeline(isola
             assert info['id'] == 'selected'
             return self.options['outtmpl'].replace('%(ext)s', info['ext'])
 
-    monkeypatch.setattr('backend.services.downloader.service.yt_dlp.YoutubeDL', YoutubeDL)
+    monkeypatch.setattr('backend.services.downloader.transport.yt_dlp.YoutubeDL', YoutubeDL)
     container.override(Services.DOWNLOADER, DownloaderService(
         platform_factory=SimpleNamespace(get_handler=AsyncMock(return_value=None)),
         cookie_manager=container.get(Services.COOKIE_MANAGER)))
 
     def transcribe(**kwargs):
-        return ASRService._build_result([SubtitleSegment(id='1', start=0, end=1, text='Hello')],
+        return build_transcription_result([SubtitleSegment(id='1', start=0, end=1, text='Hello')],
             audio_path=kwargs['audio_path'], duration=1, language='en', task_id=kwargs['task_id'], progress_callback=None)
 
     container.override(Services.ASR, SimpleNamespace(transcribe=transcribe, close=lambda: None))
@@ -126,9 +126,46 @@ def test_missing_or_empty_download_never_completes(isolated_api_client, content)
     assert not task.get('result') and not list(settings.WORKSPACE_DIR.iterdir())
 
 
+def test_download_staging_budget_only_evicts_paused_owned_folders(output_workspace, monkeypatch):
+    from backend.services import download_staging
+    paused = download_work_dir("paused")
+    active = download_work_dir("active")
+    (paused / "media.part").write_bytes(b"012345")
+    external = paused.parent / "existing.mp4"
+    external.write_bytes(b"original")
+    download_staging.maintain_staging(["paused"], pause=True)
+    assert download_work_dir("paused") == paused
+    monkeypatch.setattr(download_staging, "RESUME_BYTES", 5)
+    download_staging.maintain_staging(["paused"], pause=True)
+    assert not paused.exists() and active.exists()
+    download_staging.release_tasks(["active"])
+    assert not active.exists() and external.read_bytes() == b"original"
+
+
+def test_retry_pins_unpublished_files_only_while_an_owner_needs_them(output_workspace, monkeypatch):
+    from backend.services import download_staging, workspace_outputs
+
+    def interrupted(_):
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(workspace_outputs, "_finish_moves", interrupted)
+    source = download_work_dir("previous") / "original.mp4"
+    source.write_bytes(b"pending")
+    with pytest.raises(OSError, match="interrupted"):
+        publish_download(media_result(source), "previous")
+    receipt = workspace_outputs.retry_download_receipt("previous")
+    workspace_outputs.inherit_download("retry", receipt)
+    download_staging.release_tasks(["previous"])
+    assert source.read_bytes() == b"pending"
+    download_staging.release_tasks(["retry"])
+    assert not source.parent.exists()
+
+
 def test_publication_resumes_after_interruption_and_preserves_same_names(output_workspace, monkeypatch):
     first = download_work_dir('first') / '演示 [ID].mp4'
     first.write_bytes(b'first video')
+    intermediate = first.with_suffix(".part")
+    intermediate.write_bytes(b"temporary audio")
     subtitle = first.with_suffix('.srt')
     subtitle.write_text('subtitle', encoding='utf-8')
     existing = output_workspace / subtitle.name
@@ -150,7 +187,11 @@ def test_publication_resumes_after_interruption_and_preserves_same_names(output_
     with pytest.raises(OSError, match='simulated interruption'):
         publish_download(result, 'first')
     monkeypatch.setattr(workspace_outputs.os, 'rename', rename)
+    from backend.services.download_staging import maintain_staging
+    maintain_staging(["first"])
+    assert subtitle.is_file()
     recovered = completed_download('first')
+    assert not intermediate.exists() and not first.parent.exists()
     assert existing.read_text('utf-8') == 'existing transcript'
     assert Path(recovered.artifacts[1].ref.path).read_text('utf-8') == 'subtitle'
     second = download_work_dir('second') / first.name
@@ -159,6 +200,10 @@ def test_publication_resumes_after_interruption_and_preserves_same_names(output_
     assert later.artifacts[0].ref.path != recovered.artifacts[0].ref.path
     assert Path(recovered.artifacts[0].ref.path).read_bytes() == b'first video'
     assert completed_download('first') == recovered
+    Path(recovered.artifacts[0].ref.path).write_bytes(b'other video')
+    from backend.models.application_errors import ConflictError
+    with pytest.raises(ConflictError, match="Cannot verify"):
+        completed_download("first")
 
 
 def test_concurrent_outputs_reserve_distinct_names_even_without_task_id(output_workspace):
@@ -167,3 +212,33 @@ def test_concurrent_outputs_reserve_distinct_names_even_without_task_id(output_w
     with ThreadPoolExecutor(max_workers=2) as pool:
         paths = list(pool.map(lambda _: reserve_output(output_workspace / 'demo.srt', None, 'transcribe'), range(2)))
     assert {p.name for p in paths} == {'demo.srt', 'demo (1).srt'}
+
+
+def test_retry_after_transcription_failure_adopts_download(isolated_api_client):
+    client = isolated_api_client
+    container = client.app.state.service_container
+    attempts = []
+    async def download(url, **options):
+        attempts.append(url)
+        path = Path(options["output_dir"]) / "retry.mp4"
+        path.write_bytes(b"media data")
+        return media_result(path)
+
+    transcriptions = []
+    def transcribe(**kwargs):
+        transcriptions.append(kwargs["audio_path"])
+        if len(transcriptions) == 1:
+            raise RuntimeError("temporary failure")
+        return build_transcription_result([SubtitleSegment(id='1', start=0, end=1, text='Hello')],
+            audio_path=kwargs['audio_path'], duration=1, language='en', task_id=kwargs['task_id'], progress_callback=None)
+
+    container.override(Services.DOWNLOADER, SimpleNamespace(download=download))
+    container.override(Services.ASR, SimpleNamespace(transcribe=transcribe, close=lambda: None))
+    first = client.post("/api/v1/pipeline/run", json={"steps": [
+        {"step_name": "download", "params": {"url": "https://example.invalid/video"}},
+        {"step_name": "transcribe", "params": {}}]}).json()["task_id"]
+    assert wait_task(client, first)["status"] == "failed"
+    second = client.post(f"/api/v1/tasks/{first}/retry").json()["task_id"]
+    assert first != second
+    assert wait_task(client, second)["status"] == "completed"
+    assert len(attempts) == 1 and len(transcriptions) == 2 and transcriptions[0] == transcriptions[1]

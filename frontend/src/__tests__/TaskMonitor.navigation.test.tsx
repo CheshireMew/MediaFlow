@@ -113,7 +113,7 @@ describe("TaskMonitor navigation actions", () => {
 
     render(<TaskMonitor />);
 
-    fireEvent.click(screen.getAllByTitle("actions.translate.tooltip")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "actions.translate.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -153,7 +153,7 @@ describe("TaskMonitor navigation actions", () => {
 
     render(<TaskMonitor />);
 
-    fireEvent.click(screen.getAllByTitle("actions.edit.tooltip")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "actions.edit.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -193,7 +193,7 @@ describe("TaskMonitor navigation actions", () => {
 
     render(<TaskMonitor />);
 
-    fireEvent.click(screen.getAllByTitle("actions.transcribe.tooltip")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "actions.transcribe.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -226,6 +226,18 @@ describe("TaskMonitor navigation actions", () => {
         },
       },
     });
+  });
+
+  it("reveals an audio-only download", async () => {
+    const mock = installElectronMock({ getFileSize: vi.fn(async () => 50) });
+    useTaskContextMock.mockReturnValue({ ...useTaskContextMock(), tasks: [{
+      ...BACKEND_TASK_CONTRACT_FIELDS, id: "audio", type: "pipeline", primary_operation: "download",
+      status: "completed", progress: 100, created_at: 1,
+      artifacts: [{ kind: "audio", role: "output", ref: { path: "E:/audio.wav", name: "audio.wav" } }],
+    }] });
+    render(<TaskMonitor />);
+    fireEvent.click(screen.getByRole("button", { name: "actions.showFolder.tooltip" }));
+    await waitFor(() => expect(mock.showInExplorer).toHaveBeenCalledWith("E:/audio.wav"));
   });
 
   it("opens the synthesized video folder when subtitle artifacts also have output role", async () => {
@@ -325,7 +337,9 @@ describe("TaskMonitor navigation actions", () => {
 
     render(<TaskMonitor />);
 
-    fireEvent.click(screen.getAllByTitle("actions.transcribe.tooltip")[0]);
+    expect(screen.getByRole("button", { name: "actions.edit.tooltip" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "actions.translate.tooltip" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "actions.transcribe.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -407,7 +421,7 @@ describe("TaskMonitor navigation actions", () => {
 
     render(<TaskMonitor />);
 
-    fireEvent.click(screen.getAllByTitle("actions.edit.tooltip")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "actions.edit.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -427,10 +441,12 @@ describe("TaskMonitor navigation actions", () => {
     });
   });
 
-  it("falls back to an existing input when the recorded output was deleted", async () => {
+  it.each(["missing", "empty", "unreadable"])("falls back to an existing input when output is %s", async (reason) => {
     installElectronMock({
       getFileSize: vi.fn(async (targetPath: string) => {
         if (targetPath === "E:/source/source.mp4") return 1024;
+        if (reason === "empty") return 0;
+        if (reason === "unreadable") throw new Error("Access denied");
         throw new Error(`Missing file: ${targetPath}`);
       }),
     });
@@ -465,7 +481,7 @@ describe("TaskMonitor navigation actions", () => {
     });
 
     render(<TaskMonitor />);
-    fireEvent.click(screen.getByTitle("actions.edit.tooltip"));
+    fireEvent.click(screen.getByRole("button", { name: "actions.edit.tooltip" }));
 
     await waitFor(() => {
       expectNavigationPayload(
@@ -514,7 +530,7 @@ describe("TaskMonitor navigation actions", () => {
     });
 
     render(<TaskMonitor />);
-    fireEvent.click(screen.getByTitle("actions.edit.tooltip"));
+    fireEvent.click(screen.getByRole("button", { name: "actions.edit.tooltip" }));
 
     await waitFor(() => {
       const navigationEvent = dispatchSpy.mock.calls

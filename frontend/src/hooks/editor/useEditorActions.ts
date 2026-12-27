@@ -1,3 +1,4 @@
+import { sameMediaPath } from "../../services/ui/mediaReference";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SubtitleSegment } from "../../types/task";
@@ -41,7 +42,7 @@ export function resolveSubtitleReferenceForSavedPath(params: {
   const { video, subtitle, savedPath } = params;
 
   if (typeof savedPath === "string" && savedPath) {
-    return subtitle?.path === savedPath
+    return subtitle && sameMediaPath(subtitle.path, savedPath)
       ? subtitle
       : mediaReferenceFromPath(savedPath)!;
   }
@@ -83,38 +84,16 @@ export function useEditorActions({
   }, [saveSubtitleFile, regions, t]);
 
   const handleTranslate = useCallback(async () => {
-    let savedPath: string | boolean = false;
-
-    // 1. Force Save FIRST
-    try {
-      savedPath = await saveSubtitleFile(regions);
-      if (!savedPath) return;
-    } catch (e) {
-      console.error("Failed to save before translate", e);
-      toast.error(t("document.saveBeforeTranslateError"));
-      return;
-    }
-
-    const subtitleRef = resolveSubtitleReferenceForSavedPath({
-      video,
-      subtitle,
-      savedPath,
-    });
-
-    NavigationService.navigate(
-      "translator",
-      createNavigationMediaPayload({
+    if (!regions.length || (!video && !subtitle)) return;
+    const source = resolveSubtitleReferenceForSavedPath({ video, subtitle, savedPath: false });
+    NavigationService.navigate("translator", {
+      ...createNavigationMediaPayload({
         videoRef: video,
-        subtitleRef,
+        subtitleRef: { ...source, source_path: video?.path ?? source.source_path, origin: "editor-snapshot" },
       }),
-    );
-  }, [
-    regions,
-    saveSubtitleFile,
-    subtitle,
-    t,
-    video,
-  ]);
+      subtitle_segments: regions.map(segment => ({ ...segment })),
+    });
+  }, [regions, subtitle, video]);
 
   const handleSmartSplit = useCallback(async () => {
     if (regions.length === 0 || isSmartSplitting) {

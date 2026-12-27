@@ -7,7 +7,7 @@ from backend.config import settings
 from backend.core.task_control import TaskCancelRequested, TaskControlRequested
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.models.task_message import TaskProgressCallback
-from backend.services.translator.translation_models import TranslationBatch
+from backend.services.translator.translation_models import ProviderUnavailable, TranslationBatch
 from backend.core.owned_work import check_work_control
 
 
@@ -125,7 +125,7 @@ def run_translation_batches(
             checkpoint(cancel_check)
             try:
                 result = translate_batch(batch, target_language, mode, cancel_check)
-            except TaskControlRequested:
+            except (TaskControlRequested, ProviderUnavailable):
                 raise
             except Exception as exc:
                 raise RuntimeError(
@@ -174,7 +174,7 @@ def run_translation_batches(
                     batch = pending.pop(future)
                     try:
                         result = future.result()
-                    except TaskControlRequested:
+                    except (TaskControlRequested, ProviderUnavailable):
                         raise
                     except Exception as exc:
                         for pending_future in pending:

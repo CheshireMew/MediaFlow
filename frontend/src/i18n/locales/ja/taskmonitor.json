@@ -43,6 +43,9 @@
     "queued": "キュー済み",
     "position": "キュー #{{position}}"
   },
+  "traceEmpty": "実行記録はありません",
+  "traceLoading": "実行記録を読み込んでいます…",
+  "traceRetry": "読み込みに失敗しました。再試行",
   "debugInfo": "デバッグ情報",
   "diagnostics": {
     "ignoredFeedItem": "互換性のないタスクフィード項目を無視しました。reason={{reason}}, expected={{expected}}, received={{received}}, ignored={{ignored}}"
@@ -52,6 +55,8 @@
     "translate": "翻訳",
     "synthesize": "合成",
     "download": "ダウンロード",
+    "clip_export": "クリップの書き出し",
+    "result_contract": "出力ファイルの確認",
     "generic": "タスク"
   },
   "messages": {

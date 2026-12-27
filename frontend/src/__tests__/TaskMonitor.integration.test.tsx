@@ -1,6 +1,9 @@
 /* @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TaskDetailsContext } from "../context/taskDetailsContext";
+import { apiClient } from "../api/client";
+import { DashboardPage } from "../pages/DashboardPage";
 import { TaskMonitor } from "../components/TaskMonitor";
 import { useRuntimeExecutionStore } from "../stores/runtimeExecutionStore";
 
@@ -120,6 +123,37 @@ describe("TaskMonitor integration", () => {
     retryTaskMock.mockResolvedValue(undefined);
   });
 
+  it("shows only server-reported concurrency while connected", async () => {
+    const summary = vi.spyOn(apiClient, "getQueueSummary").mockResolvedValue({ max_concurrent: 7, queued: 1, running: 1 });
+    try {
+      const { rerender } = render(<DashboardPage />);
+      expect(await screen.findByText("7")).toBeTruthy();
+      useTaskContextMock.mockReturnValue({ ...useTaskContextMock(), connected: false });
+      rerender(<DashboardPage />);
+      expect(screen.queryByText("7")).toBeNull();
+      expect(summary).toHaveBeenCalledTimes(1);
+    } finally {
+      summary.mockRestore();
+    }
+  });
+
+  it("expands summaries on demand, retries and distinguishes an empty trace", async () => {
+    const task = { id: "summary", status: "completed", type: "pipeline", progress: 100, created_at: 1 };
+    const state = { ...useTaskContextMock(), tasks: [task] };
+    useTaskContextMock.mockReturnValue(state);
+    const store = { retainTaskDetails: vi.fn(() => vi.fn()), retryDetails: vi.fn(), detailFailed: () => true };
+    const monitor = () => <TaskDetailsContext.Provider value={store}><TaskMonitor /></TaskDetailsContext.Provider>;
+    const view = render(monitor());
+    expect(store.retainTaskDetails).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "actions.expand.tooltip" }));
+    expect(store.retainTaskDetails).toHaveBeenCalledWith("summary");
+    fireEvent.click(screen.getByText("traceRetry"));
+    expect(store.retryDetails).toHaveBeenCalledWith("summary");
+    useTaskContextMock.mockReturnValue({ ...state, tasks: [{ ...task, result: { execution_trace: [] } }] });
+    view.rerender(monitor());
+    expect(screen.getByText("traceEmpty")).toBeTruthy();
+  });
+
   it("renders queue badges and header summary from task context", () => {
     render(<TaskMonitor />);
 
@@ -227,6 +261,12 @@ describe("TaskMonitor integration", () => {
     await waitFor(() => {
       expect(pauseAllTasksMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("does not offer global pause or delete in the download view", () => {
+    render(<TaskMonitor filterTypes={["download"]} />);
+    expect(screen.queryByTitle("buttons.clearAll.tooltip")).toBeNull();
+    expect(screen.queryByTitle("buttons.pauseAll.tooltip")).toBeNull();
   });
 
   it("calls clearTasks after confirming bulk delete", async () => {

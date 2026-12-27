@@ -11,14 +11,9 @@ let prepareToCloseListener: (() => boolean | Promise<boolean>) | null = null;
 ipcRenderer.on("window:prepare-close", async (_event, requestId: string) => {
   try {
     const ready = prepareToCloseListener ? await prepareToCloseListener() : true;
-    ipcRenderer.send("window:close-ready", requestId, ready, ready ? null : "Workspace persistence failed.");
-  } catch (error) {
-    ipcRenderer.send(
-      "window:close-ready",
-      requestId,
-      false,
-      error instanceof Error ? error.message : String(error),
-    );
+    ipcRenderer.send("window:close-ready", requestId, ready);
+  } catch {
+    ipcRenderer.send("window:close-ready", requestId, false);
   }
 });
 
@@ -67,16 +62,19 @@ contextBridge.exposeInMainWorld("electronAPI", {
   },
   writeFile: (filePath: string, content: string) =>
     ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.writeTextFile, filePath, content),
+  inspectMedia: (filePath: string, confirmReplace = false) =>
+    ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.inspectMedia, filePath, confirmReplace),
   getFileSize: (filePath: string) =>
     ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.getFileSize, filePath),
   readWorkspaceState: (sessionId: string) =>
     ipcRenderer.invoke(DESKTOP_FILE_SYSTEM_CHANNELS.readWorkspaceState, sessionId),
-  writeWorkspaceState: (content: string, sessionId: string, revision: number) =>
+  writeWorkspaceState: (content: string, sessionId: string, revision: number, partition?: string) =>
     ipcRenderer.invoke(
       DESKTOP_FILE_SYSTEM_CHANNELS.writeWorkspaceState,
       content,
       sessionId,
       revision,
+      partition,
     ),
   getDesktopRuntimeInfo: () => ipcRenderer.invoke("desktop:get-runtime-info"),
 });

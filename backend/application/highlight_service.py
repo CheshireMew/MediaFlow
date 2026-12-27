@@ -14,6 +14,8 @@ from backend.services.video.media_prober import MediaProber
 MAX_ANALYSIS_WINDOWS = 180
 WINDOW_TEXT_LIMIT = 720
 CUE_TEXT_LIMIT = 240
+MAX_BATCH_BYTES = 48 * 1024
+MAX_WINDOW_CUES = 60
 
 
 class HighlightSubtitleCue(BaseModel):
@@ -63,17 +65,17 @@ def detect_highlights(
     duration = MediaProber.get_duration(video_path)
     cues = _build_subtitle_cues(valid_subtitles)
     windows = _build_analysis_windows(cues)
-    response = _request_llm_highlights(
-        client_provider=client_provider,
-        video_path=video_path,
-        media_duration=duration,
-        windows=windows,
-        max_candidates=max_candidates,
-        min_duration=min_duration,
-        max_duration=max_duration,
-    )
+    selected = []
+    for batch in _window_batches(windows):
+        response = _request_llm_highlights(
+            client_provider=client_provider, video_path=video_path, media_duration=duration,
+            windows=batch, max_candidates=max_candidates, min_duration=min_duration, max_duration=max_duration,
+        )
+        allowed = {cue.id for window in batch for cue in window.cues}
+        selected.extend(candidate for candidate in response.candidates
+                        if candidate.start_cue_id in allowed and candidate.end_cue_id in allowed)
     candidates = _normalize_llm_candidates(
-        response.candidates,
+        sorted(selected, key=lambda candidate: candidate.score, reverse=True),
         cues=cues,
         media_duration=duration,
         max_candidates=max_candidates,
@@ -107,7 +109,7 @@ def _build_analysis_windows(cues: list[HighlightSubtitleCue]) -> list[HighlightA
         current_text_len = sum(len(item.text) for item in current)
         would_exceed_time = current and cue.end - current_start > target_window_seconds
         would_exceed_text = current and current_text_len + len(cue.text) > WINDOW_TEXT_LIMIT
-        if would_exceed_time or would_exceed_text:
+        if would_exceed_time or would_exceed_text or len(current) >= MAX_WINDOW_CUES:
             windows.append(_window_from_cues(len(windows) + 1, current))
             current = []
             current_start = cue.start
@@ -117,6 +119,21 @@ def _build_analysis_windows(cues: list[HighlightSubtitleCue]) -> list[HighlightA
         windows.append(_window_from_cues(len(windows) + 1, current))
 
     return windows
+
+
+def _window_batches(windows: list[HighlightAnalysisWindow]):
+    # Count UTF-8 wire bytes including JSON escaping. Leave space for instructions and video metadata.
+    batch = []
+    size = 0
+    for window in windows:
+        cost = len(json.dumps(json.dumps(window.model_dump(), ensure_ascii=False), ensure_ascii=False).encode("utf-8")) + 2
+        if batch and (len(batch) >= MAX_ANALYSIS_WINDOWS or size + cost > MAX_BATCH_BYTES - 4096):
+            yield batch
+            batch, size = [], 0
+        batch.append(window)
+        size += cost
+    if batch:
+        yield batch
 
 
 def _window_from_cues(index: int, cues: list[HighlightSubtitleCue]) -> HighlightAnalysisWindow:
@@ -182,6 +199,8 @@ def _request_llm_highlights(
         len(windows),
         max_candidates,
     )
+    if len(json.dumps(messages, ensure_ascii=False).encode("utf-8")) > MAX_BATCH_BYTES:
+        raise ValueError("Highlight request exceeds the configured limit")
     log_llm_messages("Highlight detection", messages)
     response = client.chat.completions.create(
         model=model_name,

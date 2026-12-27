@@ -18,7 +18,11 @@ export class WorkspaceRepository {
 
   constructor(resolvePath: () => string) { this.resolvePath = resolvePath; }
 
-  private get journalPath() { return `${this.resolvePath()}.journal`; }
+  private generation = 0;
+  private get snapshotPath() {
+    return this.generation ? `${this.resolvePath()}.recovered-${this.generation}` : this.resolvePath();
+  }
+  private get journalPath() { return `${this.snapshotPath}.journal`; }
 
   private async readText(target: string): Promise<string | null> {
     return withTransientFileRetry(async () => {
@@ -31,10 +35,34 @@ export class WorkspaceRepository {
   }
 
   async read(): Promise<WorkspaceState> {
-    const snapshot = await this.readText(this.resolvePath());
+    // Each recovery starts a new independent generation. Never overwrite a
+    // damaged snapshot or journal, including on a subsequent application start.
+    let snapshot = await this.readText(this.snapshotPath);
+    for (;;) {
+      const next = await this.readText(`${this.resolvePath()}.recovered-${this.generation + 1}`);
+      if (next === null) break;
+      this.generation++;
+      snapshot = next;
+    }
     const journal = await this.readText(this.journalPath);
-    const state = snapshot === null ? {} : parseWorkspaceState(snapshot);
-    return journal === null ? state : applyWorkspaceJournal(state, journal);
+    let state: WorkspaceState = {};
+    let damaged = false;
+    try { if (snapshot !== null) state = parseWorkspaceState(snapshot); }
+    catch { damaged = true; }
+    if (journal !== null) {
+      try { state = applyWorkspaceJournal(state, journal); }
+      catch {
+        damaged = true;
+        try { state = applyWorkspaceJournal(state, journal, true); }
+        catch { /* Retain the validated base if even the prefix exceeds limits. */ }
+      }
+    }
+    if (!damaged) return state;
+    const content = JSON.stringify(state);
+    parseWorkspaceState(content);
+    await writeTextFileAtomic(`${this.resolvePath()}.recovered-${this.generation + 1}`, content);
+    this.generation++;
+    return { ...state, __workspaceRecovery: true };
   }
 
   async append(record: WorkspaceJournalRecord): Promise<void> {
@@ -52,7 +80,7 @@ export class WorkspaceRepository {
     } catch { return; }
     const content = `${JSON.stringify(state)}\n`;
     parseWorkspaceState(content);
-    await writeTextFileAtomic(this.resolvePath(), content);
+    await writeTextFileAtomic(this.snapshotPath, content);
     await writeTextFileAtomic(this.journalPath, "");
   }
 }

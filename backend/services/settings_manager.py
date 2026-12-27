@@ -5,7 +5,7 @@ from typing import Any
 from loguru import logger
 
 from backend.config import settings
-from backend.configuration.cli_path import existing_cli_path, resolve_cli_path
+from backend.services.runtime_tool_readiness import detected_cli_path, usable_cli_path
 from backend.contracts import ASR_EXECUTION_PREFERENCES
 from backend.models.settings_contracts import (
     AsrExecutionPreferences,
@@ -26,7 +26,8 @@ class SettingsManager:
 
     @staticmethod
     def _apply_runtime_settings(user_settings: UserSettings) -> None:
-        cli_path = resolve_cli_path(
+        user_settings.default_download_path = str(settings.WORKSPACE_DIR)
+        cli_path = detected_cli_path(
             user_settings.faster_whisper_cli_path,
             settings.tool_file_candidates("Faster-Whisper-XXL", "faster-whisper-xxl.exe"),
         )
@@ -109,7 +110,7 @@ class SettingsManager:
 
         # Availability is a live filesystem result, never a persisted promise.
         data = user_settings.model_dump(
-            mode="json", exclude={"faster_whisper_cli_available"}
+            mode="json", exclude={"faster_whisper_cli_available", "default_download_path"}
         )
 
         for provider in data.get("llm_providers", []):
@@ -189,10 +190,12 @@ class SettingsManager:
     ) -> UserSettings:
         typed_patch = UserPreferencesPatch.model_validate(patch)
         updates = typed_patch.model_dump(exclude_unset=True)
+        if updates.pop("default_download_path", None):
+            raise ValueError("Downloads are saved to the runtime workspace. Set MEDIAFLOW_RUNTIME_DIR before startup.")
         if "faster_whisper_cli_path" in updates:
             value = updates["faster_whisper_cli_path"]
             if value and value.strip():
-                cli_path = existing_cli_path(value)
+                cli_path = usable_cli_path(value, retry=True)
                 if cli_path is None:
                     raise ValueError(
                         f"Faster-Whisper CLI executable is missing or invalid: {value}"

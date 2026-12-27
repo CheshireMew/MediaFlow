@@ -21,6 +21,8 @@
   "feedback": {
     "desktopRequired": "ログインが必要ですが、ブラウザー連携はデスクトップアプリでのみ使用できます",
     "openingBrowser": "ブラウザーを開いています。ログイン後、ウィンドウを閉じて続行してください...",
+    "loginRequired": "{{domain}} にログインして再試行してください。",
+    "loginRetry": "ログインして再試行",
     "cookiesMissing": "{{domain}} の Cookie を取得できませんでした。ブラウザーでログインして再試行してください。",
     "cookiesFailed": "Cookie を取得できませんでした：{{detail}}",
     "queueFailed": "{{url}} をキューに追加できませんでした：{{detail}}",
@@ -31,7 +33,7 @@
     "backendNotReady": "ダウンロードバックエンドの準備ができていません"
   },
   "input": {
-    "placeholder": "動画またはポッドキャストのURLを貼り付け（例：YouTube、Bilibili、小宇宙...）",
+    "placeholder": "動画・音声のURLを貼り付け",
     "pasteTooltip": "クリップボードから貼り付け",
     "pasteFailed": "クリップボードを読み取れません。入力欄で Ctrl+V を押してURLを貼り付けてください。"
   },

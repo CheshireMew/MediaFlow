@@ -4,6 +4,7 @@ from json_repair import repair_json
 from loguru import logger
 from pydantic import BaseModel
 
+from backend.services.translator.provider_errors import ProviderUnavailable, provider_completion
 from backend.services.llm_io_logger import log_llm_messages, log_llm_response
 from backend.core.task_control import TaskControlRequested
 from backend.services.translator.translation_batch_runner import checkpoint
@@ -67,7 +68,7 @@ class TranslationResponseParser:
             except Exception as repair_error:
                 logger.debug(
                     f"[LLM] {mode_label}: failed to recover structured payload. "
-                    f"parse_error={parse_error}; repair_error={repair_error}"
+                    f"parse_error={type(parse_error).__name__} repair_error={type(repair_error).__name__}"
                 )
                 return None
 
@@ -105,7 +106,7 @@ class TranslationResponseParser:
         log_llm_messages(request_label, messages)
         try:
             checkpoint(cancel_check)
-            completion = client.chat.completions.create(
+            completion = provider_completion(client, cancel_check=cancel_check,
                 model=model_name,
                 messages=messages,
                 temperature=0.3,
@@ -113,7 +114,7 @@ class TranslationResponseParser:
             )
             checkpoint(cancel_check)
             log_llm_response(request_label, completion)
-        except TaskControlRequested:
+        except (TaskControlRequested, ProviderUnavailable):
             raise
         except Exception as error:
             checkpoint(cancel_check)
@@ -125,7 +126,7 @@ class TranslationResponseParser:
             if recovered:
                 return recovered
             logger.warning(
-                f"[LLM] {mode_label}: raw retry failed before recovery: {error}"
+                f"[LLM] {mode_label}: raw retry failed before recovery: {type(error).__name__}"
             )
             return None
 

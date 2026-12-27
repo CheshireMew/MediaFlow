@@ -1,19 +1,12 @@
 from backend.application.pipeline_request_preparer import PipelineRequestPreparer
 from backend.models.pipeline_contracts import PipelineRequest
-from backend.services.settings_manager import UserSettings
 
 
-def prepare(
-    payload: dict,
-    *,
-    default_download_path: str | None = "E:/Downloads",
-) -> dict:
+def prepare(payload: dict) -> dict:
     request = PipelineRequest.model_validate(payload)
-    settings = UserSettings(
-        default_download_path=default_download_path,
-        auto_execute_flow=True,
-    )
-    return PipelineRequestPreparer().prepare(request, settings).model_dump(mode="json")
+    prepared = PipelineRequestPreparer().prepare(request)
+    assert request == PipelineRequest.model_validate(payload)
+    return prepared.model_dump(mode="json")
 
 
 def test_prepare_pipeline_request_ignores_legacy_download_default():
@@ -98,3 +91,18 @@ def test_prepare_pipeline_request_uses_contract_defaults_without_user_settings()
     assert options["skip_subtitles"] is True
     assert options["trim_start"] == 0
     assert options["trim_end"] == 0
+
+
+def test_duplicate_steps_are_rejected_before_submission(isolated_api_client):
+    step = {"step_name": "download", "params": {"url": "https://example.invalid/video"}}
+    response = isolated_api_client.post("/api/v1/pipeline/run", json={"steps": [step, step]})
+    assert response.status_code == 422
+    assert not isolated_api_client.get("/api/v1/tasks/").json()
+
+
+def test_new_download_requests_do_not_silently_ignore_overrides(isolated_api_client):
+    for key in ("output_dir", "output_filename", "format"):
+        params = {"url": "https://example.invalid/file", key: "ignored"}
+        response = isolated_api_client.post("/api/v1/pipeline/run", json={"steps": [
+            {"step_name": "download", "params": params}]})
+        assert response.status_code == 400 and "workspace" in response.json()["message"]

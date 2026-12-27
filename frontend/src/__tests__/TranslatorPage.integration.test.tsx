@@ -125,7 +125,7 @@ describe("TranslatorPage integration", () => {
     fireEvent.click(screen.getByRole("button", { name: /导入/i }));
 
     await waitFor(() => {
-      expect(electronMock.openFile).toHaveBeenCalledWith({ profile: "subtitle" });
+      expect(electronMock.openFile).toHaveBeenCalledWith({ profile: "translator-subtitle" });
       expect(handleFileUploadMock).toHaveBeenCalledWith(
         expect.objectContaining({
           path: "E:/subs/imported.srt",

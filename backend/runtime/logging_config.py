@@ -1,6 +1,7 @@
 """Keep the launcher console quiet while retaining failed requests and exceptions."""
 
 import logging
+import re
 import sys
 from copy import deepcopy
 from contextvars import ContextVar
@@ -30,6 +31,43 @@ class HealthProbeResponse(JSONResponse):
             _expected_health_probe.reset(token)
 
 
+_LINK = re.compile(r"(?i)(?:https?|wss?|ftp)(?:://|%3a%2f%2f)[^\s<>]+")
+_SECRET = re.compile(
+    r"""(?i)\b(?:authorization|cookie|token|password|api[_-]?key|access_token|signature|secret)["']?\s*[:=][^\r\n]+"""
+)
+
+
+def _redact(message: str) -> str:
+    return _SECRET.sub("[credential]", _LINK.sub("[url]", message))
+
+
+def _error_location(error_type, traceback) -> str:
+    if not traceback:
+        return error_type.__name__
+    while traceback.tb_next:
+        traceback = traceback.tb_next
+    code = traceback.tb_frame.f_code
+    return f"{error_type.__name__} in {code.co_name} line {traceback.tb_lineno}"
+
+
+def _filter_loguru(record) -> None:
+    record["message"] = _redact(record["message"])
+    exception = record["exception"]
+    if exception and exception.type:
+        record["message"] += " | " + _error_location(exception.type, exception.traceback)
+        record["exception"] = None
+
+
+class ServerErrorFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _redact(record.getMessage())
+        record.args = ()
+        if record.exc_info and record.exc_info[0]:
+            record.msg += " | " + _error_location(record.exc_info[0], record.exc_info[2])
+        record.exc_info = record.exc_text = None
+        return True
+
+
 class FailedRequestFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         # Uvicorn access records contain client, method, path, HTTP version, status.
@@ -43,6 +81,7 @@ class FailedRequestFilter(logging.Filter):
             return False
         if status == 503 and str(record.args[2]).partition("?")[0] == "/health" and _expected_health_probe.get():
             return False
+        record.args = (*record.args[:2], _redact(str(record.args[2]).partition("?")[0]), *record.args[3:])
         record.levelno = logging.ERROR if status >= 500 else logging.WARNING
         record.levelname = logging.getLevelName(record.levelno)
         return True
@@ -51,6 +90,8 @@ class FailedRequestFilter(logging.Filter):
 def uvicorn_logging_config() -> dict:
     config = deepcopy(LOGGING_CONFIG)
     config["filters"] = {"failed_requests": {"()": FailedRequestFilter}}
+    config["filters"]["redacted"] = {"()": ServerErrorFilter}
+    config["handlers"]["default"]["filters"] = ["redacted"]
     config["handlers"]["access"]["filters"] = ["failed_requests"]
     config["loggers"]["uvicorn"]["level"] = "WARNING"
     config["loggers"]["uvicorn.error"]["level"] = "WARNING"
@@ -65,6 +106,7 @@ def configure_console_logging() -> None:
         logger.remove(0)
     except ValueError:
         pass
+    logger.configure(patcher=_filter_loguru)
     _console_sink_id = logger.add(
         sys.stderr,
         level="DEBUG",

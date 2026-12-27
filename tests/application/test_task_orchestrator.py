@@ -12,11 +12,6 @@ from backend.contracts import TASK_CONTRACT_VERSION
 from backend.models.pipeline_contracts import PipelineRequest
 
 
-class DummySettingsManager:
-    def get_settings(self):
-        return SimpleNamespace(default_download_path=None, auto_execute_flow=False)
-
-
 class FakePipelineRunner:
     def __init__(self):
         self.calls = []
@@ -112,7 +107,6 @@ def create_orchestrator(task_manager):
     runner = FakePipelineRunner()
     return TaskOrchestrator(
         task_manager=task_manager,
-        settings_manager=DummySettingsManager(),
         pipeline_request_preparer=PipelineRequestPreparer(),
         pipeline_runner=runner,
         task_request_deduplicator=TaskRequestDeduplicator(),
@@ -226,3 +220,22 @@ async def test_retry_failed_pipeline_creates_new_attempt_and_preserves_history()
     assert failed.status == "failed"
     assert failed.revision == 4
     assert manager.tasks["task-new"].request_params == request.model_dump(mode="json")
+
+
+@pytest.mark.asyncio
+async def test_legacy_repeated_steps_are_readable_but_never_queued_or_retried():
+    request = pipeline_request().model_dump(mode="json")
+    request["steps"] *= 2
+    task = SimpleNamespace(id="legacy", type="pipeline", status="paused", request_params=request)
+    manager = FakeTaskManager({task.id: task})
+    orchestrator, _ = create_orchestrator(manager)
+    readable = PipelineRequest.model_validate(request)
+    assert len(readable.steps) == 2
+    with pytest.raises(ValueError, match="only once"):
+        await orchestrator.submit_pipeline(readable)
+    with pytest.raises(ValueError, match="only once"):
+        await orchestrator.resume_task(task.id)
+    task.status = "failed"
+    with pytest.raises(ValueError, match="only once"):
+        await orchestrator.retry_task(task.id)
+    assert not manager.created and not manager.enqueued

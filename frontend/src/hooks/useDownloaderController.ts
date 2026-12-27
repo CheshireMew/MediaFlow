@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
   queueDownloadItems,
+  looksLikeXiaoyuzhouEpisode,
   type DownloadExtraInfo,
   type DownloadQueueItem,
 } from "../services/domain";
@@ -13,7 +14,6 @@ import { prewarmFasterWhisperCliFromStoredPreferences } from "../services/asrCli
 import {
   canResolveCurrentPlaylistItem,
   downloadExtraInfoFromAnalysis,
-  looksLikeXiaoyuzhouEpisode,
   resolvePlaylistItems,
 } from "./downloader/downloaderAnalysis";
 import { useDownloaderAnalysis } from "./downloader/useDownloaderAnalysis";
@@ -48,38 +48,26 @@ export function useDownloaderController() {
       setLoading(true);
       setQueueError(null);
 
-      for (const item of items) {
-        try {
-          const audioOnly = resolution === "audio"
-            || analysis?.media_kind === "audio"
-            || looksLikeXiaoyuzhouEpisode(item.url);
+      const reportFailure = (item: DownloadQueueItem, error: unknown) => {
+        if (error instanceof Error && /paused|cancelled/i.test(error.message)) return;
+        setQueueError(t("feedback.queueFailed", {
+          url: item.url,
+          detail: error instanceof Error ? error.message : String(error),
+        }));
+      };
+      try {
+        if (items.length) {
           await queueDownloadItems({
-            items: [item],
-            totalItemCount: items.length,
-            playlistTitle,
-            extraInfo,
-            downloadSubs: audioOnly ? false : downloadSubs,
-            resolution: audioOnly ? "audio" : resolution,
-            codec,
-            lastAnalysis: analysis,
-            remoteTasksReady,
-            addTask,
-            addToHistory,
+            items, playlistTitle, extraInfo, downloadSubs, resolution, codec,
+            lastAnalysis: analysis, remoteTasksReady, addTask, addToHistory,
+            onItemError: reportFailure,
           });
-        } catch (error: unknown) {
-          console.error("[Downloader] Failed to queue download:", error);
-          if (error instanceof Error && /paused|cancelled/i.test(error.message)) {
-            continue;
-          }
-          setQueueError(
-            t("feedback.queueFailed", {
-              url: item.url,
-              detail: error instanceof Error ? error.message : String(error),
-            }),
-          );
         }
+      } catch (error) {
+        reportFailure(items[0], error);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     },
     [addTask, remoteTasksReady, downloadSubs, resolution, codec, addToHistory, t],
   );
@@ -136,6 +124,8 @@ export function useDownloaderController() {
     loading,
     analyzing: analysis.analyzing,
     error: queueError ?? analysis.error,
+    loginDomain: analysis.loginDomain,
+    retryWithLogin: analysis.retryWithLogin,
     playlistInfo: analysis.playlistInfo,
     showPlaylistDialog: analysis.showPlaylistDialog,
     selectedItems: analysis.selectedItems,

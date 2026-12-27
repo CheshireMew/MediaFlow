@@ -15,6 +15,7 @@ export class WorkspacePersistence {
   private readonly activeSessionByRenderer = new Map<number, string>();
   private readonly latestRevisionBySession = new Map<string, number>();
   private readonly stateBySession = new Map<string, WorkspaceState>();
+  private readonly migrating = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
 
   constructor(repository: WorkspaceStorage) { this.repository = repository; }
@@ -26,6 +27,7 @@ export class WorkspacePersistence {
   }
 
   private discardSession(sessionId: string) {
+    this.migrating.delete(sessionId);
     this.latestRevisionBySession.delete(sessionId);
     this.stateBySession.delete(sessionId);
   }
@@ -38,16 +40,22 @@ export class WorkspacePersistence {
     });
   }
 
-  async read(rendererId: number, sessionId: string): Promise<WorkspaceState> {
+  async read(rendererId: number, sessionId: string, legacy?: WorkspaceState): Promise<WorkspaceState> {
     if (!sessionId) throw new Error("Workspace persistence session id is required.");
     return this.enqueue(async () => {
       const previous = this.activeSessionByRenderer.get(rendererId);
       if (previous) this.discardSession(previous);
       this.activeSessionByRenderer.set(rendererId, sessionId);
-      const state = await this.repository.read();
+      let state = await this.repository.read();
+      const recovered = state.__workspaceRecovery;
+      delete state.__workspaceRecovery;
+      if (legacy && !Object.keys(state).length) {
+        state = legacy;
+        this.migrating.add(sessionId);
+      }
       this.latestRevisionBySession.set(sessionId, -1);
       this.stateBySession.set(sessionId, state);
-      return state;
+      return recovered ? { ...state, __workspaceRecovery: true } : state;
     });
   }
 
@@ -63,9 +71,10 @@ export class WorkspacePersistence {
       const previous = this.stateBySession.get(sessionId)!;
       const state = isWorkspacePatch(write) ? applyWorkspacePatch(previous, write) : write;
       await this.repository.compact(previous);
-      await this.repository.append(isWorkspacePatch(write)
+      await this.repository.append(isWorkspacePatch(write) && !this.migrating.has(sessionId)
         ? { ...write, sessionId, revision }
         : { format: WORKSPACE_REPLACE_FORMAT, state, sessionId, revision });
+      this.migrating.delete(sessionId);
       this.stateBySession.set(sessionId, state);
       this.latestRevisionBySession.set(sessionId, revision);
       try { await this.repository.compact(state); }

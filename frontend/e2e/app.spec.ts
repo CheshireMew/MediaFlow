@@ -298,8 +298,9 @@ test("starts in a ready downloader workspace without horizontal overflow", async
 }, testInfo) => {
   await openReadyDownloader(page);
   await expectNoHorizontalPageOverflow(page);
-  await expect(page.getByTitle("Pause all active tasks")).toBeDisabled();
-  await expect(page.getByTitle("Delete all tasks")).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Task Monitor" })).toBeVisible();
+  await expect(page.getByTitle("Pause all active tasks")).toHaveCount(0);
+  await expect(page.getByTitle("Delete all tasks")).toHaveCount(0);
 
   if (testInfo.project.name === "compact") {
     await expectInViewport(page, page.getByText("No active tasks", { exact: true }));
@@ -326,6 +327,8 @@ test("navigates from downloader to the live dashboard", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("Backend Connection")).toBeVisible();
   await expect(page.getByText("Online", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Pause all active tasks")).toBeDisabled();
+  await expect(page.getByTitle("Delete all tasks")).toBeDisabled();
   await expect(sidebar.getByRole("button", { name: "Monitor" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -412,7 +415,7 @@ test("shows a visible error when backend analysis fails", async ({ page }) => {
 
   await page
     .getByRole("textbox", {
-      name: "Paste a video or podcast URL (e.g. YouTube, Bilibili, Xiaoyuzhou...)",
+      name: "Paste a video or podcast URL",
     })
     .fill("https://example.test/video");
   await page.getByRole("textbox").press("Enter");
@@ -428,9 +431,19 @@ test("keeps editor actions and its full title reachable in the window", async ({
   const title = header.getByRole('heading', { name: 'Editor Workspace' });
   await expect(title).toBeVisible();
   expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  for (const name of ['Open Media', 'Open Subtitle', 'Translate', 'Save']) {
+  for (const name of ['Open', 'Save', 'More actions', 'Export']) {
     await expectInViewport(page, header.getByRole('button', { name, exact: true }));
   }
+  await header.getByRole('button', { name: 'Open', exact: true }).click();
+  for (const name of ['Open Media', 'Open Subtitle']) {
+    await expectInViewport(page, page.getByRole('menuitem', { name }));
+  }
+  await page.keyboard.press('Escape');
+  await expect(header.getByRole('button', { name: 'Open', exact: true })).toBeFocused();
+  await header.getByRole('button', { name: 'More actions' }).click();
+  await expectInViewport(page, page.getByRole('menuitem', { name: 'Translate' }));
+  await expectInViewport(page, page.getByRole('menuitem', { name: 'Save As' }));
+  await page.keyboard.press('Escape');
   await expect(header.getByRole('button', { name: 'Subtitles', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -550,8 +563,7 @@ test("translates a subtitle and renders the completed task output", async ({ pag
   await expect(page.getByText("Playwright translation source", { exact: true })).toBeVisible();
 
   await page
-    .locator("header")
-    .getByRole("button", { name: /Translate/i })
+    .getByTitle("Translate subtitles with the selected mode")
     .click();
 
   await expect(page.locator("textarea")).toHaveValue("Playwright 已显示翻译结果");

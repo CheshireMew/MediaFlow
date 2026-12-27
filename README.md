@@ -7,7 +7,7 @@
 - **📽️ 媒体下载**: 支持多平台视频、音频和小宇宙公开播客单集解析与下载（内置 yt-dlp 集成）。
 - **📝 智能转录**: 集成 Whisper 模型，支持本地 GPU 加速转录。
 - **🌍 翻译工作流**:
-  - 支持多服务商（OpenAI、DeepSeek、OpenRouter、自定义 OpenAI 兼容接口）。
+  - 支持多服务商（DeepSeek、OpenAI、Google Gemini、Anthropic Claude、GLM、MiniMax、SiliconFlow 和自定义接口）。
   - **术语表支持**: 保证专业词汇翻译准确性。
   - **人机协同**: 提供可视化字幕编辑器，支持波形图、实时预览和快捷键操作。
 - **🎬 视频合成**:
@@ -92,6 +92,8 @@ setup.bat
 - 创建 `.venv/`
 - 安装 `pyproject.toml` 中声明的 Python 依赖
 - 安装 `frontend/package-lock.json` 对应的前端依赖
+- 安装解析网页所用的 Chromium 无头浏览器。已有 `PLAYWRIGHT_BROWSERS_PATH` 时沿用它，否则放在运行目录的 `tools/playwright`。开发环境可用 `.\.venv\Scripts\python.exe run.py --install-browser` 补装，桌面版可在应用安装目录运行 `.\resources\backend\mediaflow-backend.exe --install-browser`。
+- 设置 `MEDIAFLOW_PYTHON` 只影响首次创建虚拟环境。开发启动固定使用项目的 `.venv`。相对的 `MEDIAFLOW_RUNTIME_DIR` 从项目根目录计算，下载、转写和翻译发布到其 `workspace`。设置页显示实际位置。新请求请使用 `filename`、`resolution` 和 `codec`，旧的下载目录、文件名及格式覆盖参数不再接受。
 
 ### 2. 开发模式启动
 
@@ -132,10 +134,11 @@ npm --prefix frontend run test:e2e
 
 ## 🛠️ 环境依赖
 
-- **Python**: 3.10+（锁文件与 CI 使用 PDM 校验）
-- **Node.js**: 22
+- **Python** 3.11+（锁文件与 CI 使用 PDM 校验）
+- **Node.js** `^22.23.4 || ^24.22.1 || >=26.12.1`
 - **项目依赖安装**: Windows 下运行 `npm run setup`；国内网络可运行 `npm run setup:cn`
-- **FFmpeg**: 正式 Windows 构建固定使用 Gyan FFmpeg 8.1 essentials。`npm run build` 会在缺失时从官方发布页下载到 D 盘构建缓存（可用 `MEDIAFLOW_BUILD_CACHE_DIR` 改写），然后按 `contracts/bundled-tools.json` 校验发布包、可执行文件哈希和版本；已有但不匹配的文件会直接阻止构建。开发环境仍可显式使用系统 PATH。
+- Windows 发布构建使用 PDM 2.28.0。根目录的 `npm run build` 和 `build_desktop.bat` 依次校验锁文件、准备工具、重建并启动检查后端，再构建桌面应用。只编译前端可在 `frontend` 下运行 `npm run build:app`。
+- **FFmpeg**  正式 Windows 构建固定使用 Gyan FFmpeg 8.1 essentials。`npm run build` 会在缺失时从官方发布页下载到 D 盘构建缓存（可用 `MEDIAFLOW_BUILD_CACHE_DIR` 改写），然后按 `contracts/bundled-tools.json` 校验发布包、可执行文件哈希和版本；已有但不匹配的文件会直接阻止构建。开发环境仍可显式使用系统 PATH。
 - **Faster-Whisper CLI**: 可在设置页直接安装固定版本的 Purfview Windows 独立 CLI 包，无需先使用内置引擎转写或准备模型。安装前检查空间预算；没有本地模型时，候选程序在暂存区和正式路径分别完成离线启动及必要参数检查，已有模型时额外验证 CPU 转写。通过验证后才保存设置和安装成功状态，失败会恢复旧安装。安装验证不自动下载模型，首次转写时按所选模型正常准备。来源、版本和归档 SHA-256 会写入运行时来源记录。
   - 官方仓库: https://github.com/Purfview/whisper-standalone-win
   - Release 页面: https://github.com/Purfview/whisper-standalone-win/releases/tag/Faster-Whisper-XXL
@@ -200,7 +203,7 @@ where cublas64_12.dll
 where cudnn64_9.dll
 ```
 
-应用内也可以在 `设置 -> 通用设置 -> CUDA 就绪检查` 查看当前机器是否满足 GPU 转录要求。`nvidia-smi` 输出中的 `CUDA Version` 表示驱动支持的最高 CUDA API 版本，不等于已经安装了 CUDA Toolkit 或 cuDNN；最终以就绪检查和 `where` 命令能否找到上述 DLL 为准。
+应用内也可以在 `设置 -> CUDA 就绪检查` 查看当前机器是否满足 GPU 转录要求。`nvidia-smi` 输出中的 `CUDA Version` 表示驱动支持的最高 CUDA API 版本，不等于已经安装了 CUDA Toolkit 或 cuDNN；最终以就绪检查和 `where` 命令能否找到上述 DLL 为准。
 
 参考：
 - CUDA Toolkit: https://developer.nvidia.com/cuda-downloads
@@ -211,7 +214,7 @@ where cudnn64_9.dll
 
 ### LLM 供应商
 
-- 设置页内置常见供应商预设：`OpenAI / GPT`、`DeepSeek`、`OpenRouter`
+- 设置页提供 DeepSeek、OpenAI、Google Gemini、Anthropic Claude、GLM、MiniMax、SiliconFlow 预设。使用 OpenRouter 时选择自定义接口。
 - 也支持自定义 OpenAI 兼容接口，手动填写 `Base URL`、`API Key` 和 `Model`
 - 新增或编辑供应商时可直接使用“测试连接”按钮校验接口是否可用
 
@@ -242,7 +245,11 @@ where cudnn64_9.dll
 
 - 默认保留最近 100 条已完成、失败或取消的任务记录；超出数量时后端会记录明确的裁剪日志。
 - 可通过 `TASK_HISTORY_LIMIT` 环境变量调整保留数量，最小值为 1。运行中和暂停中的可恢复任务不受历史数量限制。
-- 正式产物使用可读文件名，同名文件加 `(1)`、`(2)` 编号保留，历史任务引用各自的实际文件，不再生成 `.mediaflow-tasks` 目录或哈希文件名。字幕同时记录来源媒体，便于关联视频。显式选择合成文件名时，完成后会原子更新该文件，历史任务仍指向自身版本；同时占用该目标的任务会被拒绝。
+- 正式产物使用可读文件名，同名文件加 `(1)`、`(2)` 编号保留，历史任务引用各自的实际文件，不再生成 `.mediaflow-tasks` 目录或哈希文件名。字幕同时记录来源媒体，便于关联视频。自动命名的合成视频始终避开已有文件。手动改名并确认覆盖后，程序会在发布前复核文件版本。目标在渲染期间被修改时会停止覆盖，任务的独立成片仍保留。
+- 编辑器翻译和导出使用提交时的字幕快照。只有主动保存才会修改原字幕。翻译页按文件和原文版本保存手动草稿，重新翻译前会提示确认。剪辑详情保留每段在原视频上的时间范围，重新编辑时使用原视频时间轴。
+- 工作区按文档独立保存。发现快照或日志损坏时，会保留原文件，将可恢复的部分写入同目录的 `.recovered-N` 文件并继续保存。
+- 任务连接中断时会重新获取桌面后端地址，并在等待推送恢复期间通过 HTTP 同步任务。后端重启后以新进程的任务状态为准。失败任务可以查看已有产物，重试会验证文件并从未完成的步骤继续。需要改变已保存的执行配置时，请重新提交任务。
+- 下载产生的中间文件在发布成功、失败或取消后回收。暂停的下载按最近使用顺序保留最多 24 小时、合计 2 GiB 的临时数据，超过限制后可重新下载。尚未完成发布所需的文件会单独保留。
 - 文件识别、最终落盘和结果登记成功后才标记任务完成；工作进度最多显示 99%，完成状态才显示 100%。已落盘的下载可以在后续步骤失败或移动中断后继续复用。
 - 提交任务时会保存现有字幕、水印和可用翻译设置的执行快照；尚未配置的翻译服务可在前面的下载或转写期间配置。每一步开始前只检查该步骤实际使用的媒体及检查点文件；需要的输入变化时需重新提交任务，未使用的备用路径不影响执行。缺少执行快照的旧任务仍可恢复：保留原任务标识及已完成步骤，为剩余步骤按恢复时的输入和配置补建快照并持久化，从原检查点继续执行；已经完成的步骤不再要求其原始输入或供应商配置。
 

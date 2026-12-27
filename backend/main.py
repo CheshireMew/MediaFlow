@@ -11,6 +11,7 @@ from backend.config import settings
 from backend.core.container import ServiceContainer, container
 from backend.runtime.backend_bootstrap import BackendBootstrap, backend_bootstrap
 from backend.runtime.logging_config import HealthProbeResponse, configure_console_logging, uvicorn_logging_config
+from backend.runtime.desktop_control import own_runtime
 from backend.services.storage_policy import recover_interrupted_storage_runs
 
 RENDERER_DEV_ORIGIN_ENV = "MEDIAFLOW_RENDERER_DEV_ORIGIN"
@@ -55,6 +56,12 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette):
+        with own_runtime(settings.RUNTIME_DIR):
+            async with running():
+                yield
+
+    @contextlib.asynccontextmanager
+    async def running():
         configure_console_logging()
         logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
         settings.prepare_runtime_environment()
@@ -132,6 +139,7 @@ def create_app(
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
+        expose_headers=["X-Task-Stream"],
     )
     return application
 

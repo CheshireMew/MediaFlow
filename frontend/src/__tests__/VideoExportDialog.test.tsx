@@ -1,11 +1,14 @@
 /* @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VideoExportDialog } from "../components/dialogs/SynthesisDialog";
+import { fileService } from "../services/fileService";
 import { editorService } from "../services/domain";
 import type { VideoExportSubmission } from "../services/domain/videoExport";
-import { updateStoredSynthesisExecutionPreferences } from "../services/persistence/synthesisExecutionPreferences";
+import { useWatermark } from "../components/dialogs/synthesis/hooks/useWatermark";
+import { resolveSynthesisWatermarkReference } from "../services/domain/synthesisExecution";
+import { DEFAULT_SYNTHESIS_EXECUTION_PREFERENCES, updateStoredSynthesisExecutionPreferences } from "../services/persistence/synthesisExecutionPreferences";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -38,6 +41,25 @@ describe("VideoExportDialog clip scope", () => {
       configurable: true,
       value: vi.fn(),
     });
+  });
+
+  it("keeps the latest selected image despite a late load, upload or backend failure", async () => {
+    const preview = (name: string) => ({ png_path: name, data_url: "data:" + name, width: 1, height: 1 });
+    let load!: (data: ReturnType<typeof preview>) => void;
+    let upload!: typeof load;
+    vi.mocked(editorService.getLatestWatermark).mockReturnValueOnce(new Promise(resolve => { load = resolve; }));
+    vi.spyOn(editorService, "uploadWatermark").mockReturnValueOnce(new Promise(resolve => { upload = resolve; }))
+      .mockResolvedValueOnce(preview("latest.png"));
+    const { result } = renderHook(() => useWatermark(true, { w: 720, h: 720 }, DEFAULT_SYNTHESIS_EXECUTION_PREFERENCES));
+    const select = () => result.current.handleWatermarkSelect({ target: { files: [new File(["x"], "wm.png")] } } as unknown as React.ChangeEvent<HTMLInputElement>);
+    act(() => { select(); });
+    await act(async () => { await select(); });
+    await act(async () => { load(preview("old.png")); upload(preview("first.png")); });
+    expect(result.current.watermarkRef?.path).toBe("latest.png");
+    expect(result.current.watermarkPreviewUrl).toBe("data:latest.png");
+    vi.mocked(editorService.getLatestWatermark).mockRejectedValueOnce(new Error("unreadable"));
+    await expect(resolveSynthesisWatermarkReference({ ...DEFAULT_SYNTHESIS_EXECUTION_PREFERENCES, watermarkEnabled: true }))
+      .rejects.toThrow("unreadable");
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -153,6 +175,17 @@ describe("VideoExportDialog clip scope", () => {
       "D:/media/demo_synthesized.mp4",
     );
     expect(onExport.mock.calls[0][0].options.font_size).toBe(54);
+    expect(onExport.mock.calls[0][0].overwriteVersion).toBeUndefined();
+
+    const inspect = vi.spyOn(fileService, "inspectMedia")
+      .mockResolvedValueOnce({ size: 12, file_version: "12:1", declined: true })
+      .mockResolvedValueOnce({ size: 12, file_version: "12:2", declined: false });
+    fireEvent.change(screen.getByDisplayValue("demo_synthesized.mp4"), { target: { value: "chosen.mp4" } });
+    await act(async () => { fireEvent.click(screen.getByText("preview.startExport")); });
+    expect(inspect).toHaveBeenCalledWith("D:/media/chosen.mp4", true);
+    expect(onExport).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByText("preview.startExport")); });
+    expect(onExport.mock.calls[1][0].overwriteVersion).toBe("12:2");
   });
 
   it("uses the existing Whisper segment timeline for preview and export", async () => {

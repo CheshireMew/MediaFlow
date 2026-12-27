@@ -128,10 +128,10 @@ export function VideoDownloadOptions({
         onClick={onAction}
         disabled={loading || analyzing || !url.trim()}
         aria-busy={loading || analyzing}
-        className={`h-12 shrink-0 rounded-lg font-semibold text-sm flex items-center justify-center gap-3 transition-colors
+        className={`h-11 shrink-0 rounded-lg font-semibold text-sm flex items-center justify-center gap-3 transition-colors
           ${loading || analyzing || !url.trim()
             ? "bg-slate-800/50 border border-white/5 text-slate-400 cursor-not-allowed shadow-none"
-            : "bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/30"
+            : "brand-button"
           }
         `}
       >

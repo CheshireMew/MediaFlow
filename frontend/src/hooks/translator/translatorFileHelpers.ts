@@ -8,12 +8,8 @@ import { parseSubtitleContent, formatSRTTime } from "../../utils/subtitleParser"
 import { fileService } from "../../services/fileService";
 import { buildSuffixedOutputPath, logicalOutputPath } from "../../services/ui/generatedOutputPath";
 
-export const TRANSLATOR_SUBTITLE_EXTENSIONS = [
-  ".srt",
-  ".vtt",
-  ".ass",
-  ".ssa",
-];
+import { TRANSLATOR_SUBTITLES } from "../../contracts/openFileContract";
+export const TRANSLATOR_SUBTITLE_EXTENSIONS = TRANSLATOR_SUBTITLES.map(ext => "." + ext);
 
 export function isSupportedTranslatorSubtitlePath(path: string): boolean {
   const normalized = path.toLowerCase();

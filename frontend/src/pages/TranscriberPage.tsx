@@ -80,18 +80,18 @@ export const TranscriberPage = () => {
       <PageContent className="flex flex-col overflow-y-auto md:overflow-hidden">
       <div className="flex-none min-h-0 flex flex-col gap-6 overflow-visible md:flex-1 md:flex-row md:gap-4 md:overflow-hidden lg:gap-6">
         {/* Left Column: Controls */}
-        <WorkPanel className="flex min-h-[440px] w-full flex-none flex-col md:h-full md:min-h-0 md:w-[390px] lg:w-[420px]">
+        <WorkPanel className="flex min-h-[440px] w-full flex-none flex-col md:h-full md:min-h-0 md:w-[clamp(336px,39%,430px)]">
            <PanelHeader title={t('taskPanel.title')} accent="purple" />
 
-            <div className="p-5 flex-1 flex flex-col gap-5 min-h-0 overflow-y-auto custom-scrollbar">
+            <div className="p-4 flex-1 flex flex-col gap-4 min-h-0 overflow-y-auto custom-scrollbar">
                <AudioFileUploader 
                  file={state.file} 
                  onFileSelect={actions.onFileSelect} 
                  onFileDrop={actions.onFileDrop}
-                 className="w-full min-h-[120px]"
+                 className="w-full min-h-[100px]"
                />
 
-              <div className="flex flex-col gap-6 shrink-0">
+              <div className="flex flex-col gap-4 shrink-0">
                 <TranscriptionConfig 
                   engine={state.engine}
                   setEngine={actions.setEngine}

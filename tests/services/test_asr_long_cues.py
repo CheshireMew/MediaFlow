@@ -8,7 +8,7 @@ from backend.core.adapters.faster_whisper import (
     FasterWhisperAdapter,
     FasterWhisperConfig,
 )
-from backend.services.asr.service import ASRService
+from backend.services.asr.result import build_transcription_result
 from backend.utils.segment_refiner import SegmentRefiner
 
 
@@ -27,7 +27,7 @@ def test_cli_paragraph_without_word_times_is_bounded_in_final_result(tmp_path, o
         )
     config = FasterWhisperConfig(audio_path=audio, output_dir=tmp_path, model_dir=tmp_path)
     segments = FasterWhisperAdapter()._run_subprocess([sys.executable, "-c", "pass"], config, None)
-    result = ASRService._build_result(
+    result = build_transcription_result(
         segments, audio_path=str(tmp_path / "result.flac"), duration=300,
         language="zh", task_id=None, progress_callback=None,
     )

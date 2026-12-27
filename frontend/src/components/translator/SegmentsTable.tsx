@@ -1,3 +1,4 @@
+import { registerDocumentDraft } from "../../services/persistence/documentDrafts";
 import { FileUploader } from './FileUploader';
 import type { SubtitleSegment } from '../../types/task';
 import { Clock } from 'lucide-react';
@@ -132,13 +133,26 @@ function EditableTargetText({
         return () => window.clearTimeout(timer);
     }, [commitDraft, draft]);
 
+    useLayoutEffect(() => registerDocumentDraft(commitDraft), [commitDraft]);
     useEffect(() => () => commitDraft(), [commitDraft]);
 
     useLayoutEffect(() => {
         const textarea = textareaRef.current;
         if (!textarea) return;
-        textarea.style.height = 'auto';
-        textarea.style.height = `${textarea.scrollHeight}px`;
+        const resize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = `${textarea.scrollHeight}px`;
+        };
+        resize();
+        if (typeof ResizeObserver === 'undefined' || !textarea.parentElement) return;
+        let width = textarea.clientWidth;
+        const observer = new ResizeObserver(() => {
+            if (width === textarea.clientWidth) return;
+            width = textarea.clientWidth;
+            resize();
+        });
+        observer.observe(textarea.parentElement);
+        return () => observer.disconnect();
     }, [draft]);
 
     return (
@@ -181,9 +195,9 @@ function SegmentRowComponent({
 
     return (
         <div style={style} {...ariaAttributes}>
-            <div className="grid min-h-full grid-cols-2 group border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+            <div className="translation-row grid min-h-full grid-cols-2 group border-b border-white/5 hover:bg-white/[0.02] transition-colors">
                 <div
-                    className="p-4 border-r border-white/5 min-w-0 flex flex-col gap-2"
+                    className="translation-source p-4 border-r border-white/5 min-w-0 flex flex-col gap-2"
                     onContextMenu={(event) =>
                         onColumnContextMenu(event, labels.openSourceFolder, sourceSubtitlePath)
                     }
@@ -209,21 +223,18 @@ function SegmentRowComponent({
                 </div>
 
                 <div
-                    className="p-4 min-w-0 bg-indigo-500/[0.01] relative group/edit"
+                    className="translation-target p-4 min-w-0 bg-indigo-500/[0.035] relative group/edit"
                     onContextMenu={(event) =>
                         onColumnContextMenu(event, labels.openTargetFolder, targetSubtitlePath)
                     }
                 >
                     {tgtSeg ? (
                         <>
-                            <div className="flex items-center justify-between text-xs text-slate-400 font-mono mb-2 opacity-0 group-hover/edit:opacity-100 group-focus-within/edit:opacity-100 transition-opacity select-none absolute top-4 right-4 gap-2">
-                                <span className="bg-indigo-500/10 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-500/20">{labels.targetLabel}</span>
-                                {!srcSeg && (
+                            {!srcSeg && (
                                     <span className="bg-amber-500/10 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/20">
                                         {labels.generatedSegment}
                                     </span>
-                                )}
-                            </div>
+                            )}
                             <div className="flex items-center gap-2 text-xs text-slate-400 font-mono select-none mb-2">
                                 <span className="opacity-50">#{tgtSeg.id}</span>
                                 <div className="flex items-center gap-1 bg-indigo-500/10 px-1.5 py-0.5 rounded text-indigo-300">
@@ -344,7 +355,7 @@ export const SegmentsTable = ({
     return (
         <div className="flex-1 overflow-hidden min-h-0 relative bg-black/20">
             {sourceSegments.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full p-10">
+                <div className="flex flex-col items-center justify-center h-full p-4">
                     <div className="max-w-md w-full">
                         <FileUploader onFileSelect={onFileSelect} currentFile={null} />
                     </div>

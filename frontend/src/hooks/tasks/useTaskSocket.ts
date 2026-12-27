@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { getWsUrl } from "../../api/runtime";
+import { configureApiRuntime, getWsUrl } from "../../api/runtime";
+import { getDesktopRuntimeInfo, isDesktopRuntime } from "../../services/desktop";
 import { isTaskSocketMessage, type TaskSocketMessage } from "./useTaskStore";
 
 type UseTaskSocketArgs = {
@@ -9,96 +10,73 @@ type UseTaskSocketArgs = {
   enabled?: boolean;
 };
 
-export function useTaskSocket({
-  onMessage,
-  onDisconnected,
-  enabled = true,
-}: UseTaskSocketArgs) {
+export function useTaskSocket({ onMessage, onDisconnected, enabled = true }: UseTaskSocketArgs) {
   const [connected, setConnected] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const connectRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let socket: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
 
-  const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      return;
-    }
-
-    const ws = new WebSocket(getWsUrl());
-
-    ws.onopen = () => {
-      setConnected(true);
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-    };
-
-    ws.onclose = () => {
+    function retry() {
+      if (disposed) return;
+      clearTimeout(timer);
       setConnected(false);
       onDisconnected?.();
-      wsRef.current = null;
-      reconnectTimeoutRef.current = setTimeout(() => connectRef.current(), 3000);
-    };
-
-    ws.onerror = (error) => {
-      console.error("WebSocket error:", error);
-      ws.close();
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const message: unknown = JSON.parse(event.data);
-        if (!isTaskSocketMessage(message)) {
-          throw new Error("Invalid task socket message envelope");
-        }
-        onMessage(message);
-      } catch (error) {
-        console.error("Error parsing WS message:", error);
-      }
-    };
-
-    wsRef.current = ws;
-  }, [onDisconnected, onMessage]);
-
-  useEffect(() => {
-    connectRef.current = connect;
-  }, [connect]);
-
-  useEffect(() => {
-    if (!enabled) {
-      if (wsRef.current) {
-        wsRef.current.onopen = null;
-        wsRef.current.onclose = null;
-        wsRef.current.onerror = null;
-        wsRef.current.onmessage = null;
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-      return;
+      socket = null;
+      const delay = Math.min(3000 * 2 ** failures++, 30_000);
+      timer = setTimeout(() => void connect(), delay);
     }
 
-    connect();
+    async function connect() {
+      try {
+        if (failures && isDesktopRuntime()) {
+          // The desktop process owns startup and can assign a different port.
+          const { backend } = await getDesktopRuntimeInfo(true);
+          if (disposed) return;
+          if (backend.status === "failed") throw new Error(backend.error);
+          configureApiRuntime({ apiBaseUrl: backend.api_base_url, wsBaseUrl: backend.ws_base_url });
+        }
+        const ws = new WebSocket(getWsUrl());
+        socket = ws;
+        timer = setTimeout(() => {
+          if (ws !== socket) return;
+          ws.close();
+          if (ws === socket) retry();
+        }, 12_000);
+        ws.onclose = () => { if (ws === socket) retry(); };
+        ws.onerror = () => ws.close();
+        ws.onmessage = (event) => {
+          if (ws !== socket) return;
+          try {
+            const message: unknown = JSON.parse(event.data);
+            if (!isTaskSocketMessage(message)) throw new Error("Invalid task socket message envelope");
+            if (message.type === "snapshot") {
+              clearTimeout(timer);
+              failures = 0;
+              setConnected(true);
+            }
+            onMessage(message);
+          } catch (error) {
+            console.error("Error parsing WS message:", error);
+            ws.close();
+          }
+        };
+      } catch (error) {
+        if (!disposed) console.warn("Backend reconnect failed", error);
+        retry();
+      }
+    }
 
+    void connect();
     return () => {
-      if (wsRef.current) {
-        wsRef.current.onopen = null;
-        wsRef.current.onclose = null;
-        wsRef.current.onerror = null;
-        wsRef.current.onmessage = null;
-        wsRef.current.close();
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
+      disposed = true;
+      clearTimeout(timer);
+      const ws = socket;
+      socket = null;
+      ws?.close();
     };
-  }, [connect, enabled]);
-
-  return {
-    connected: enabled && connected,
-  };
+  }, [enabled, onDisconnected, onMessage]);
+  return { connected: enabled && connected };
 }

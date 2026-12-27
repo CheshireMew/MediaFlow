@@ -12,6 +12,7 @@ export const DESKTOP_BRIDGE_CAPABILITIES = [
   "getPathForFile",
   "writeFile",
   "getFileSize",
+  "inspectMedia",
   "readWorkspaceState",
   "writeWorkspaceState",
   "getDesktopRuntimeInfo",

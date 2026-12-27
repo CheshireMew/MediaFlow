@@ -17,25 +17,18 @@ describe("openFileContract", () => {
     expect(buildHtmlFileAccept("transcriber-media")).not.toContain(".jpg");
   });
 
-  it("owns subtitle extensions in the generic file-dialog profile contract", () => {
-    const filters = buildOpenFileDialogFilters("subtitle");
+  it("shows only formats accepted by each subtitle importer", () => {
+    expect(buildHtmlFileAccept("editor-subtitle")).toBe(".srt");
+    expect(buildHtmlFileAccept("translator-subtitle")).toBe(".srt,.vtt,.ass,.ssa");
+    expect(buildOpenFileDialogFilters("editor-subtitle")).toEqual([{ name: "Subtitle Files", extensions: ["srt"] }]);
+    expect(fileMatchesOpenDialogProfile({ name: "captions.ass" }, "translator-subtitle")).toBe(true);
+    expect(fileMatchesOpenDialogProfile({ name: "captions.ass" }, "editor-subtitle")).toBe(false);
+    expect(fileMatchesOpenDialogProfile({ name: "captions.txt" }, "translator-subtitle")).toBe(false);
+  });
 
-    expect(filters).toEqual([
-      {
-        name: "Subtitle Files",
-        extensions: ["srt", "vtt", "ass", "ssa", "txt", "sub", "sbv", "lrc"],
-      },
-      { name: "All Files", extensions: ["*"] },
-    ]);
-    expect(buildHtmlFileAccept("subtitle")).toBe(
-      ".srt,.vtt,.ass,.ssa,.txt,.sub,.sbv,.lrc",
-    );
-    expect(
-      fileMatchesOpenDialogProfile({ name: "captions.SRT" }, "subtitle"),
-    ).toBe(true);
-    expect(
-      fileMatchesOpenDialogProfile({ name: "movie.mp4" }, "subtitle"),
-    ).toBe(false);
+  it("localizes native dialog filters and keeps their extension sets unchanged", () => {
+    expect(buildOpenFileDialogFilters("editor-subtitle", "zh")).toEqual([{ name: "字幕文件", extensions: ["srt"] }]);
+    expect(buildOpenFileDialogFilters("executable", "ja").map(filter => filter.name)).toEqual(["実行ファイル", "すべてのファイル"]);
   });
 
   it("matches dragged files against the same profile contract", () => {

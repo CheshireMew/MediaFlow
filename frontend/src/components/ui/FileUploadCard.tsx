@@ -53,7 +53,7 @@ export function FileUploadCard({
       onActivate={onActivate}
       onDrop={onDrop}
       ariaLabel={ariaLabel}
-      className={`group relative border border-dashed rounded-lg p-8 flex flex-col items-center justify-center gap-4 transition-all duration-300 cursor-pointer overflow-hidden ${className} ${
+      className={`file-drop group relative shrink-0 border border-dashed rounded-xl flex items-center justify-center gap-3 transition-colors cursor-pointer ${fileName ? "selected-file" : "flex-col px-4 py-5"} ${className} ${
         fileName ? styles.selectedBorder : `border-white/10 bg-black/20 ${styles.hover} hover:bg-black/30`
       }`}
     >
@@ -62,13 +62,13 @@ export function FileUploadCard({
           <div className={`w-12 h-12 shrink-0 rounded-lg flex items-center justify-center border ${styles.icon}`}>
             <SelectedIcon className="w-8 h-8" />
           </div>
-          <div className="z-10 flex w-full min-w-0 flex-col items-center text-center">
+          <div className="z-10 flex flex-1 min-w-0 flex-col items-start">
             <FileNameLabel name={fileName} className="mb-1.5" />
             <div className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${styles.badge}`}>
               {selectedDetail}
             </div>
           </div>
-          <span aria-hidden="true" className="px-4 py-2 text-xs font-medium bg-white/5 group-hover:bg-white/10 border border-white/5 rounded-lg text-slate-300 group-hover:text-white transition-all z-10">
+          <span aria-hidden="true" className="shrink-0 px-3 py-2 text-xs font-medium bg-white/5 group-hover:bg-white/10 border border-white/5 rounded-lg text-slate-300 group-hover:text-white transition-all z-10">
             {replaceLabel}
           </span>
         </>

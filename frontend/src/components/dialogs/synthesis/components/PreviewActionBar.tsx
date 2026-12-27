@@ -37,7 +37,7 @@ export function PreviewActionBar({
     : duration;
 
   return (
-    <div className="h-16 bg-[#1a1a1a] border-t border-white/5 px-6 flex items-center gap-6 shrink-0 relative z-20">
+    <div className="preview-footer h-16 bg-[var(--surface-panel)] border-t border-white/5 px-4 flex items-center gap-4 shrink-0 relative z-20">
       <button
         type="button"
         aria-label={t("preview.togglePlayback")}
@@ -55,7 +55,7 @@ export function PreviewActionBar({
             video.pause();
           }
         }}
-        className="w-10 h-10 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full text-slate-200 border border-white/5 hover:border-white/20 transition-all active:scale-95"
+        className="w-9 h-9 shrink-0 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full text-slate-200 border border-white/5 hover:border-white/20 transition-all active:scale-95"
       >
         <Play size={18} fill="currentColor" className="ml-0.5" />
       </button>
@@ -84,14 +84,14 @@ export function PreviewActionBar({
         </div>
       </div>
 
-      <div className="h-8 w-[1px] bg-white/5 mx-2" />
+
 
       <div className="flex shrink-0 items-center justify-end gap-3">
         <button
           type="button"
           onClick={onExportClick}
           disabled={isSubmitting || isPreparing}
-          className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-6 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all active:scale-95"
+          className="brand-button disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-lg text-[13px] font-semibold flex items-center gap-2"
         >
           {isSubmitting || isPreparing ? <Settings2 className="animate-spin" size={18} /> : <Download size={18} />}
           <span>{isSubmitting

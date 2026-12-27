@@ -20,7 +20,6 @@ class TaskOrchestrator:
     def __init__(
         self,
         task_manager: "TaskManager",
-        settings_manager,
         *,
         pipeline_request_preparer,
         pipeline_runner,
@@ -29,7 +28,6 @@ class TaskOrchestrator:
         execution_planner=None,
     ):
         self._task_manager = task_manager
-        self._settings_manager = settings_manager
         self._pipeline_request_preparer = pipeline_request_preparer
         self._pipeline_runner = pipeline_runner
         self._task_request_deduplicator = task_request_deduplicator
@@ -41,10 +39,7 @@ class TaskOrchestrator:
         return await run_owned(worker, *args, registry=getattr(self._task_manager, "work_registry", None), lane="interactive")
 
     def prepare_pipeline_request(self, req: PipelineRequest) -> PipelineRequest:
-        return self._pipeline_request_preparer.prepare(
-            req,
-            self._settings_manager.get_settings(),
-        )
+        return self._pipeline_request_preparer.prepare(req)
 
     def find_existing_task(self, task_type: str, request_params: dict) -> str | None:
         return self._task_request_deduplicator.find_existing_task(
@@ -86,36 +81,16 @@ class TaskOrchestrator:
             queued_message_params=queued_message_params,
         )
 
-    async def reset_paused_task(
-        self,
-        task_id: str,
-        message_code: str = "resumed",
-        message_params: TaskMessageParams | None = None,
-        request_params: dict | None = None,
-    ) -> None:
-        await self._task_resume_service.reset_paused_task(
-            self._task_manager,
-            task_id,
-            message_code=message_code,
-            message_params=message_params,
-            request_params=request_params,
-        )
-
-    def build_resume_runner(self, task) -> callable:
-        if not task.request_params:
-            raise InvalidInputError(
-                "Cannot resume task: missing parameters",
-                code="task_resume_parameters_missing",
-                details={"task_id": task.id},
-            )
-        request = PipelineRequest.model_validate(task.request_params)
+    def build_resume_runner(self, task, request=None) -> callable:
+        request = request or self._task_resume_service.request_for(task)
         spec = getattr(task, "execution_spec", None)
         if spec:
             from backend.services.task_execution_planner import verify_execution_start
 
+            prepared = PipelineRequest.model_validate(spec["request"]).validate_unique_steps()
+
             async def run_prepared():
                 await self._prepare_work(verify_execution_start, spec, getattr(task, "checkpoint", None))
-                prepared = PipelineRequest.model_validate(spec["request"])
                 return await self._pipeline_runner.run(prepared.steps, task.id,
                     checkpoint=getattr(task, "checkpoint", None), execution_spec=spec)
             return run_prepared
@@ -125,26 +100,43 @@ class TaskOrchestrator:
             checkpoint=getattr(task, "checkpoint", None),
         )
 
-    async def submit_pipeline(self, req: PipelineRequest) -> dict:
+    async def submit_pipeline(self, req: PipelineRequest, *, retry_of: str | None = None) -> dict:
         await self.wait_until_task_state_ready()
-        req = self.prepare_pipeline_request(req)
+        req = (await self._prepare_work(self.prepare_pipeline_request, req)).validate_unique_steps()
         async with self._submission_lock:
             request_params = req.model_dump(mode="json")
             existing_task_id = await self._find_reusable_task(request_params)
             if existing_task_id:
                 existing_task = self.get_task(existing_task_id)
                 if existing_task:
+                    if (existing_task.status == "pending" and self._execution_planner
+                            and not self._task_manager.owns_execution(existing_task_id)):
+                        # Serialized with submission and resume. An ownerless record
+                        # may survive an earlier failure of both writes.
+                        await self.enqueue_existing_task(existing_task_id)
+                        existing_task = self.get_task(existing_task_id)
+                        if not existing_task or not (self._task_manager.owns_execution(existing_task_id)
+                                                    or existing_task.status != "pending"):
+                            raise TaskConsistencyError("Task was not admitted", code="task_admission_failed")
+                        return task_submission_response(self.serialize_task(existing_task))
                     return task_submission_response(
                         self.serialize_task(existing_task),
                         "already_active",
                         {},
                     )
             if self._execution_planner:
-                self._execution_planner.check_output_conflicts(req, self._task_manager.get_active_tasks())
+                await self._prepare_work(self._execution_planner.check_output_conflicts, req,
+                                         self._task_manager.get_active_tasks(), retry_of)
+            receipt = None
+            previous = await self.get_task_record(retry_of) if retry_of and self._execution_planner else None
+            checkpoint = getattr(previous, "checkpoint", None)
+            if retry_of and not checkpoint and req.steps[0].step_name == "download":
+                from backend.services.workspace_outputs import retry_download_receipt
+                receipt = await self._prepare_work(retry_download_receipt, retry_of)
             task_id = await self._task_manager.create_task(
                 task_type="pipeline",
-                initial_message_code="queued",
-                initial_message_params={},
+                initial_message_code="pipeline_starting" if self._execution_planner else "queued",
+                initial_message_params={"completed_steps": 0, "total_steps": len(req.steps)} if self._execution_planner else {},
                 task_name=req.task_name,
                 request_params=request_params,
             )
@@ -155,10 +147,18 @@ class TaskOrchestrator:
                     code="task_missing_after_creation",
                     details={"task_id": task_id},
                 )
-            if self._execution_planner:
+            if self._execution_planner or receipt:
                 try:
-                    spec = await self._prepare_work(self._execution_planner.prepare, task_id, req)
-                    task = await self._task_manager.complete_preparation(task_id, spec)
+                    if receipt:
+                        from backend.services.workspace_outputs import inherit_download
+                        await self._prepare_work(inherit_download, task_id, receipt)
+                    if self._execution_planner:
+                        if previous and (checkpoint or previous.execution_spec):
+                            spec, checkpoint = await self._prepare_work(
+                                self._execution_planner.prepare_retry, task_id, req, previous, checkpoint)
+                        else:
+                            spec = await self._prepare_work(self._execution_planner.prepare, task_id, req)
+                        task = await self._task_manager.complete_preparation(task_id, spec, checkpoint=checkpoint)
                 except asyncio.CancelledError:
                     await self._task_manager.cancel_task(task_id)
                     raise
@@ -167,12 +167,16 @@ class TaskOrchestrator:
                     raise
             if task is None:
                 raise ResourceNotFoundError("Task was removed during preparation", code="task_not_found")
-            enqueued = await self._task_manager.enqueue_task(
-                task_id,
-                self.build_resume_runner(task),
-                queued_message_code="queued",
-                queued_message_params={},
-            )
+            if task.status != "pending":
+                return task_submission_response(self.serialize_task(task), task.message_code, {})
+            try:
+                enqueued = await self._task_manager.enqueue_task(
+                    task_id, self.build_resume_runner(task), queued_message_code="queued", queued_message_params={},
+                )
+            except (Exception, asyncio.CancelledError) as error:
+                if self._execution_planner and not self._task_manager.owns_execution(task_id):
+                    await self._task_manager.fail_preparation(task_id, error)
+                raise
             return task_submission_response(
                 self.serialize_task(self.get_task(task_id)),
                 "queued" if enqueued is not False else self.get_task(task_id).message_code,
@@ -192,49 +196,10 @@ class TaskOrchestrator:
 
     async def resume_task(self, task_id: str) -> dict:
         async with self._submission_lock:
-            return await self._resume_task(task_id)
-
-    async def _resume_task(self, task_id: str) -> dict:
-        await self.wait_until_task_state_ready()
-        task = self.get_task(task_id)
-        if not task:
-            raise ResourceNotFoundError("Task not found", code="task_not_found")
-        if not task.request_params:
-            raise InvalidInputError(
-                "Cannot resume task: missing parameters",
-                code="task_resume_parameters_missing",
-                details={"task_id": task_id},
+            return await self._task_resume_service.resume(
+                task_id, manager=self._task_manager, planner=self._execution_planner,
+                prepare=self._prepare_work, build_runner=self.build_resume_runner,
             )
-        if task.status == "running":
-            return {
-                "message_code": "already_running",
-                "message_params": {},
-                "status": "running",
-            }
-        if task.status != "paused":
-            raise ConflictError(
-                "Only paused tasks can be resumed",
-                code="task_not_paused",
-                details={"task_id": task_id, "status": task.status},
-            )
-
-        spec = getattr(task, "execution_spec", None)
-        if self._execution_planner and not spec:
-            spec, checkpoint = await self._prepare_work(self._execution_planner.prepare_resume, task.id,
-                PipelineRequest.model_validate(task.request_params), getattr(task, "checkpoint", None))
-            task = await self._task_manager.complete_preparation(task.id, spec,
-                expected_revision=task.revision, checkpoint=checkpoint)
-        if spec:
-            from backend.services.task_execution_planner import verify_execution_start
-
-            await self._prepare_work(verify_execution_start, spec, getattr(task, "checkpoint", None))
-        enqueued = await self._task_manager.enqueue_task(
-            task_id, self.build_resume_runner(task), queued_message_code="queued", queued_message_params={},
-            expected_status="paused", expected_revision=task.revision,
-        )
-        if enqueued is False:
-            raise ConflictError("Task changed or is still stopping; retry resume", code="task_control_conflict")
-        return {"message_code": "resumed", "message_params": {}, "status": self.get_task(task_id).status}
 
     async def retry_task(self, task_id: str) -> dict:
         await self.wait_until_task_state_ready()
@@ -254,5 +219,5 @@ class TaskOrchestrator:
                 details={"task_id": task_id},
             )
         return await self.submit_pipeline(
-            PipelineRequest.model_validate(task.request_params)
+            PipelineRequest.model_validate(task.request_params), retry_of=task.id
         )

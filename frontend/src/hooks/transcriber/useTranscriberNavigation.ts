@@ -1,5 +1,7 @@
+import { verifyMediaSource } from "../../services/ui/mediaIdentity";
 import { useCallback, useEffect } from "react";
 
+import { useOperationScope } from "../useOperationScope";
 import { isDesktopRuntime } from "../../services/domain";
 import type { ElectronFile } from "../../types/electron";
 import { fileService } from "../../services/fileService";
@@ -30,19 +32,25 @@ export function useTranscriberNavigation(params: {
 }) {
   const { setFile, setResult, setCurrentTranscriptionTaskId } = params;
 
+  const beginNavigation = useOperationScope(setFile);
   const applyNavigationPayload = useCallback(
-    async (videoRef: MediaReference) => {
+    async (videoRef: MediaReference, taskId?: string) => {
+      const operation = beginNavigation();
       const resolvedVideoPath = videoRef.path;
       let fileSize = 0;
       if (isDesktopRuntime()) {
         try {
-          fileSize = await fileService.getFileSize(resolvedVideoPath);
+          videoRef = await verifyMediaSource(videoRef);
+          fileSize = videoRef.size ?? await fileService.getFileSize(resolvedVideoPath);
         } catch (error) {
-          console.warn("[Transcriber] Could not get file size:", error);
+          console.warn("[Transcriber] Media check failed:", error);
+          return;
         }
       }
 
-      setCurrentTranscriptionTaskId(null);
+      if (!operation.isCurrent()) return;
+      operation.finish();
+      setCurrentTranscriptionTaskId(taskId ?? null);
       setResult(null);
       setFile(
         attachElectronFileSource(
@@ -55,14 +63,14 @@ export function useTranscriberNavigation(params: {
         ),
       );
     },
-    [setCurrentTranscriptionTaskId, setFile, setResult],
+    [beginNavigation, setCurrentTranscriptionTaskId, setFile, setResult],
   );
 
   const consumeNavigation = useCallback(
     async (payload?: NavigationPayload | null) => {
       const { videoRef } = resolveNavigationMediaPayload(payload);
       if (!videoRef) return;
-      await applyNavigationPayload(videoRef);
+      await applyNavigationPayload(videoRef, payload?.task_id);
     },
     [applyNavigationPayload],
   );
@@ -75,13 +83,12 @@ export function useTranscriberNavigation(params: {
       });
     }
 
-    const cleanup = NavigationService.subscribe((detail) => {
+    return NavigationService.subscribe((detail) => {
       if (detail.destination === "transcriber") {
         void consumeNavigation(detail.payload).then(() => {
           consumePendingMediaNavigation(detail.payload);
         });
       }
     });
-    return cleanup;
   }, [consumeNavigation]);
 }

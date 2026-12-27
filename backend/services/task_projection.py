@@ -149,9 +149,30 @@ def task_artifacts(
     *,
     request_params: dict[str, Any] | None,
     result: dict[str, Any] | None,
+    execution_spec: dict | None = None,
+    checkpoint: dict | None = None,
 ) -> list[TaskArtifact]:
     artifacts: list[TaskArtifact] = []
     seen: set[tuple[str, str, str]] = set()
     _walk_request_refs(request_params, artifacts, seen)
+    versions = {ref["path"]: ref for step in (execution_spec or {}).get("request", {}).get("steps", [])
+                for key in ("video_ref", "audio_ref")
+                if (ref := step.get("params", {}).get(key)) and ref.get("file_version")}
+    for item in artifacts:
+        if item.ref.path in versions:
+            source = versions[item.ref.path]
+            item.ref = item.ref.model_copy(update={"size": source["size"], "file_version": source["file_version"]})
     _walk_result_refs(result, artifacts, seen)
+    if checkpoint and not result:
+        _walk_result_refs({"artifacts": [item for item in checkpoint.get("artifacts", [])
+                                         if item.get("role") == "output"]}, artifacts, seen)
     return artifacts
+
+
+def summary_fields(task_type: str, request_params: dict | None, result: dict | None = None,
+                   *, execution_spec: dict | None = None, checkpoint: dict | None = None) -> tuple[str, list[dict]]:
+    """Build the same operation and media summary for new, updated and legacy tasks."""
+    artifacts = task_artifacts(
+        request_params=request_params, result=result, execution_spec=execution_spec, checkpoint=checkpoint,
+    )
+    return primary_operation(task_type, request_params), [item.model_dump(mode="json") for item in artifacts]

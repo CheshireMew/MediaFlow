@@ -1,5 +1,7 @@
 {
   "header": {
+    "openMenu": "開く",
+    "clipExport": "書き出し · {{count}}",
     "title": "エディタワークスペース",
     "subtitle": "タイムライン & 字幕",
     "openFileTooltip": "メディアファイルを開く (Ctrl+O)",
@@ -69,12 +71,12 @@
     "validationOverlap": "重複あり"
   },
   "clips": {
-    "detectButton": "ハイライト候補を検索",
+    "detectButton": "AI ハイライト",
     "detectTooltip": "字幕をAIに送ってハイライトを選定",
     "requiresSubtitlesTooltip": "先に字幕を読み込むか生成してください",
     "requiresSubtitlesMessage": "AIハイライト検索を使う前に字幕を読み込むか生成してください。",
     "detectingButton": "検索中...",
-    "createButton": "クリップを作成",
+    "createButton": "新規クリップ",
     "createTooltip": "現在の再生位置から15秒のクリップを作成",
     "configureExportButton": "書き出し設定 {{count}}",
     "configureExportTooltip": "字幕、ウォーターマーク、品質、出力先を設定",

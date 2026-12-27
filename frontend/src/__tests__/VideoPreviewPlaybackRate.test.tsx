@@ -76,6 +76,13 @@ describe("VideoPreview playback rate menu", () => {
     vi.unstubAllGlobals();
   });
 
+  it("restores the seek range when metadata is already available at mount", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+    vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(10);
+    render(<VideoPreview mediaUrl="file:///D:/video.mp4" videoRef={React.createRef<HTMLVideoElement>()} regions={[]} />);
+    expect(screen.getByRole("slider", { name: "播放进度" })).toHaveAttribute("max", "10");
+  });
+
   it("sets editor video playback to 2.5x and 3x", () => {
     const videoRef = React.createRef<HTMLVideoElement>();
 
@@ -136,6 +143,31 @@ describe("VideoPreview playback rate menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "播放速度" }));
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("menu", { name: "播放速度" })).toBeNull();
+  });
+
+  it("moves rate focus, wraps, and restores the trigger on selection and escape", () => {
+    const videoRef = React.createRef<HTMLVideoElement>();
+    render(<VideoPreview mediaUrl="file:///D:/video.mp4" videoRef={videoRef} regions={[]} />);
+    const button = screen.getByRole("button", { name: "播放速度" });
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    const options = screen.getAllByRole("menuitemradio");
+    expect(options[3]).toHaveFocus();
+    fireEvent.keyDown(options[3], { key: "Home" });
+    expect(options[0]).toHaveFocus();
+    fireEvent.keyDown(options[0], { key: "ArrowUp" });
+    expect(options.at(-1)).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(options[0]).toHaveFocus();
+    fireEvent.keyDown(options[0], { key: "End" });
+    expect(options.at(-1)).toHaveFocus();
+    expect(options.filter(item => item.tabIndex === 0)).toHaveLength(1);
+    fireEvent.click(document.activeElement!);
+    expect(button).toHaveFocus();
+    expect(videoRef.current?.playbackRate).toBe(3);
+    fireEvent.click(button);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
   it("moves the subtitle preview with the keyboard", () => {

@@ -53,6 +53,7 @@ def _create_fastapi_app(dependencies):
             task_manager=dependencies.task_manager,
         ),
         tasks.create_router(
+            notifier=dependencies.websocket_notifier,
             task_manager=dependencies.task_manager,
             task_orchestrator=dependencies.task_orchestrator,
         ),
@@ -75,8 +76,8 @@ def _create_fastapi_app(dependencies):
             "Application error {} on {} {}: {}",
             exc.code,
             request.method,
-            request.url,
-            exc,
+            getattr(request.scope.get("route"), "path", "<unknown>"),
+            type(exc).__name__,
         )
         return JSONResponse(
             status_code=exc.status_code,
@@ -89,7 +90,7 @@ def _create_fastapi_app(dependencies):
 
     @api_app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
-        logger.warning(f"Validation error on {request.method} {request.url}: {exc}")
+        logger.warning(f"Validation error on {request.method} {getattr(request.scope.get('route'), 'path', '<unknown>')}: {type(exc).__name__}")
         return JSONResponse(
             status_code=422,
             content=ApiErrorResponse(
@@ -122,7 +123,7 @@ def _create_fastapi_app(dependencies):
 
     @api_app.exception_handler(ValueError)
     async def value_error_handler(request: Request, exc: ValueError):
-        logger.warning(f"ValueError on {request.method} {request.url}: {exc}")
+        logger.warning(f"ValueError on {request.method} {getattr(request.scope.get('route'), 'path', '<unknown>')}: {type(exc).__name__}")
         return JSONResponse(
             status_code=400,
             content=ApiErrorResponse(
@@ -133,7 +134,7 @@ def _create_fastapi_app(dependencies):
 
     @api_app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
-        logger.error(f"Unhandled exception on {request.method} {request.url}: {exc}")
+        logger.error(f"Unhandled exception on {request.method} {getattr(request.scope.get('route'), 'path', '<unknown>')}: {type(exc).__name__}")
         return JSONResponse(
             status_code=500,
             content=ApiErrorResponse(

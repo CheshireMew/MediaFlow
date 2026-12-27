@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -10,9 +11,10 @@ from backend.models.pipeline_contracts import PipelineStepRequest, SynthesizePar
 
 
 @pytest.mark.asyncio
-async def test_synthesize_step_derives_watermark_path_only_for_ffmpeg_adapter():
+async def test_synthesize_step_derives_watermark_path_only_for_ffmpeg_adapter(tmp_path):
     synthesis = MagicMock()
-    synthesis.synthesize.return_value = "D:/media/source_synthesized.mp4"
+    target = tmp_path / "source_synthesized.mp4"
+    synthesis.synthesize.side_effect = lambda **kwargs: Path(kwargs["output_path"]).write_bytes(b"rendered")
     context = PipelineContext()
     context.set_media(
         "video_ref",
@@ -29,6 +31,7 @@ async def test_synthesize_step_derives_watermark_path_only_for_ffmpeg_adapter():
         track_artifact=False,
     )
     params = SynthesizeParams(
+        output_ref=MediaReference(path=str(target), name=target.name),
         watermark_ref=MediaReference(
             path="D:/media/watermark.png",
             name="watermark.png",
@@ -44,7 +47,8 @@ async def test_synthesize_step_derives_watermark_path_only_for_ffmpeg_adapter():
     synthesis.synthesize.assert_called_once()
     call = synthesis.synthesize.call_args
     assert call.kwargs["watermark_path"] == "D:/media/watermark.png"
-    assert context.get_media("video_ref").path == "D:/media/source_synthesized.mp4"
+    assert Path(context.get_media("video_ref").path) == target
+    assert target.read_bytes() == b"rendered"
 
 
 def test_pipeline_synthesize_rejects_legacy_watermark_path():

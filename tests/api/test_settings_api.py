@@ -160,6 +160,7 @@ def test_cli_preferences_reject_missing_file_and_report_live_availability(
     assert invalid.status_code == 400
     assert "executable is missing or invalid" in invalid.json()["message"]
 
+    monkeypatch.setattr("backend.services.runtime_tool_readiness.validate_faster_whisper_cli", lambda *_: None)
     cli.write_bytes(b"test executable")
     saved = isolated_api_client.patch(
         "/api/v1/settings/preferences", json={"faster_whisper_cli_path": str(cli)}

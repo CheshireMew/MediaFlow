@@ -98,6 +98,7 @@ def test_settings_manager_atomic_save_keeps_previous_file_on_write_failure(tmp_p
 
 def test_cli_preference_failure_keeps_the_previous_live_runtime_path(tmp_path, monkeypatch):
     from backend.config import settings
+    monkeypatch.setattr("backend.services.runtime_tool_readiness.validate_faster_whisper_cli", lambda *_: None)
     old_cli, new_cli = tmp_path / "old.exe", tmp_path / "new.exe"
     old_cli.write_bytes(b"old")
     new_cli.write_bytes(b"new")
@@ -268,15 +269,17 @@ def test_preference_and_ui_state_patches_merge_latest_disk_state_atomically(
     assert saved.ui_state == {"translator": {"target": "English"}}
 
 
-def test_preference_patch_can_explicitly_clear_nullable_path(tmp_path, monkeypatch):
+def test_download_path_reports_workspace_and_rejects_obsolete_overrides(tmp_path, monkeypatch):
     settings_path = tmp_path / "user_settings.json"
     monkeypatch.setattr(SettingsManager, "_file_path", settings_path)
     manager = SettingsManager()
-    manager.patch_preferences(UserPreferencesPatch(default_download_path="D:/Media"))
+    from backend.config import settings
+    with pytest.raises(ValueError, match="runtime workspace"):
+        manager.patch_preferences(UserPreferencesPatch(default_download_path="D:/Media"))
 
     manager.patch_preferences(UserPreferencesPatch(default_download_path=None))
 
-    assert manager.get_settings().default_download_path is None
+    assert manager.get_settings().default_download_path == str(settings.WORKSPACE_DIR)
 
 
 def test_preference_patch_persists_auto_trim_silence(tmp_path, monkeypatch):

@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
+import { fileService } from "../../../../services/fileService";
+import { toast } from "../../../../utils/toast";
 import { useCallback, useState } from "react";
 
 import {
   buildSynthesisOptionsFromPreferences,
-  resolveSynthesisWatermarkReference,
   type VideoExportScope,
   type VideoExportSubmission,
 } from "../../../../services/domain";
@@ -36,6 +38,7 @@ type ExportSubmissionOptions = {
 };
 
 export function useSynthesisExportSubmission(options: ExportSubmissionOptions) {
+  const { t } = useTranslation("synthesis");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const handleExport = useCallback(async () => {
     if (!options.videoPath || isSubmitting) return;
@@ -100,10 +103,16 @@ export function useSynthesisExportSubmission(options: ExportSubmissionOptions) {
           { type: "video/mp4", media_kind: "video", role: "output", origin: "task" },
         );
       }
-      const watermarkRef = options.watermarkEnabled
-        ? options.watermark.watermarkRef ?? await resolveSynthesisWatermarkReference(preferences)
-        : null;
+      if (options.watermarkEnabled && options.watermark.selectionStatus !== "ready") {
+        toast.error(t("feedback.watermarkProcessingFailed"));
+        return;
+      }
+      const watermarkRef = options.watermarkEnabled ? options.watermark.watermarkRef : null;
+      const confirmed = outputRef && options.output.customFilename
+        ? await fileService.inspectMedia(outputRef.path, true) : null;
+      if (confirmed?.declined) return;
       const submitted = await options.onExport({
+        ...(confirmed && { overwriteVersion: confirmed.file_version }),
         options: synthesisOptions,
         outputRef,
         outputDir: options.output.outputDir,
@@ -114,10 +123,11 @@ export function useSynthesisExportSubmission(options: ExportSubmissionOptions) {
       if (submitted) options.onClose();
     } catch (error) {
       console.error(error);
+      toast.error(t("editor:clips.exportError"));
     } finally {
       setIsSubmitting(false);
     }
-  }, [isSubmitting, options]);
+  }, [isSubmitting, options, t]);
 
   return { isSubmitting, handleExport };
 }

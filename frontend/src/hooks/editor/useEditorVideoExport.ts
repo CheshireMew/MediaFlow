@@ -2,17 +2,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  createTaskFromExecutionOutcome,
-  getExecutionSubmission,
+  enqueueExecutionTask,
   type VideoExportScope,
   type VideoExportSubmission,
 } from "../../services/domain";
 import { executionService } from "../../services/domain/executionService";
 import type { EditorDocument } from "../../stores/editorDocument";
-import type { SubtitleSegment } from "../../types/task";
+import type { SubtitleSegment, Task } from "../../types/task";
 import { toast } from "../../utils/toast";
-import { resolveSubtitleReferenceForSavedPath } from "./useEditorActions";
-import type { SaveSubtitleFile } from "./useClipExport";
+import { editorSubtitleInput } from "./editorFileHelpers";
 
 const FULL_VIDEO_EXPORT_SCOPE = {
   kind: "full-video",
@@ -23,7 +21,6 @@ export function useEditorVideoExport({
   video,
   subtitle,
   regions,
-  saveSubtitleFile,
   addTask,
   submitClipExport,
   closeClipExport,
@@ -32,8 +29,7 @@ export function useEditorVideoExport({
   video: EditorDocument["video"];
   subtitle: EditorDocument["subtitle"];
   regions: SubtitleSegment[];
-  saveSubtitleFile: SaveSubtitleFile;
-  addTask: (task: ReturnType<typeof createTaskFromExecutionOutcome>) => void;
+  addTask: (task: Task) => void;
   submitClipExport: (
     segments: Extract<VideoExportScope, { kind: "clips" }>["segments"],
     submission: VideoExportSubmission,
@@ -57,54 +53,20 @@ export function useEditorVideoExport({
       return false;
     }
 
-    let exportSubtitle: ReturnType<typeof resolveSubtitleReferenceForSavedPath> | null = null;
-    if (submission.subtitleEnabled) {
-      let savedPath: string | false = false;
-      try {
-        savedPath = await saveSubtitleFile(regions);
-      } catch (error) {
-        console.error("[EditorPage] Failed to save subtitles before export", error);
-      }
-      if (!savedPath) {
-        toast.error(t("clips.exportSubtitleError"));
-        return false;
-      }
-      exportSubtitle = resolveSubtitleReferenceForSavedPath({
-        video,
-        subtitle,
-        savedPath,
-      });
-    }
-
+    const input = editorSubtitleInput(submission.subtitleEnabled, subtitle, regions);
     try {
       const outcome = await executionService.synthesize({
         video_ref: video,
-        srt_ref: exportSubtitle,
+        ...input,
         watermark_ref: submission.watermarkRef,
         output_ref: submission.outputRef,
+        overwrite_version: submission.overwriteVersion,
         options: submission.options,
       });
-      getExecutionSubmission(outcome);
-      addTask(
-        createTaskFromExecutionOutcome({
-          outcome,
-          type: "pipeline",
-          name: video.name ? `Export ${video.name}` : "Export video",
-          request_params: {
-            pipeline_id: "synthesis_tool",
-            steps: [{
-              step_name: "synthesize",
-              params: {
-                video_ref: video,
-                srt_ref: exportSubtitle,
-                watermark_ref: submission.watermarkRef,
-                output_ref: submission.outputRef ?? undefined,
-                options: submission.options,
-              },
-            }],
-          },
-        }),
-      );
+      enqueueExecutionTask({
+        addTask, outcome,
+        descriptor: { type: "pipeline", name: video.name || t("common:taskNames.exportVideo") },
+      });
       return true;
     } catch (error) {
       console.error("[EditorPage] Failed to submit video export", error);

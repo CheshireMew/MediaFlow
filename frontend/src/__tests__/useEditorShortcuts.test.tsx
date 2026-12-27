@@ -3,8 +3,9 @@ import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEditorShortcuts } from "../hooks/editor/useEditorShortcuts";
 
-function mountShortcuts() {
+function mountShortcuts(mode: "clips" | "subtitles" = "subtitles") {
   const props = {
+    mode,
     videoRef: { current: { currentTime: 12 } as HTMLVideoElement },
     selectedIds: ["1", "2"],
     activeSegmentId: "1",
@@ -22,6 +23,16 @@ function mountShortcuts() {
 }
 
 describe("useEditorShortcuts", () => {
+  it("never edits hidden subtitles while clips own the selection", () => {
+    const props = mountShortcuts("clips");
+    for (const code of ["Delete", "KeyX", "KeyZ", "KeyY", "KeyS"]) {
+      fireEvent.keyDown(window, { code, key: code.slice(-1), ctrlKey: ["KeyZ", "KeyY", "KeyS"].includes(code) });
+    }
+    for (const action of [props.undo, props.redo, props.splitSegment, props.deleteSegments, props.onSave]) {
+      expect(action).not.toHaveBeenCalled();
+    }
+  });
+
   it("retains physical undo and redo shortcuts under a non-Latin keyboard layout", () => {
     const props = mountShortcuts();
     fireEvent.keyDown(window, { key: "я", code: "KeyZ", ctrlKey: true });

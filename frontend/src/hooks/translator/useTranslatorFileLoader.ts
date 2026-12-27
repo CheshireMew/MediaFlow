@@ -1,3 +1,4 @@
+import { sameMediaPath } from "../../services/ui/mediaReference";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -5,7 +6,11 @@ import {
   getTranslationTargetLanguageBySuffix,
   isDesktopRuntime,
 } from "../../services/domain";
-import { useTranslatorStore } from "../../stores/translatorStore";
+import { commitDocumentDrafts } from "../../services/persistence/documentDrafts";
+import type { SubtitleSegment } from "../../types/task";
+import { getDesktopApi } from "../../services/desktop";
+import { sameSubtitleSource, sameSubtitleTiming } from "../../utils/subtitleSource";
+import { openTranslatorDocument, preserveTranslatorDraft, useTranslatorStore } from "../../stores/translatorStore";
 import {
   mediaReferenceFromPath,
   normalizeMediaReference,
@@ -17,6 +22,7 @@ import {
   isSupportedTranslatorSubtitlePath,
   loadTranslatorSubtitle,
 } from "./translatorFileHelpers";
+import { hasSubtitleText } from "../../utils/subtitleParser";
 import { toast } from "../../utils/toast";
 import { useShallow } from "zustand/react/shallow";
 import { beginTranslatorDocumentLoad, captureTranslatorDocumentVersion } from "./translatorDocumentOperation";
@@ -28,53 +34,22 @@ export function useTranslatorFileLoader() {
     sourceSegments,
     targetLang,
     mode,
-    setSourceFileRef,
-    setSourceSegments,
     setTargetSegments,
     setTargetLang,
     setTargetSubtitleRef,
-    resetTask,
   } = useTranslatorStore(useShallow((state) => ({
     sourceFileRef: state.sourceFileRef,
     sourceSegments: state.sourceSegments,
     targetLang: state.targetLang,
     mode: state.mode,
-    setSourceFileRef: state.setSourceFileRef,
-    setSourceSegments: state.setSourceSegments,
     setTargetSegments: state.setTargetSegments,
     setTargetLang: state.setTargetLang,
     setTargetSubtitleRef: state.setTargetSubtitleRef,
-    resetTask: state.resetTask,
   })));
   const sourceFilePath = sourceFileRef?.path ?? null;
 
-  const hasSameSubtitleContent = useCallback(
-    (nextPath: string, nextSegments: Awaited<ReturnType<typeof loadTranslatorSubtitle>>) => {
-      if (!nextSegments || sourceFilePath !== nextPath) {
-        return false;
-      }
-
-      if (sourceSegments.length !== nextSegments.length) {
-        return false;
-      }
-
-      return sourceSegments.every((segment, index) => {
-        const nextSegment = nextSegments[index];
-        if (!nextSegment) {
-          return false;
-        }
-
-        return (
-          segment.start === nextSegment.start &&
-          segment.end === nextSegment.end &&
-          segment.text === nextSegment.text
-        );
-      });
-    },
-    [sourceFilePath, sourceSegments],
-  );
-
-  const tryLoadExistingTarget = useCallback(async (sourcePath: string, isCurrent: () => boolean) => {
+  const tryLoadExistingTarget = useCallback(async (sourcePath: string, source: SubtitleSegment[],
+    sourceVersion: string | null, isCurrent: () => boolean) => {
     if (!isDesktopRuntime()) return;
 
     const priorities = getTranslatorAutoloadSuffixes(targetLang, mode);
@@ -82,9 +57,12 @@ export function useTranslatorFileLoader() {
       const targetPath = buildTranslatorOutputPath(sourcePath, suffix);
 
       try {
+        const stat = await getDesktopApi()?.inspectMedia?.(targetPath);
+        if (sourceVersion && (!stat || BigInt(stat.file_version.split(":")[1]) < BigInt(sourceVersion.split(":")[1]))) continue;
         const parsed = await loadTranslatorSubtitle(targetPath);
         if (!isCurrent()) return;
-        if (parsed && parsed.length > 0) {
+        if (parsed && hasSubtitleText(parsed) && parsed.length === source.length
+          && parsed.every((row, index) => sameSubtitleTiming(row, source[index]))) {
           const foundLang = getTranslationTargetLanguageBySuffix(suffix);
           if (foundLang) setTargetLang(foundLang);
           setTargetSegments(parsed, { mode: suffix === "_PR" ? "proofread" : mode, language: foundLang });
@@ -97,7 +75,7 @@ export function useTranslatorFileLoader() {
     }
   }, [mode, setTargetLang, setTargetSegments, setTargetSubtitleRef, targetLang]);
 
-  const handleFileUpload = useCallback(async (input: MediaReference) => {
+  const handleFileUpload = useCallback(async (input: MediaReference, snapshot?: SubtitleSegment[], taskId?: string) => {
     if (!isDesktopRuntime()) return;
     const resolvedRef = normalizeMediaReference(input);
     if (!resolvedRef) return;
@@ -106,36 +84,39 @@ export function useTranslatorFileLoader() {
       toast.warning(t("feedback.unsupportedSubtitle"));
       return;
     }
+    commitDocumentDrafts();
     const operation = beginTranslatorDocumentLoad();
     try {
-      const parsed = await loadTranslatorSubtitle(path);
+      const stat = snapshot ? null : await getDesktopApi()?.inspectMedia?.(path);
+      if (stat && resolvedRef.file_version && resolvedRef.file_version !== stat.file_version) {
+        throw new Error("Task subtitle has changed");
+      }
+      const parsed = snapshot ?? await loadTranslatorSubtitle(path);
       if (!operation.isCurrent()) return;
       if (!parsed || parsed.length === 0) {
         toast.warning(t("feedback.emptySubtitle", { path }));
         return;
       }
-      const shouldReuseExistingTarget =
-        sourceFilePath !== path || hasSameSubtitleContent(path, parsed);
-      resetTask();
-      setSourceFileRef(resolvedRef);
-      setSourceSegments(parsed);
-      setTargetSegments(parsed.map((s) => ({ ...s, text: "" })));
-      setTargetSubtitleRef(null);
-      if (shouldReuseExistingTarget) {
+      const same = sameMediaPath(sourceFilePath, path) && sameSubtitleSource(sourceSegments, parsed);
+      const previous = useTranslatorStore.getState();
+      if (same && previous.originalTarget) return;
+      await preserveTranslatorDraft();
+      if (!operation.isCurrent()) return;
+      const restored = openTranslatorDocument(stat ? { ...resolvedRef, ...stat } : resolvedRef, parsed);
+      if (!restored && taskId) {
+        useTranslatorStore.getState().setTaskId(taskId);
+        return;
+      }
+      if (!snapshot && !restored && (sourceFilePath !== path || same)) {
         const isCurrent = captureTranslatorDocumentVersion();
-        await tryLoadExistingTarget(path, () => operation.isLatest() && isCurrent());
+        await tryLoadExistingTarget(path, parsed, stat?.file_version ?? null, () => operation.isLatest() && isCurrent());
       }
     } catch (error) {
       console.error("File load error:", error);
       toast.error(t("feedback.loadFailed", { path }));
     }
   }, [
-    hasSameSubtitleContent,
-    resetTask,
-    setSourceFileRef,
-    setSourceSegments,
-    setTargetSegments,
-    setTargetSubtitleRef,
+    sourceSegments,
     sourceFilePath,
     t,
     tryLoadExistingTarget,

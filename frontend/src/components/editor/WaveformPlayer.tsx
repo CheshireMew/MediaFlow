@@ -62,15 +62,20 @@ function WaveformPlayerComponent({
     onInteractStart,
   });
 
+  const playingIndex = React.useMemo(
+    () => currentPlaybackRegionId ? regions.findIndex(region => region.id === currentPlaybackRegionId) : -1,
+    [regions, currentPlaybackRegionId],
+  );
+
   return (
-    <div className="w-full h-full flex flex-col relative bg-[#090909] border-t border-white/10">
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/5 bg-[#141414] px-3">
+    <div className="w-full h-full flex flex-col relative bg-[var(--surface-input)] min-h-0 border-t border-white/10">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/5 bg-[var(--surface-panel)] px-3">
         <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
           <AudioLines size={14} className="text-indigo-300" />
           <span>{t("waveform.title")}</span>
           <span className="rounded-md border border-white/5 bg-white/[0.03] px-1.5 py-0.5 font-mono text-xs text-slate-400">
-            {currentPlaybackRegionId
-              ? t("waveform.currentSegment", { id: currentPlaybackRegionId })
+            {playingIndex >= 0
+              ? t("waveform.currentSegment", { id: playingIndex + 1 })
               : t("waveform.noCurrentSegment")}
           </span>
         </div>

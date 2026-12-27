@@ -1,5 +1,7 @@
 {
   "header": {
+    "openMenu": "Open",
+    "clipExport": "Export clips · {{count}}",
     "title": "Editor Workspace",
     "subtitle": "Timeline & Subtitles",
     "openFileTooltip": "Open Media File (Ctrl+O)",
@@ -69,7 +71,7 @@
     "validationOverlap": "Overlap with"
   },
   "clips": {
-    "detectButton": "Find Highlight Clips",
+    "detectButton": "AI highlights",
     "detectTooltip": "Send subtitles to AI for highlight selection",
     "requiresSubtitlesTooltip": "Load or generate subtitles first",
     "requiresSubtitlesMessage": "Load or generate subtitles before using AI highlight detection.",

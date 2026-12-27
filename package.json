@@ -8,7 +8,7 @@
     "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup/setup_windows.ps1",
     "setup:cn": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup/setup_windows.ps1 -UseChinaMirror",
     "dev": "node scripts/dev.mjs",
-    "build": "npm run build --prefix frontend",
+    "build": "npm ci --prefix frontend && npm run build --prefix frontend",
     "preview": "npm run preview --prefix frontend",
     "install:frontend": "npm install --prefix frontend",
     "test": "npm run test:backend && npm run test:frontend",

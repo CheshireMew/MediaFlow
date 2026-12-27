@@ -1,3 +1,5 @@
+import { sameSubtitleSource } from "../utils/subtitleSource";
+import { mediaPathKey, sameMediaPath } from "../services/ui/mediaReference";
 import { create } from "zustand";
 import { getTranslationTargetLanguageFromPath, isTranslationTargetLanguage } from "../services/domain";
 import type { SubtitleSegment } from "../types/task";
@@ -19,6 +21,7 @@ import {
   subscribeUiStateSettingsInitialized,
 } from "../services/persistence/uiStateSettings";
 import {
+  ensureWorkspaceKeySaved,
   readWorkspaceStateValue,
   subscribeWorkspaceStateInitialized,
   writeWorkspaceStateValue,
@@ -43,6 +46,7 @@ export interface TranslatorState {
   // Data
   sourceSegments: SubtitleSegment[];
   targetSegments: SubtitleSegment[];
+  originalTarget?: SubtitleSegment[];
   glossary: GlossaryTerm[];
   sourceFileRef: MediaReference | null;
   targetSubtitleRef: MediaReference | null;
@@ -84,6 +88,7 @@ type TranslatorSnapshot = Pick<
   TranslatorState,
   | "sourceSegments"
   | "targetSegments"
+  | "originalTarget"
   | "sourceFileRef"
   | "targetSubtitleRef"
   | "resultMode"
@@ -97,7 +102,7 @@ function normalizeTranslatorSnapshot(
   const sourceFileRef = normalizeMediaReference(payload?.sourceFileRef);
   const candidateTargetSubtitleRef = normalizeMediaReference(payload?.targetSubtitleRef);
   const targetSubtitleRef =
-    sourceFileRef?.path === candidateTargetSubtitleRef?.path
+    sameMediaPath(sourceFileRef?.path, candidateTargetSubtitleRef?.path)
       ? null
       : candidateTargetSubtitleRef;
 
@@ -105,6 +110,7 @@ function normalizeTranslatorSnapshot(
     sourceSegments: Array.isArray(payload?.sourceSegments)
       ? payload.sourceSegments
       : [],
+    originalTarget: Array.isArray(payload?.originalTarget) ? payload.originalTarget : undefined,
     targetSegments: Array.isArray(payload?.targetSegments)
       ? payload.targetSegments
       : [],
@@ -137,6 +143,7 @@ function persistTranslatorSnapshot(state: TranslatorState) {
 
   if (
     state.sourceSegments === lastPersistedTranslatorState.sourceSegments &&
+    state.originalTarget === lastPersistedTranslatorState.originalTarget &&
     state.targetSegments === lastPersistedTranslatorState.targetSegments &&
     state.sourceFileRef === lastPersistedTranslatorState.sourceFileRef &&
     state.targetSubtitleRef === lastPersistedTranslatorState.targetSubtitleRef &&
@@ -149,6 +156,7 @@ function persistTranslatorSnapshot(state: TranslatorState) {
   const snapshot = {
     sourceSegments: state.sourceSegments,
     targetSegments: state.targetSegments,
+    originalTarget: state.originalTarget,
     sourceFileRef: state.sourceFileRef,
     targetSubtitleRef: state.targetSubtitleRef,
     resultMode: state.resultMode,
@@ -159,6 +167,38 @@ function persistTranslatorSnapshot(state: TranslatorState) {
   writeWorkspaceStateValue(TRANSLATOR_STORE_KEY, snapshot);
 }
 
+const draftKey = "translator-drafts";
+type Drafts = Record<string, TranslatorSnapshot[]>;
+
+// Keep distinct revisions of a source apart, even if a file is replaced in place.
+export async function preserveTranslatorDraft() {
+  const state = useTranslatorStore.getState();
+  if (!state.sourceFileRef || !state.sourceSegments.length) return;
+  const drafts = readWorkspaceStateValue<Drafts>(draftKey) ?? {};
+  const key = mediaPathKey(state.sourceFileRef.path);
+  const versions = drafts[key] ?? [];
+  const kept = versions.filter(draft => !sameSubtitleSource(draft.sourceSegments, state.sourceSegments));
+  if (!state.originalTarget && kept.length === versions.length) return;
+  if (state.originalTarget) kept.push(normalizeTranslatorSnapshot(state));
+  const next = { ...drafts };
+  if (kept.length) next[key] = kept;
+  else delete next[key];
+  writeWorkspaceStateValue(draftKey, next);
+  await ensureWorkspaceKeySaved(draftKey);
+}
+
+export function openTranslatorDocument(sourceFileRef: MediaReference, sourceSegments: SubtitleSegment[]) {
+  const versions = readWorkspaceStateValue<Drafts>(draftKey)?.[mediaPathKey(sourceFileRef.path)] ?? [];
+  const draft = versions.find(item => sameSubtitleSource(item.sourceSegments, sourceSegments));
+  useTranslatorStore.setState({
+    ...normalizeTranslatorSnapshot(draft),
+    sourceFileRef, sourceSegments,
+    targetSegments: draft?.targetSegments ?? sourceSegments.map(segment => ({ ...segment, text: "" })),
+    taskId: null, submissionPhase: "idle", activeMode: null, localError: null,
+  });
+  return Boolean(draft);
+}
+
 const initialTranslationPreferences = restoreStoredTranslationPreferences();
 const initialTranslatorSnapshot = readTranslatorSnapshot();
 let lastPersistedTranslatorState = initialTranslatorSnapshot;
@@ -166,6 +206,7 @@ let lastPersistedTranslatorState = initialTranslatorSnapshot;
 export const useTranslatorStore = create<TranslatorState>()((set) => ({
       // Initial State
       sourceSegments: initialTranslatorSnapshot.sourceSegments,
+      originalTarget: initialTranslatorSnapshot.originalTarget,
       targetSegments: initialTranslatorSnapshot.targetSegments,
       glossary: [],
       sourceFileRef: initialTranslatorSnapshot.sourceFileRef,
@@ -185,9 +226,9 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
         if (state.appliedTaskResult === result.key) return state;
         const sourceFileRef = result.sourceSubtitleRef ?? state.sourceFileRef;
         return {
-          targetSegments: result.segments,
+          targetSegments: result.segments, originalTarget: undefined,
           sourceFileRef,
-          targetSubtitleRef: sourceFileRef?.path === result.targetSubtitleRef?.path
+          targetSubtitleRef: sameMediaPath(sourceFileRef?.path, result.targetSubtitleRef?.path)
             ? null : result.targetSubtitleRef,
           resultMode: result.mode,
           resultLanguage: result.mode === "proofread" ? null
@@ -200,7 +241,7 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
       }),
       // Actions
       setSourceSegments: (segments) => set({ sourceSegments: segments }),
-      setTargetSegments: (segments, identity) => set({ targetSegments: segments,
+      setTargetSegments: (segments, identity) => set({ targetSegments: segments, originalTarget: undefined,
         ...(identity ? { resultMode: identity.mode, resultLanguage: identity.language } : {}),
       }),
 
@@ -210,7 +251,8 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           if (newSegments[index]) {
             newSegments[index] = { ...newSegments[index], text };
           }
-          return { targetSegments: newSegments,
+          return { targetSegments: newSegments, taskId: null, activeMode: null,
+            originalTarget: state.originalTarget ?? state.targetSegments,
             ...(state.resultMode === null ? { resultMode: state.mode, resultLanguage: state.targetLang } : {}),
           };
         }),
@@ -220,14 +262,15 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
         set((state) => ({
           sourceFileRef,
           targetSubtitleRef:
-            sourceFileRef?.path === state.targetSubtitleRef?.path
+            sameMediaPath(sourceFileRef?.path, state.targetSubtitleRef?.path)
               ? null
               : state.targetSubtitleRef,
         })),
       setTargetSubtitleRef: (targetSubtitleRef) =>
         set((state) => ({
+          originalTarget: undefined,
           targetSubtitleRef:
-            state.sourceFileRef?.path === targetSubtitleRef?.path
+            sameMediaPath(state.sourceFileRef?.path, targetSubtitleRef?.path)
               ? null
               : targetSubtitleRef,
         })),
@@ -259,7 +302,7 @@ export const useTranslatorStore = create<TranslatorState>()((set) => ({
           activeMode: null,
           resultMode: null,
           resultLanguage: null,
-          targetSubtitleRef: null,
+          targetSubtitleRef: null, originalTarget: undefined,
           appliedTaskResult: null,
         }),
 }));
@@ -273,6 +316,7 @@ subscribeWorkspaceStateInitialized(() => {
   useTranslatorStore.setState({
     sourceSegments: snapshot.sourceSegments,
     targetSegments: snapshot.targetSegments,
+    originalTarget: snapshot.originalTarget,
     sourceFileRef: snapshot.sourceFileRef,
     targetSubtitleRef: snapshot.targetSubtitleRef,
     resultMode: snapshot.resultMode,

@@ -1,5 +1,5 @@
 // ── Watermark State + Upload + Load + Position Presets ──
-import { useRef, useState, useEffect } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   editorService,
@@ -20,6 +20,7 @@ import {
 
 export interface WatermarkState {
   watermarkRef: MediaReference | null;
+  selectionStatus: "loading" | "ready" | "failed";
   watermarkPreviewUrl: string | null;
   wmScale: number;
   wmOpacity: number;
@@ -38,6 +39,10 @@ export function useWatermark(
   persistedPreferences: SynthesisExecutionPreferences,
 ): WatermarkState {
   const { t } = useTranslation("synthesis");
+  const watermarkError = t("feedback.watermarkProcessingFailed");
+  const generation = useRef(0);
+  const invalidateRequests = useCallback(() => { generation.current++; }, []);
+  const [selectionStatus, setSelectionStatus] = useState<WatermarkState["selectionStatus"]>("loading");
   const [watermarkRef, setWatermarkRef] = useState<MediaReference | null>(null);
   const [watermarkPreviewUrl, setWatermarkPreviewUrl] = useState<string | null>(
     null,
@@ -77,11 +82,13 @@ export function useWatermark(
   // --- Load persisted watermark image ---
   useEffect(() => {
     if (!isOpen) return;
-    if (watermarkPreviewUrl) return; // Already loaded
-
+    const id = ++generation.current;
+    queueMicrotask(() => { if (id === generation.current) setSelectionStatus("loading"); });
     editorService
       .getLatestWatermark()
       .then((res) => {
+        if (id !== generation.current) return;
+        setSelectionStatus("ready");
         if (res && res.data_url) {
           setWatermarkPreviewUrl(res.data_url);
           setWatermarkRef(mediaReferenceFromPath(res.png_path, {
@@ -91,12 +98,18 @@ export function useWatermark(
             origin: "watermark",
           }));
           setWatermarkSize({ w: res.width, h: res.height });
+        } else {
+          setWatermarkRef(null);
+          setWatermarkPreviewUrl(null);
         }
       })
       .catch(() => {
-        /* ignore */
+        if (id !== generation.current) return;
+        setSelectionStatus("failed");
+        toast.error(watermarkError);
       });
-  }, [isOpen, watermarkPreviewUrl]);
+    return invalidateRequests;
+  }, [invalidateRequests, isOpen, watermarkError]);
 
   useEffect(() => {
     if (!isOpen || hasManualLayout.current) {
@@ -152,12 +165,17 @@ export function useWatermark(
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     if (e.target.files && e.target.files[0]) {
+      const id = ++generation.current;
+      setSelectionStatus("loading");
       const file = e.target.files[0];
+      e.target.value = "";
 
       try {
         // Upload to backend for processing (Trimming transparency & Conversion)
         const res = await editorService.uploadWatermark(file);
 
+        if (id !== generation.current) return;
+        setSelectionStatus("ready");
         // Set Preview & Path
         setWatermarkPreviewUrl(res.data_url);
         setWatermarkRef(mediaReferenceFromPath(res.png_path, {
@@ -175,6 +193,8 @@ export function useWatermark(
         hasManualLayout.current = false;
         layoutInitializedKey.current = null;
       } catch (err) {
+        if (id !== generation.current) return;
+        setSelectionStatus("failed");
         console.error("[Synthesis] Watermark Upload Failed", err);
         toast.error(t("feedback.watermarkProcessingFailed"));
       }
@@ -234,6 +254,7 @@ export function useWatermark(
 
   return {
     watermarkRef,
+    selectionStatus,
     watermarkPreviewUrl,
     wmScale,
     wmOpacity,

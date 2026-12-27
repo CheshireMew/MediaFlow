@@ -7,8 +7,7 @@
     "online": "オンライン",
     "offline": "切断",
     "connecting": "接続中",
-    "computeResources": "コンピューティングリソース",
-    "autoScaling": "オートスケーリング"
+    "computeResources": "最大同時タスク数"
   },
   "placeholder": {
     "metrics": "追加メトリクス（近日公開）",

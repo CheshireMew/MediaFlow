@@ -1,19 +1,26 @@
-// ── Subtitle Style State + Persistence + Presets ──
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { SubtitleSegment } from "../../../../types/task";
 import {
   computeDefaultSubtitleFontSize,
-  DEFAULT_PRESETS,
   DEFAULT_SUBTITLE_POSITION,
   type SubtitlePreset,
   type SubtitleStyleValues,
 } from "../../../../services/domain";
 import { detectFontAvailability } from "../fontUtils";
 import {
+  DEFAULT_SYNTHESIS_EXECUTION_PREFERENCES,
   updateStoredSynthesisExecutionPreferences,
   type SynthesisExecutionPreferences,
 } from "../../../../services/persistence/synthesisExecutionPreferences";
+import { presetStyle, useSubtitlePresets } from "./useSubtitlePresets";
+
+function styleValues(preferences: SynthesisExecutionPreferences["subtitleStyle"]): SubtitleStyleValues {
+  const { fontName, fontSize, fontColor, isBold, isItalic, outlineSize, shadowSize, outlineColor,
+    bgEnabled, bgColor, bgOpacity, bgPadding, alignment, multilineAlign } = preferences;
+  return { fontName, fontSize, fontColor, isBold, isItalic, outlineSize, shadowSize, outlineColor,
+    bgEnabled, bgColor, bgOpacity, bgPadding, alignment, multilineAlign };
+}
 
 export interface SubtitleStyleState extends SubtitleStyleValues {
   isFontAvailable: boolean;
@@ -59,26 +66,13 @@ export function useSubtitleStyle(
   persistedPreferences: SynthesisExecutionPreferences,
 ): SubtitleStyleState {
   const { t } = useTranslation("synthesis");
-  // --- State ---
-  const [fontSize, setFontSizeState] = useState(24);
-  const [fontColor, setFontColor] = useState("#FFFFFF");
-  const [fontName, setFontName] = useState("Arial");
-  const [isBold, setIsBold] = useState(false);
-  const [isItalic, setIsItalic] = useState(false);
-  const [outlineSize, setOutlineSize] = useState(2);
-  const [shadowSize, setShadowSize] = useState(0);
-  const [outlineColor, setOutlineColor] = useState("#000000");
-  const [bgEnabled, setBgEnabled] = useState(false);
-  const [bgColor, setBgColor] = useState("#000000");
-  const [bgOpacity, setBgOpacity] = useState(0.5);
-  const [bgPadding, setBgPadding] = useState(5);
-  const [alignment, setAlignment] = useState(2);
-  const [multilineAlign, setMultilineAlign] = useState<
-    "bottom" | "center" | "top"
-  >("center");
+  const [subtitleStyleValues, setStyle] = useState<SubtitleStyleValues>(
+    () => styleValues(DEFAULT_SYNTHESIS_EXECUTION_PREFERENCES.subtitleStyle),
+  );
+  const { fontName } = subtitleStyleValues;
+  const { setCustomPresets, setPresetNameInput, ...presets } = useSubtitlePresets(subtitleStyleValues);
+  const patchStyle = (patch: Partial<SubtitleStyleValues>) => setStyle(previous => ({ ...previous, ...patch }));
   const [fontAvailable, setFontAvailable] = useState(true);
-  const [customPresets, setCustomPresets] = useState<SubtitlePreset[]>([]);
-  const [presetNameInput, setPresetNameInput] = useState<string | null>(null);
   const [subPos, setSubPos] = useState({ ...DEFAULT_SUBTITLE_POSITION });
 
   const isInitialized = useRef(false);
@@ -88,7 +82,7 @@ export function useSubtitleStyle(
 
   const resolveVideoKey = (path: string | null) => path ?? "__unknown_video__";
   const setFontSize = (value: number) => {
-    setFontSizeState(value);
+    patchStyle({ fontSize: value });
     lastManualFontSizeVideoKey.current = resolveVideoKey(videoPath);
   };
 
@@ -118,41 +112,6 @@ export function useSubtitleStyle(
   const fontAvailabilityMessage = fontAvailable
     ? null
     : t("style.fontUnavailable", { fontName });
-
-  const subtitleStyleValues = useMemo<SubtitleStyleValues>(
-    () => ({
-      fontSize,
-      fontColor,
-      fontName,
-      isBold,
-      isItalic,
-      outlineSize,
-      shadowSize,
-      outlineColor,
-      bgEnabled,
-      bgColor,
-      bgOpacity,
-      bgPadding,
-      alignment,
-      multilineAlign,
-    }),
-    [
-      fontSize,
-      fontColor,
-      fontName,
-      isBold,
-      isItalic,
-      outlineSize,
-      shadowSize,
-      outlineColor,
-      bgEnabled,
-      bgColor,
-      bgOpacity,
-      bgPadding,
-      alignment,
-      multilineAlign,
-    ],
-  );
 
   useEffect(() => {
     outputSizeRef.current = outputSize;
@@ -184,20 +143,7 @@ export function useSubtitleStyle(
         setCustomPresets(subtitleStyle.customPresets);
         lastRecommendedVideoKey.current = null;
         lastManualFontSizeVideoKey.current = null;
-        setFontName(subtitleStyle.fontName);
-        setIsBold(subtitleStyle.isBold);
-        setIsItalic(subtitleStyle.isItalic);
-        setOutlineSize(subtitleStyle.outlineSize);
-        setShadowSize(subtitleStyle.shadowSize);
-        setOutlineColor(subtitleStyle.outlineColor);
-        setBgEnabled(subtitleStyle.bgEnabled);
-        setBgColor(subtitleStyle.bgColor);
-        setBgOpacity(subtitleStyle.bgOpacity);
-        setBgPadding(subtitleStyle.bgPadding);
-        setAlignment(subtitleStyle.alignment);
-        setMultilineAlign(subtitleStyle.multilineAlign);
-        setFontSizeState(recommendedFontSize);
-        setFontColor(subtitleStyle.fontColor);
+        setStyle({ ...styleValues(subtitleStyle), fontSize: recommendedFontSize });
         setSubPos(subtitleStyle.subPos);
       } catch (e) {
         console.error("Failed to restore subtitle styles", e);
@@ -209,7 +155,7 @@ export function useSubtitleStyle(
     return () => {
       cancelled = true;
     };
-  }, [isOpen, persistedPreferences]);
+  }, [isOpen, persistedPreferences, setCustomPresets, setPresetNameInput]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -241,10 +187,8 @@ export function useSubtitleStyle(
       if (cancelled) {
         return;
       }
-      setFontSizeState(computeDefaultSubtitleFontSize({
-        width: outputSize.w,
-        height: outputSize.h,
-      }));
+      const fontSize = computeDefaultSubtitleFontSize({ width: outputSize.w, height: outputSize.h });
+      setStyle(previous => ({ ...previous, fontSize }));
       lastRecommendedVideoKey.current = currentVideoKey;
     });
     return () => {
@@ -268,84 +212,29 @@ export function useSubtitleStyle(
     });
   }, [subtitleStyleValues]);
 
-  // --- Preset actions ---
-  const applyPreset = (preset: SubtitlePreset) => {
-    setFontName(preset.fontName);
-    setFontSize(preset.fontSize);
-    setFontColor(preset.fontColor);
-    setIsBold(preset.bold);
-    setIsItalic(preset.italic);
-    setOutlineSize(preset.outline);
-    setShadowSize(preset.shadow);
-    setOutlineColor(preset.outlineColor);
-    setBgEnabled(preset.bgEnabled);
-    setBgColor(preset.bgColor);
-    setBgOpacity(preset.bgOpacity);
-    setBgPadding(preset.bgPadding ?? 5);
-  };
-
-  const confirmSavePreset = () => {
-    if (!presetNameInput) return;
-    const trimmed = presetNameInput.trim();
-    if (!trimmed) return;
-    const allLabels = [...DEFAULT_PRESETS, ...customPresets].map(
-      (p) => p.label,
-    );
-    if (allLabels.includes(trimmed)) return;
-    const newPreset: SubtitlePreset = {
-      label: trimmed,
-      fontName: subtitleStyleValues.fontName,
-      fontSize: subtitleStyleValues.fontSize,
-      fontColor: subtitleStyleValues.fontColor,
-      bold: subtitleStyleValues.isBold,
-      italic: subtitleStyleValues.isItalic,
-      outline: subtitleStyleValues.outlineSize,
-      shadow: subtitleStyleValues.shadowSize,
-      outlineColor: subtitleStyleValues.outlineColor,
-      bgEnabled: subtitleStyleValues.bgEnabled,
-      bgColor: subtitleStyleValues.bgColor,
-      bgOpacity: subtitleStyleValues.bgOpacity,
-      bgPadding: subtitleStyleValues.bgPadding,
-    };
-    const updated = [...customPresets, newPreset];
-    setCustomPresets(updated);
-    updateStoredSynthesisExecutionPreferences({
-      subtitleStyle: { customPresets: updated },
-    });
-    setPresetNameInput(null);
-  };
-
-  const deletePreset = (label: string) => {
-    const updated = customPresets.filter((p) => p.label !== label);
-    setCustomPresets(updated);
-    updateStoredSynthesisExecutionPreferences({
-      subtitleStyle: { customPresets: updated },
-    });
-  };
-
   return {
     ...subtitleStyleValues,
     isFontAvailable: fontAvailable,
     setFontSize,
-    setFontColor,
-    setFontName,
-    setIsBold,
-    setIsItalic,
-    setOutlineSize,
-    setShadowSize,
-    setOutlineColor,
-    setBgEnabled,
-    setBgColor,
-    setBgOpacity,
-    setBgPadding,
-    setAlignment,
-    setMultilineAlign,
-    customPresets,
-    presetNameInput,
+    setFontColor: value => patchStyle({ fontColor: value }),
+    setFontName: value => patchStyle({ fontName: value }),
+    setIsBold: value => patchStyle({ isBold: value }),
+    setIsItalic: value => patchStyle({ isItalic: value }),
+    setOutlineSize: value => patchStyle({ outlineSize: value }),
+    setShadowSize: value => patchStyle({ shadowSize: value }),
+    setOutlineColor: value => patchStyle({ outlineColor: value }),
+    setBgEnabled: value => patchStyle({ bgEnabled: value }),
+    setBgColor: value => patchStyle({ bgColor: value }),
+    setBgOpacity: value => patchStyle({ bgOpacity: value }),
+    setBgPadding: value => patchStyle({ bgPadding: value }),
+    setAlignment: value => patchStyle({ alignment: value }),
+    setMultilineAlign: value => patchStyle({ multilineAlign: value }),
+    ...presets,
     setPresetNameInput,
-    confirmSavePreset,
-    applyPreset,
-    deletePreset,
+    applyPreset: (preset) => {
+      lastManualFontSizeVideoKey.current = resolveVideoKey(videoPath);
+      patchStyle(presetStyle(preset));
+    },
     subPos,
     setSubPos,
     resetSubPos: () => setSubPos({ ...DEFAULT_SUBTITLE_POSITION }),

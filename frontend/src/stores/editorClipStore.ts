@@ -1,6 +1,5 @@
 import { create } from "zustand";
-import type { EditorWorkspaceMode } from "../components/editor/EditorHeader";
-import type { MediaReference } from "../services/ui/mediaReference";
+import { mediaPathKey, type MediaReference } from "../services/ui/mediaReference";
 import {
   readWorkspaceStateValue,
   subscribeWorkspaceStateInitialized,
@@ -11,12 +10,14 @@ import {
   editorClipWorkspaceReducer,
   type EditorClipWorkspaceAction,
   type EditorClipWorkspaceState,
-} from "../hooks/editor/editorClipWorkspace";
+  type EditorWorkspaceMode,
+} from "./editorClipState";
 
 type ClipWorkspace = EditorClipWorkspaceState & { mode: EditorWorkspaceMode };
 type ClipSnapshot = Pick<ClipWorkspace, "candidates" | "activeClipId" | "lastExportTaskId" | "mode">;
 type ClipStore = {
   workspaces: Record<string, ClipWorkspace>;
+  adoptLegacyWorkspace: (video: MediaReference) => void;
   dispatch: (key: string, action: EditorClipWorkspaceAction) => void;
   setMode: (key: string, mode: EditorWorkspaceMode) => void;
 };
@@ -28,10 +29,8 @@ export const EMPTY_CLIP_WORKSPACE: ClipWorkspace = {
 
 export function getClipWorkspaceKey(video: MediaReference | null) {
   if (!video) return null;
-  const path = video.path.replace(/\\/g, "/");
-  // A local file can arrive through different tasks with different media IDs.
-  // Its Windows path remains the same workspace across those entry points.
-  return /^[a-z]:\//i.test(path) || path.startsWith("//") ? path.toLowerCase() : path;
+  const path = mediaPathKey(video.path);
+  return video.file_version ? `${path}#${video.file_version}` : video.size ? `${path}#size=${video.size}` : path;
 }
 
 function readWorkspaces(): Record<string, ClipWorkspace> {
@@ -55,7 +54,22 @@ function readWorkspaces(): Record<string, ClipWorkspace> {
 
 export const useEditorClipStore = create<ClipStore>((set) => ({
   workspaces: readWorkspaces(),
+  adoptLegacyWorkspace: (video) => set(state => {
+    const key = getClipWorkspaceKey(video)!;
+    const path = mediaPathKey(video.path);
+    if (key === path || state.workspaces[key]) return state;
+
+    // Older workspaces used the path alone. Move the entry once, so replacing
+    // the video later cannot bring the old timeline back under a new version.
+    const sizeKey = video.size ? `${path}#size=${video.size}` : null;
+    const previous = sizeKey && state.workspaces[sizeKey] ? sizeKey : path;
+    if (!state.workspaces[previous]) return state;
+    const workspaces = { ...state.workspaces, [key]: state.workspaces[previous] };
+    delete workspaces[previous];
+    return { workspaces };
+  }),
   dispatch: (key, action) => set(state => {
+    if (!state.workspaces[key] && action.type === "close-export") return state;
     const workspace = state.workspaces[key] ?? EMPTY_CLIP_WORKSPACE;
     return { workspaces: { ...state.workspaces, [key]: {
       ...workspace, ...editorClipWorkspaceReducer(workspace, action),

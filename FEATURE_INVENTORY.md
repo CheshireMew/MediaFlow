@@ -7,9 +7,9 @@
 | 能力 | 状态 | 正式入口 | 主要实现 |
 | --- | --- | --- | --- |
 | 桌面启动与后端运行时 | 已支持 | Electron 主进程与 `GET /health` | `frontend/electron/main.ts`、`frontend/electron/backend/backendProcess.ts`、`backend/runtime/backend_bootstrap.py` |
-| 视频与音频下载 | 已支持 | 下载器页面、`POST /api/v1/pipeline/run` | `frontend/src/pages/DownloaderPage.tsx`、`backend/services/downloader/` |
+| 视频与音频下载 | 已支持 | 下载器页面，文件保存在工作区，`POST /api/v1/pipeline/run` | `frontend/src/pages/DownloaderPage.tsx`、`backend/services/downloader/` |
 | 视频/音频转写 | 已支持 | 转写页、流水线 `transcribe` 步骤 | `frontend/src/pages/TranscriberPage.tsx`、`backend/application/pipeline_steps/transcribe.py` |
-| 内置 ASR 与 Faster-Whisper CLI | 已支持 | 设置页选择执行引擎 | `backend/services/asr/`、`backend/application/settings_service.py` |
+| 内置 ASR 与 Faster-Whisper CLI | 已支持 | 转写页选择引擎，设置页管理 CLI 路径和 CUDA 就绪检查 | `backend/services/asr/`、`backend/application/settings_service.py` |
 | 字幕翻译与术语表 | 已支持 | 翻译页、流水线 `translate` 步骤 | `frontend/src/pages/TranslatorPage.tsx`、`backend/application/pipeline_steps/translate.py`、`backend/api/v1/glossary.py` |
 | 字幕烧录、水印、裁剪与画面导出 | 已支持 | 编辑器中的视频导出对话框 | `frontend/src/components/dialogs/SynthesisDialog.tsx`（`VideoExportDialog`）、`backend/application/pipeline_steps/synthesize.py` |
 | 时间线编辑、波形与片段导出 | 已支持 | 编辑器页面 | `frontend/src/pages/EditorPage.tsx`、`backend/application/clip_export_service.py`、`backend/application/waveform_service.py` |

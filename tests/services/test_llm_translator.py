@@ -44,6 +44,35 @@ def validate_response(resp, segments, target_language):
     return TranslationResponseValidator().validate(resp, segments, target_language)
 
 
+def test_model_configuration_error_never_enters_content_repair():
+    from unittest.mock import Mock
+    from backend.services.translator.provider_errors import ProviderUnavailable
+    create = Mock(side_effect=ValueError("Model not found"))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    lines = [SubtitleSegment(id=i, start=i, end=i + 1, text="test") for i in range(10)]
+    with pytest.raises(ProviderUnavailable):
+        make_translator()._translate_with_correction(client, "unknown", "prompt", lines, "[]", "SimplifiedChinese")
+    create.assert_called_once()
+
+
+@pytest.mark.parametrize(("status", "count"), [(401, 1), (404, 1), (429, 3), (503, 3)])
+def test_provider_failure_has_one_budget_for_ten_lines(status, count, monkeypatch):
+    from unittest.mock import Mock
+    from backend.services.translator.provider_errors import ProviderUnavailable
+    monkeypatch.setattr("backend.services.translator.provider_errors.time.sleep", lambda _: None)
+    error = RuntimeError("private endpoint data")
+    error.status_code = status
+    wrapped = RuntimeError("instructor retries exhausted")
+    wrapped.failed_attempts = [SimpleNamespace(exception=error)]
+    create = Mock(side_effect=wrapped)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    segments = [SubtitleSegment(id=i, start=i, end=i + 0.8, text="probe") for i in range(10)]
+    with pytest.raises(ProviderUnavailable, match=f"HTTP {status}") as caught:
+        make_translator()._translate_with_correction(client, "model", "prompt", segments, "[]", "SimplifiedChinese")
+    assert "private endpoint data" not in str(caught.value)
+    assert create.call_count == count
+
+
 def test_translate_segments_empty():
     """Test translation with empty segments list."""
     llm_translator = make_translator()
@@ -148,7 +177,7 @@ def test_shared_structured_request_rejects_a_recovery_that_finishes_after_cancel
         cancelled.append(True)
         return TranslationResponse(segments=[])
 
-    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=Mock(side_effect=RuntimeError("failure")))))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=Mock(side_effect=RuntimeError("malformed structured response")))))
     parser = SimpleNamespace(recover_structured_response_from_exception=lambda *_: None,
                              request_raw_structured_response=recover)
     with pytest.raises(TaskCancelRequested):

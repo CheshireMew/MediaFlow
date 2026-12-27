@@ -19,6 +19,7 @@ export interface TaskExecutionSubmission extends TaskSubmissionReceipt {
 }
 
 export interface ExecutionOutcome {
+  request?: TaskRequestParams;
   execution_mode: "task_submission";
   result: null;
   submission: TaskExecutionSubmission;
@@ -160,21 +161,16 @@ export function createTaskFromExecutionOutcome(args: {
   created_at?: number;
 }): Task {
   const { outcome, ...taskArgs } = args;
-  const submission = getRequiredExecutionSubmission(outcome);
+  const submission = outcome.submission;
   return createTaskFromSubmissionReceipt({
     ...taskArgs,
+    request_params: outcome.request ?? taskArgs.request_params,
     receipt: submission,
   });
 }
 
-export function getRequiredExecutionSubmission(
-  value: ExecutionOutcome,
-): TaskExecutionSubmission {
+export function getExecutionSubmission(value: ExecutionOutcome): TaskExecutionSubmission {
   return value.submission;
 }
 
-export function getExecutionSubmission(
-  value: ExecutionOutcome,
-): TaskExecutionSubmission {
-  return getRequiredExecutionSubmission(value);
-}
+export { getExecutionSubmission as getRequiredExecutionSubmission };

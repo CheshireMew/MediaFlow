@@ -29,7 +29,10 @@ export function ToastContainer() {
     const timers = timersRef.current;
     const cleanup = toast.subscribe(({ message, type, duration = 3000 }) => {
       const id = nextToastId++;
-      setToasts(prev => [...prev, { id, message, type }]);
+      setToasts(prev => [
+        ...prev.filter(item => item.message !== message || item.type !== type),
+        { id, message, type },
+      ]);
 
       const timer = window.setTimeout(() => {
         setToasts(prev => prev.filter(t => t.id !== id));
@@ -47,6 +50,7 @@ export function ToastContainer() {
 
   useEffect(() => {
     const failureKeys: Record<PersistenceFailureScope, string> = {
+      'workspace-capacity': 'persistence.workspaceCapacity',
       'workspace-read': 'persistence.workspaceReadFailed',
       'workspace-write': 'persistence.workspaceWriteFailed',
       'preferences-write': 'persistence.preferencesWriteFailed',
@@ -77,39 +81,18 @@ export function ToastContainer() {
     }
   };
 
-  const getColorClass = (type: string) => {
-    switch (type) {
-        case 'success': return 'bg-emerald-600 text-white';
-        case 'error': return 'bg-rose-600 text-white';
-        case 'warning': return 'bg-amber-300 text-slate-950';
-        default: return 'bg-slate-700 text-white';
-    }
-  };
-
+  if (!toasts.length) return null;
+  const current = toasts.find(item => item.type === "error") ?? toasts[toasts.length - 1];
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
-      {toasts.map(toastItem => (
-        <div 
-          key={toastItem.id}
-          role={toastItem.type === 'error' ? 'alert' : 'status'}
-          className={`
-            pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg 
-            w-[min(400px,calc(100vw-32px))] animate-in slide-in-from-right-full fade-in duration-200
-            ${getColorClass(toastItem.type)}
-          `}
-        >
-          <div className="shrink-0" aria-hidden="true">{getIcon(toastItem.type)}</div>
-          <p className="min-w-0 flex-1 break-words text-sm font-medium">{toastItem.message}</p>
-          <button 
-            type="button"
-            aria-label={t('close')}
-            onClick={() => removeToast(toastItem.id)}
-            className="shrink-0 opacity-70 hover:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      ))}
+    <div className="app-notice" data-tone={current.type} role={current.type === "error" ? "alert" : "status"}>
+      <span className="shrink-0" aria-hidden="true">{getIcon(current.type)}</span>
+      <p className="min-w-0 flex-1 overflow-y-auto max-h-full [overflow-wrap:anywhere] text-[13px] leading-4" title={current.message}>
+        {current.message}
+      </p>
+      <button type="button" aria-label={t("close")} onClick={() => removeToast(current.id)}
+        className="grid size-7 shrink-0 place-items-center rounded-lg hover:bg-white/10">
+        <X size={16} />
+      </button>
     </div>
   );
 }

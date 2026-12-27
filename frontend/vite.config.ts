@@ -1,21 +1,9 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-
-function parseOptionalPort(value: string | undefined) {
-  if (!value?.trim()) {
-    return undefined;
-  }
-
-  const port = Number(value);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid MEDIAFLOW_RENDERER_DEV_PORT: ${value}`);
-  }
-
-  return port;
-}
+import { parseOptionalPort } from "./electron/backend/ports";
 
 const devServerHost = process.env.MEDIAFLOW_RENDERER_DEV_HOST?.trim() || "127.0.0.1";
-const devServerPort = parseOptionalPort(process.env.MEDIAFLOW_RENDERER_DEV_PORT);
+const devServerPort = parseOptionalPort(process.env.MEDIAFLOW_RENDERER_DEV_PORT, "MEDIAFLOW_RENDERER_DEV_PORT") ?? undefined;
 
 export default defineConfig({
   plugins: [react()],

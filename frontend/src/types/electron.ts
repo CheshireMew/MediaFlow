@@ -4,6 +4,7 @@
  */
 export interface ElectronFile extends File {
   path?: string;
+  file_version?: string;
   __mediaflow_source?:
     | "file-selection"
     | "file-drop"

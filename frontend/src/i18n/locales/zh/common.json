@@ -1,4 +1,5 @@
 {
+  "moreActions": "更多操作",
   "save": "保存",
   "cancel": "取消",
   "confirm": "确认",
@@ -31,9 +32,39 @@
   "executionMode": { "taskSubmission": "队列任务" },
   "persistence": {
     "workspaceReadFailed": "无法读取已保存的工作区，MediaFlow 已使用当前可用的备用状态启动。",
+    "workspaceCapacity": "工作区内容过大，自动保存已停止。请先导出字幕，再清空不再需要的文稿。",
     "workspaceWriteFailed": "工作区修改暂未保存，请在关闭应用前检查磁盘访问。",
     "preferencesWriteFailed": "偏好设置暂未保存，请在关闭应用前检查后端连接。",
     "recovered": "保存功能已恢复，最新状态已写入。"
+  },
+  "mediaErrors": {
+    "python_incompatible": "下载组件与当前 Python 不兼容，请更新下载组件。",
+    "cookie_read_failed": "读取登录信息失败，请重新登录。",
+    "rate_limited": "平台暂时限制访问，请稍后重试。",
+    "bot_check": "平台要求人机验证，请在浏览器中完成。",
+    "youtube_runtime": "YouTube 解析组件不可用，请检查下载工具。",
+    "youtube_playback": "YouTube 播放验证失败，请更新下载工具。",
+    "proxy": "无法连接代理，请检查代理设置。",
+    "access_denied": "平台拒绝访问，请检查链接和访问权限。",
+    "twitter_guest_token": "X 访客访问失败，请稍后重试。",
+    "auth_required": "请先在来源网站登录。",
+    "network": "网络连接失败，请检查连接后重试。",
+    "region_blocked": "受地区或版权限制，无法下载。",
+    "unsupported_url": "不支持此链接，请检查媒体地址。",
+    "content_unavailable": "内容不可用或已被移除。",
+    "no_formats": "找不到可下载的格式，请尝试其他清晰度。",
+    "extractor_outdated": "解析规则可能过期，请更新下载工具。",
+    "no_info": "未读取到媒体信息，请检查链接。",
+    "unknown": "媒体解析失败，请检查链接或更新下载工具。",
+    "download_changed": "原下载文件已改变，请重新下载。",
+    "task_output_conflict": "目标文件是源文件或已被其他任务占用，请换一个文件名。"
+  },
+  "taskNames": {
+    "exportClips": "导出片段",
+    "exportVideo": "导出视频",
+    "unknownMedia": "未命名媒体",
+    "translation": "翻译",
+    "synthesis": "视频合成"
   },
   "startup": {
     "status": {

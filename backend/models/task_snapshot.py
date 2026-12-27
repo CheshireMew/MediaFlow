@@ -14,7 +14,16 @@ class TaskSnapshot:
 
     @classmethod
     def from_task(cls, task: Task) -> "TaskSnapshot":
-        return cls(MappingProxyType(deepcopy(task.model_dump(mode="python"))))
+        return cls(MappingProxyType(task.model_dump(mode="python")))
+
+    @classmethod
+    def history_summary(cls, task: Task) -> "TaskSnapshot":
+        large_fields = {"request_params", "result", "execution_spec", "checkpoint"}
+        data = task.model_dump(mode="python", exclude=large_fields)
+        data.update(dict.fromkeys(large_fields))
+        data["can_retry"] = bool(task.status == "failed" and task.type == "pipeline"
+                                 and (task.request_params or {}).get("steps"))
+        return cls(MappingProxyType(data))
 
     def __getattr__(self, name: str) -> Any:
         try:
@@ -30,7 +39,7 @@ class TaskSnapshot:
 
 
 class TaskSnapshotMapping(Mapping[str, TaskSnapshot]):
-    def __init__(self, records: Mapping[str, Task], read: Callable[[str], TaskSnapshot | None]):
+    def __init__(self, records: Mapping[str, Task | TaskSnapshot], read: Callable[[str], TaskSnapshot | None]):
         self._records = records
         self._read = read
 

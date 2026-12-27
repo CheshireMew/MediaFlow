@@ -78,6 +78,8 @@ async def test_app_runtime_reaches_ready_boundary_only_after_task_runtime_is_war
 
     assert registered_count == 17
     task_manager.warm_start_async.assert_awaited_once()
+    assert prewarm_calls == []
+    await runtime._prewarm
     assert prewarm_calls == ["prewarm"]
 
 

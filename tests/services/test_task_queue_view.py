@@ -148,6 +148,7 @@ def test_serialize_pipeline_primary_operation_comes_from_first_step():
                 "path": "E:/media/input.wav",
                 "name": "input.wav",
                 "size": None,
+                "file_version": None,
                 "type": None,
                 "media_id": None,
                 "media_kind": "audio",

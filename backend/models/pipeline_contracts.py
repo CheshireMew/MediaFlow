@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, HttpUrl, RootModel
+from pydantic import BaseModel, Field, HttpUrl, RootModel, model_validator
 
 from backend.contracts import pipeline_step_param_model_names
 from backend.models.editor_contracts import ClipExportRequest
@@ -15,19 +15,30 @@ from backend.models.synthesis_contracts import SynthesisInputs
 
 class DownloadParams(BaseModel):
     url: HttpUrl
-    format: str = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/mp4"
+    format: str = Field(default="bestvideo[ext=mp4]+bestaudio[ext=m4a]/mp4", json_schema_extra={"deprecated": True})
     proxy: str | None = None
-    output_dir: str | None = None
+    output_dir: str | None = Field(default=None, json_schema_extra={"deprecated": True})
     playlist_title: str | None = None
     playlist_items: str | None = None
     download_subs: bool = False
     resolution: str = "best"
     cookie_file: str | None = None
-    output_filename: str | None = None
+    output_filename: str | None = Field(default=None, json_schema_extra={"deprecated": True})
     filename: str | None = None
     codec: str = "best"
     media_kind: Literal["video", "audio"] = "video"
     suggested_filename: str | None = None
+
+    def validate_submission(self):
+        if self.output_dir or self.output_filename or self.format != type(self).model_fields["format"].default:
+            raise ValueError("Downloads use the workspace. Use filename, resolution and codec instead of legacy overrides.")
+
+    @model_validator(mode="after")
+    def normalize_audio(self):
+        if self.resolution == "audio" or self.media_kind == "audio":
+            self.media_kind = self.resolution = "audio"
+            self.download_subs = False
+        return self
 
 
 class TranscribeParams(TranscriptionOptions):
@@ -39,6 +50,8 @@ class TranslateParams(TranslationOptions):
 
 
 class SynthesizeParams(SynthesisInputs):
+    subtitle_snapshot: str | None = None
+    overwrite_version: str | None = None
     video_ref: MediaReference | None = None
 
 
@@ -120,3 +133,10 @@ class PipelineRequest(BaseModel):
     pipeline_id: str = "default_ingest_flow"
     task_name: str | None = None
     steps: list[PipelineStepRequest] = Field(min_length=1)
+
+    def validate_unique_steps(self):
+        """Legacy task details remain readable. Only executable requests require unique steps."""
+        names = [step.step_name for step in self.steps]
+        if len(names) != len(set(names)):
+            raise ValueError("Each pipeline step can run only once per task")
+        return self

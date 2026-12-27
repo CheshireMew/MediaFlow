@@ -19,12 +19,12 @@ class KuaishouPlatform(BasePlatform):
         return "kuaishou.com" in url or "chenzhongtech.com" in url or "kwai.com" in url or "gifshow.com" in url
 
     async def analyze(self, url: str) -> AnalyzeResult:
-        logger.info(f"[Kuaishou] Step 1: Analyzing URL: {url}")
+        logger.info("[Kuaishou] Step 1: Analyzing URL")
 
         # Extract ID first if possible
         video_id = self._extract_id(url)
         if video_id:
-            logger.info(f"[Kuaishou] Step 2: Extracted ID: {video_id}")
+            logger.info("[Kuaishou] Step 2: Extracted ID")
         else:
             logger.info(f"[Kuaishou] Step 2: Could not extract ID from URL")
 
@@ -94,9 +94,9 @@ class KuaishouPlatform(BasePlatform):
         logger.info(f"[Kuaishou] Step 6: Processing Sniff Result")
         if isinstance(sniff_result, dict) and sniff_result.get("url"):
             direct_url = sniff_result.get("url")
-            logger.success(f"[Kuaishou] URL Found: {direct_url[:30]}...")
+            logger.success("[Kuaishou] URL Found")
         elif isinstance(sniff_result, Exception):
-            logger.error(f"[Kuaishou] Sniff Error: {sniff_result}")
+            logger.error(f"[Kuaishou] Sniff Error: {type(sniff_result).__name__}")
 
         if not direct_url:
             raise Exception("Failed to sniff video URL from Kuaishou.")
@@ -104,12 +104,12 @@ class KuaishouPlatform(BasePlatform):
         # Process Title Result
         logger.info(f"[Kuaishou] Step 7: Processing Title Info")
         if isinstance(page_info, dict):
-            logger.info(f"[Kuaishou] Page Info Debug: {page_info.get('debug', 'No Debug Info')}")
+            logger.info("[Kuaishou] Page Info Debug")
 
             extracted_title = page_info.get("title")
             if extracted_title and len(extracted_title) > 1:
                 title = extracted_title
-                logger.success(f"[Kuaishou] Title Extracted: {title}")
+                logger.success("[Kuaishou] Title Extracted")
 
         # Final Cleanup
         logger.info(f"[Kuaishou] Step 8: Finalizing")

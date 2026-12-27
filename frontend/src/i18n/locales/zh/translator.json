@@ -59,6 +59,7 @@
     "subtitleFallback": "字幕"
   },
   "feedback": {
+    "replaceDraft": "重新处理将替换当前手动修改的译文。要继续吗？",
     "exportSuccess": "译文字幕已保存到 {{path}}",
     "exportFailed": "译文字幕保存失败",
     "subtitleFileFilter": "字幕文件",

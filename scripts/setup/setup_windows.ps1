@@ -95,6 +95,10 @@ Invoke-Step "Installing Python dependencies" {
     Invoke-NativeCommand $venvPython @('-m', 'pip', 'install', '-e', '.[dev]')
 }
 
+Invoke-Step "Installing Chromium for media analysis" {
+    Invoke-NativeCommand $venvPython @((Join-Path $root 'run.py'), '--install-browser')
+}
+
 Invoke-Step "Checking Node.js and npm" {
     $node = Get-Command node -ErrorAction SilentlyContinue
     $npm = Get-Command npm -ErrorAction SilentlyContinue

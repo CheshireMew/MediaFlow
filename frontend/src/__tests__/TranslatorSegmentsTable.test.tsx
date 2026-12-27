@@ -1,4 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
+import { flushPersistenceForShutdown } from "../services/persistence/shutdownPersistence";
+import { initializeWorkspaceState, resetWorkspaceStateForTests, readWorkspaceStateValue } from "../services/persistence/workspaceState";
+import { useTranslatorStore } from "../stores/translatorStore";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SegmentsTable } from "../components/translator/SegmentsTable";
 import { installElectronMock } from "./testUtils/electronMock";
@@ -68,6 +71,35 @@ describe("Translator SegmentsTable", () => {
 
     expect(screen.getAllByRole("textbox").length).toBeLessThan(100);
     expect(screen.queryByDisplayValue("target-4999")).not.toBeInTheDocument();
+  });
+
+  test("immediate close persists a focused draft before its timer and reopens it", async () => {
+    let persisted = "";
+    installElectronMock({
+      readWorkspaceState: vi.fn(async () => persisted),
+      writeWorkspaceState: vi.fn(async (content: string) => {
+        const delta = JSON.parse(content);
+        const state = JSON.parse(persisted || "{}");
+        for (const op of delta.operations) state[op.path[0]] = op.value;
+        persisted = JSON.stringify(state);
+        return true;
+      }),
+    });
+    resetWorkspaceStateForTests();
+    await initializeWorkspaceState();
+    const sourceSegments = [{ id: "1", start: 0, end: 1, text: "A" }];
+    const targetSegments = [{ ...sourceSegments[0], text: "初稿" }];
+    useTranslatorStore.setState({ sourceSegments, targetSegments });
+    render(<SegmentsTable sourceSegments={sourceSegments} targetSegments={targetSegments}
+      onUpdateTarget={useTranslatorStore.getState().updateTargetSegment} onFileSelect={() => {}} />);
+    const field = screen.getByDisplayValue("初稿");
+    field.focus();
+    fireEvent.change(field, { target: { value: "最后一笔" } });
+    expect(await flushPersistenceForShutdown()).toBe(true);
+    resetWorkspaceStateForTests();
+    await initializeWorkspaceState();
+    expect(useTranslatorStore.getState().targetSegments[0]?.text).toBe("最后一笔");
+    expect(readWorkspaceStateValue("translator-storage")).toMatchObject({ targetSegments: [{ text: "最后一笔" }] });
   });
 
   test("keeps typing local until the edit is committed", () => {

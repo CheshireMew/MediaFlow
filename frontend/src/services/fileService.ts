@@ -47,6 +47,10 @@ export const fileService = {
     );
   },
 
+  async inspectMedia(path: string, confirmReplace = false) {
+    return await requireDesktopApiMethod("inspectMedia", "Media inspection is unavailable.")(path, confirmReplace);
+  },
+
   async getFileSize(path: string) {
     return await requireDesktopApiMethod(
       "getFileSize",

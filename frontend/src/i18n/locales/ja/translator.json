@@ -59,6 +59,7 @@
     "subtitleFallback": "字幕"
   },
   "feedback": {
+    "replaceDraft": "手動で編集した訳文を新しい結果で上書きしますか？",
     "exportSuccess": "翻訳字幕を {{path}} に保存しました",
     "exportFailed": "翻訳字幕を保存できませんでした",
     "subtitleFileFilter": "字幕ファイル",

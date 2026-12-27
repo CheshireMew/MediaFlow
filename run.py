@@ -44,6 +44,12 @@ def main():
 
     configure_console_logging()
 
+    if sys.argv[1:2] == ["--install-browser"]:
+        settings.prepare_runtime_environment()
+        from playwright.__main__ import main as install_browser
+        sys.argv = ["playwright", "install", "--only-shell", "chromium", *sys.argv[2:]]
+        return install_browser()
+
     # Critical: Force ProactorEventLoop on Windows BEFORE uvicorn starts
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -72,4 +78,6 @@ def main():
         raise
 
 if __name__ == "__main__":
+    from multiprocessing import freeze_support
+    freeze_support()
     main()

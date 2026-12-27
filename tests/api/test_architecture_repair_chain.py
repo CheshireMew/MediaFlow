@@ -109,9 +109,11 @@ def test_queued_export_uses_submission_snapshot_and_preserves_previous_result(is
     container.override(Services.VIDEO_SYNTHESIS, SimpleNamespace(synthesize=encode))
     def media(path):
         return {"path": str(path), "name": path.name}
+    from backend.services.task_assets import media_version
+    alias.write_text("existing file", encoding="utf-8")
     def submit(crf):
         return client.post("/api/v1/pipeline/run", json={"pipeline_id": "snapshot-test", "steps": [{"step_name": "synthesize", "params": {
-            "video_ref": media(video), "srt_ref": media(subtitle), "watermark_ref": media(watermark), "output_ref": media(alias), "options": {"crf": crf}}}]})
+            "video_ref": media(video), "srt_ref": media(subtitle), "watermark_ref": media(watermark), "output_ref": media(alias), "overwrite_version": media_version(alias), "options": {"crf": crf}}}]})
     try:
         first = submit(18)
         assert first.status_code == 200, first.text
@@ -183,6 +185,7 @@ def test_translation_failure_stops_automatic_synthesis(isolated_api_client, monk
         if task["status"] == "failed":
             break
         time.sleep(.02)
-    assert task["status"] == "failed" and "1/1 segments failed" in task["error"]
+    assert task["status"] == "failed" and "Translation service call failed" in task["error"]
+    provider_client.chat.completions.create.assert_called_once()
     synthesize.assert_not_called()
     assert task["result"] is None

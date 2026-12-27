@@ -49,6 +49,7 @@ describe("workspaceState", () => {
       expect.stringContaining('"editor-storage"'),
       expect.any(String),
       expect.any(Number),
+      "editor-storage",
     );
     expect(localStorage.getItem("mediaflow:workspace-state:v1")).toBeNull();
   });
@@ -94,6 +95,28 @@ describe("workspaceState", () => {
     });
   });
 
+  it("checks the document again when the preferences save finishes last", async () => {
+    const api = installElectronMock();
+    await initializeWorkspaceState();
+    const prefs = await import("../services/persistence/uiStateSettings");
+    const { settingsService } = await import("../services/domain/settingsService");
+    const { flushPersistenceForShutdown } = await import("../services/persistence/shutdownPersistence");
+    let release!: () => void;
+    const save = vi.spyOn(settingsService, "patchUiState").mockImplementation(() =>
+      new Promise(resolve => { release = () => resolve(null as never); }));
+    prefs.initializeUiStateSettings({ ui_state: {} } as never);
+    prefs.writeUiStateValue("demo", 1);
+    writeWorkspaceStateValue("editor-storage", { edit: 1 });
+    const closing = flushPersistenceForShutdown();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    writeWorkspaceStateValue("editor-storage", { edit: 2 });
+    release();
+    expect(await closing).toBe(true);
+    expect(vi.mocked(api.writeWorkspaceState).mock.calls.at(-1)?.[0]).toContain('"value":2');
+    save.mockRestore();
+    prefs.resetUiStateSettingsForTests();
+  });
+
   it("serializes a close flush behind an older asynchronous write", async () => {
     let releaseFirstWrite: (written: boolean) => void = () => undefined;
     const firstWrite = new Promise<boolean>((resolve) => {
@@ -115,7 +138,7 @@ describe("workspaceState", () => {
     await expect(closeFlush).resolves.toBe(true);
     expect(electronApi.writeWorkspaceState).toHaveBeenCalledTimes(2);
     const finalWrite = vi.mocked(electronApi.writeWorkspaceState).mock.calls.at(-1);
-    expect(finalWrite?.slice(1)).toEqual([expect.any(String), expect.any(Number)]);
+    expect(finalWrite?.slice(1)).toEqual([expect.any(String), expect.any(Number), "editor-storage"]);
     expect(JSON.parse(finalWrite?.[0] ?? "{}")).toEqual({
       format: "mediaflow-workspace-patch-v1",
       operations: [{

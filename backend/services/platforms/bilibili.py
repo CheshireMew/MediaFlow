@@ -34,13 +34,13 @@ class BilibiliPlatform(BasePlatform):
                 data = resp.json()
 
             if data["code"] != 0:
-                logger.warning(f"Bilibili API Error: {data['message']}")
+                logger.warning("Bilibili API Error")
                 return None
 
             return self._parse_api_response(url, data)
 
         except Exception as e:
-            logger.error(f"Bilibili Platform Analysis Failed: {e}")
+            logger.error(f"Bilibili Platform Analysis Failed: {type(e).__name__}")
             return None
 
     def _parse_api_response(self, url: str, data: dict) -> Optional[AnalyzeResult]:

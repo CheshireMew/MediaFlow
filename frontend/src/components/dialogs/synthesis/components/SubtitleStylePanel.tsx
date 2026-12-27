@@ -155,17 +155,16 @@ export const SubtitleStylePanel: React.FC<Props> = ({ style, enabled, available 
                 {/* Size + Color */}
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">{t('style.sizePx')}</label>
+                        <label className="text-xs font-medium text-slate-400 uppercase tracking-wider" title={t('style.sizeHint')}>{t('style.sizePx')}</label>
                         <input 
                             type="number" 
                             aria-label={t('style.sizePx')}
+                            aria-description={t('style.sizeHint')}
+                            title={t('style.sizeHint')}
                             value={fontSize} 
                             onChange={e => setFontSize(Number(e.target.value))}
                             className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500/50 transition-all font-mono"
                         />
-                        <p className="text-xs leading-relaxed text-slate-400">
-                            {t('style.sizeHint')}
-                        </p>
                     </div>
                     <div className="space-y-1.5">
                         <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">{t('style.color')}</label>

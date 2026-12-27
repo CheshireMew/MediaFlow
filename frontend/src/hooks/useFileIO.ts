@@ -43,10 +43,11 @@ export const useFileIO = () => {
     }
 
     try {
-      const { subtitleRef } = resolveNavigationMediaPayload(payload);
+      const { subtitleRef, videoRef } = resolveNavigationMediaPayload(payload);
 
       if (subtitleRef) {
-        void handleFileUpload(subtitleRef);
+        void handleFileUpload(videoRef ? { ...subtitleRef, source_path: videoRef.path } : subtitleRef,
+          payload.subtitle_segments, payload.task_id);
         return true;
       }
     } catch (error) {

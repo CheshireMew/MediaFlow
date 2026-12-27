@@ -78,3 +78,21 @@ def test_llm_payload_logging_requires_explicit_detailed_mode(
     assert "request payload:" in output
     assert "response payload:" in output
     assert secret in output
+
+
+def test_terms_and_rejected_payloads_stay_out_of_debug_logs(tmp_path):
+    from backend.models.subtitle_contracts import SubtitleSegment
+    from backend.services.translator.glossary_service import GlossaryService
+    from backend.services.translator.translation_response_parser import TranslationResponseParser
+
+    messages = []
+    sink = logger.add(messages.append, level="DEBUG", format="{message}")
+    try:
+        GlossaryService(tmp_path / "terms.json").add_term("private-source", "private-target")
+        assert TranslationResponseParser().parse_structured_response_payload(
+            '{"start":"private-subtitle"}', SubtitleSegment, "translation") is None
+    finally:
+        logger.remove(sink)
+    diagnostic = "".join(messages)
+    assert "Added glossary term" in diagnostic and "ValidationError" in diagnostic
+    assert "private-" not in diagnostic

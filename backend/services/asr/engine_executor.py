@@ -52,6 +52,19 @@ class ASREngineExecutor:
                     continue
                 raise
 
+    def execute_builtin_with_device_fallback(self, **kwargs):
+        try:
+            return self.transcribe_builtin(**kwargs)
+        except RuntimeError as error:
+            if kwargs["device"] != "cuda" or not self.is_cuda_unavailable_error(error):
+                raise
+            logger.warning("Built-in CUDA runtime unavailable, retrying on CPU: {}", error)
+            self._model_manager.clear_loaded_model()
+            progress_callback = kwargs.get("progress_callback")
+            if progress_callback:
+                progress_callback(8, "asr_cuda_cpu_fallback", {"device": "cpu"})
+            return self.transcribe_builtin(**{**kwargs, "device": "cpu"})
+
     def transcribe_builtin(
         self,
         *,

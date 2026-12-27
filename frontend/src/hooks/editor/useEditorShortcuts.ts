@@ -6,6 +6,7 @@ import {
 } from "../../utils/keyboardShortcuts";
 
 interface EditorShortcutsProps {
+  mode?: "clips" | "subtitles";
   videoRef: React.RefObject<HTMLVideoElement | null>;
   selectedIds: string[];
   activeSegmentId: string | null;
@@ -20,6 +21,7 @@ interface EditorShortcutsProps {
 }
 
 export function useEditorShortcuts({
+  mode = "subtitles",
   videoRef,
   selectedIds,
   activeSegmentId,
@@ -42,6 +44,13 @@ export function useEditorShortcuts({
       const isEditableTarget = hasEditableKeyboardTarget(e);
       const key = e.key.toLowerCase();
 
+      if (mode === "clips") {
+        if ((e.ctrlKey || e.metaKey) && key === "o" && !e.shiftKey && onOpenMedia) {
+          e.preventDefault();
+          if (!e.repeat) onOpenMedia();
+        }
+        return;
+      }
       if (e.ctrlKey || e.metaKey) {
         // Ctrl+S: Save
         if (key === "s") {
@@ -108,6 +117,7 @@ export function useEditorShortcuts({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    mode,
     selectedIds,
     activeSegmentId,
     undo,

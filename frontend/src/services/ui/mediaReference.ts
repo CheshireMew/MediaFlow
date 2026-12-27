@@ -10,6 +10,7 @@ const AUDIO_EXTENSIONS = new Set(getMediaExtensionsWithDot("audio"));
 type MediaReferenceDefaults = {
   name?: string | null;
   size?: number | null;
+  file_version?: string | null;
   type?: string | null;
   media_id?: string;
   media_kind?: string | null;
@@ -44,6 +45,7 @@ function createMediaReference(params: {
   path: string;
   name?: string | null;
   size?: number | null;
+  file_version?: string | null;
   type?: string | null;
   media_id?: string;
   media_kind?: string | null;
@@ -56,6 +58,7 @@ function createMediaReference(params: {
     path,
     name: name?.trim() || getBasenameFromPath(path, "media"),
   };
+  if (params.file_version) reference.file_version = params.file_version;
   if (size !== undefined) reference.size = size;
   if (type !== undefined) reference.type = type;
   if (media_id !== undefined) reference.media_id = media_id;
@@ -82,6 +85,7 @@ export function normalizeMediaReference(
   return createMediaReference({
     path,
     name: typeof value.name === "string" ? value.name : defaults.name,
+    file_version: typeof value.file_version === "string" ? value.file_version : defaults.file_version,
     size: typeof value.size === "number" ? value.size : defaults.size,
     type: typeof value.type === "string" ? value.type : defaults.type,
     media_id: typeof value.media_id === "string" ? value.media_id : defaults.media_id,
@@ -113,6 +117,7 @@ export function mediaReferenceFromElectronFile(
   return createMediaReference({
     path: file.path,
     name: file.name,
+    file_version: file.file_version,
     size: typeof file.size === "number" ? file.size : undefined,
     type: file.type,
     origin: "file-selection",
@@ -134,8 +139,36 @@ export function toElectronFile(reference: MediaReference): ElectronFile {
     name: reference.name,
     path: reference.path,
     size: reference.size ?? 0,
+    ...(reference.file_version && { file_version: reference.file_version }),
     type,
   } as ElectronFile;
+}
+
+export function mediaPathKey(path: string) {
+  const value = path.replaceAll("\\", "/");
+  return /^[a-z]:\//i.test(value) || value.startsWith("//") ? value.toLowerCase() : value;
+}
+
+export function sameMediaPath(a?: string | null, b?: string | null) {
+  return !!a && !!b && mediaPathKey(a) === mediaPathKey(b);
+}
+
+export function matchesRecordedMedia(
+  current: MediaReference | null,
+  recorded: MediaReference | null,
+  recordedAtMs?: number,
+) {
+  if (!current || !recorded || !sameMediaPath(current.path, recorded.path)) return false;
+  if (recorded.file_version) return current.file_version === recorded.file_version;
+  if (!current.file_version) return !current.size || !recorded.size || current.size === recorded.size;
+
+  // Older snapshots recorded the size only. For task history the file must
+  // also predate submission. Never apply this fallback to a version mismatch.
+  if (!recorded.size || current.size !== recorded.size) return false;
+  if (recordedAtMs === undefined) return true;
+  const match = /^(\d+):(\d+)$/.exec(current.file_version);
+  return !!match && Number(match[1]) === recorded.size && Number.isSafeInteger(recordedAtMs)
+    && BigInt(match[2]) / 1_000_000n <= BigInt(recordedAtMs);
 }
 
 export function resolveMediaReferencePath(
@@ -155,6 +188,7 @@ export function resolveMediaReferenceKind(
   }
 
   const lowerPath = reference.path.toLowerCase();
+  if (lowerPath.endsWith(".webm") && reference.type?.toLowerCase() === "audio/webm") return "audio";
   if ([...VIDEO_EXTENSIONS].some((extension) => lowerPath.endsWith(extension))) {
     return "video";
   }

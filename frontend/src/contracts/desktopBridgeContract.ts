@@ -38,12 +38,15 @@ export interface ElectronAPI {
   fetchCookies: (targetUrl: string) => Promise<unknown>;
   getPathForFile: (file: File) => string;
   writeFile: (filePath: string, content: string) => Promise<boolean>;
+  inspectMedia?: (filePath: string, confirmReplace?: boolean) =>
+    Promise<{ size: number; file_version: string; declined?: boolean } | null>;
   getFileSize: (filePath: string) => Promise<number>;
   readWorkspaceState: (sessionId: string) => Promise<string | null>;
   writeWorkspaceState: (
     content: string,
     sessionId: string,
     revision: number,
+    partition?: string,
   ) => Promise<boolean>;
   getDesktopRuntimeInfo: () => Promise<DesktopRuntimeInfo>;
   minimize: () => void;

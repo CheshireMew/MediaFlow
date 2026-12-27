@@ -59,6 +59,7 @@ def main() -> None:
     environment.update(
         {
             "PORT": str(port),
+            "MEDIAFLOW_DESKTOP_CONTROL": "1",
             "MEDIAFLOW_RUNTIME_DIR": str(runtime_root),
             "MEDIAFLOW_RUNTIME_MAX_MANAGED_BYTES": str(4 * 1024 * 1024 * 1024),
             "MEDIAFLOW_RUNTIME_MIN_FREE_BYTES": str(512 * 1024 * 1024),
@@ -68,6 +69,7 @@ def main() -> None:
         [str(executable)],
         cwd=runtime_root.parent,
         env=environment,
+        stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -80,16 +82,19 @@ def main() -> None:
         ready = True
         print(f"Production backend ready: {payload}")
     finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
-        output = process.stdout.read() if process.stdout else ""
-        if output and (not ready or process.returncode not in {0, 1}):
-            print(output[-8000:], file=sys.stderr)
+        try:
+            output, _ = process.communicate('{"version":1,"command":"shutdown"}\n', timeout=90)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate(timeout=10)
+            raise RuntimeError("Production backend shutdown timed out")
+        if not ready or process.returncode != 0:
+            if output:
+                print(output[-8000:], file=sys.stderr)
+            if ready:
+                raise RuntimeError(f"Production backend shutdown failed ({process.returncode})")
+    (executable.parent / "verified-build.json").write_text(
+        json.dumps({"revision": os.environ.get("GITHUB_SHA", "local")}), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,10 @@ class WebSocketNotifier:
         self._stream_id = uuid4().hex
         self._sequence = 0
 
+    @property
+    def stream_id(self) -> str:
+        return self._stream_id
+
     def _envelope(self, message: dict) -> dict:
         self._sequence += 1
         return {

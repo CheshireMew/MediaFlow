@@ -10,6 +10,7 @@ vi.mock("react-i18next", () => ({
 }));
 import { resolveNavigationMediaPayload } from "../services/ui/navigation";
 import { useTranslatorStore } from "../stores/translatorStore";
+import { toSRT } from "../utils/subtitleParser";
 import { installElectronMock } from "./testUtils/electronMock";
 
 describe("useTranslatorOutputActions", () => {
@@ -37,6 +38,7 @@ describe("useTranslatorOutputActions", () => {
     useTranslatorStore.setState({
       sourceSegments: [{ id: "1", start: 0, end: 1, text: "hello" }],
       targetSegments: [{ id: "1", start: 0, end: 1, text: "你好" }],
+      originalTarget: undefined,
       glossary: [],
       sourceFileRef: { path: "E:/subs/demo.srt", name: "demo.srt" },
       targetSubtitleRef: {
@@ -88,6 +90,72 @@ describe("useTranslatorOutputActions", () => {
     const { result } = renderHook(() => useTranslatorOutputActions());
     await act(async () => result.current.exportSRT());
     expect(electronApi.showSaveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "E:/subs/demo_translated.srt" }));
+  });
+
+  it("blocks placeholder exports and does not overwrite an externally edited translation", async () => {
+    const api = installElectronMock({ readFile: vi.fn(async () => "newer contents"), getFileSize: vi.fn(async () => 0) });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    await act(() => result.current.handleOpenInEditor());
+    expect(api.writeFileIfUnchanged).not.toHaveBeenCalled();
+    act(() => useTranslatorStore.getState().setTargetSegments([{ id: "1", start: 0, end: 1, text: " " }]));
+    await act(() => result.current.exportSRT());
+    expect(api.showSaveDialog).not.toHaveBeenCalled();
+  });
+
+  it("ignores an older translator Save As dialog after a newer export", async () => {
+    let finish!: (selection: { canceled: boolean; filePath: string }) => void;
+    const api = installElectronMock({
+      showSaveDialog: vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+        .mockResolvedValueOnce({ canceled: false, filePath: "E:/subs/new.srt" }),
+      writeFile: vi.fn().mockResolvedValue(true),
+    });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    const older = result.current.exportSRT();
+    await act(() => result.current.exportSRT());
+    await act(async () => {
+      finish({ canceled: false, filePath: "E:/subs/old.srt" });
+      await older;
+    });
+    expect(api.writeFile).toHaveBeenCalledTimes(1);
+    expect(api.writeFileIfUnchanged).toHaveBeenCalledWith("E:/subs/new.srt", expect.any(String), null);
+    expect(useTranslatorStore.getState().targetSubtitleRef?.path).toBe("E:/subs/new.srt");
+  });
+
+  it("saves edits made while a translation is being written without adopting external changes", async () => {
+    const path = "E:/subs/demo_ZH-CN.srt";
+    let disk = toSRT(useTranslatorStore.getState().targetSegments);
+    let release!: () => void;
+    let started!: () => void;
+    const startedWriting = new Promise<void>((resolve) => { started = resolve; });
+    const pause = new Promise<void>((resolve) => { release = resolve; });
+    const api = installElectronMock({
+      showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: path }),
+      readFile: vi.fn(async () => disk),
+      writeFile: vi.fn(async (_path: string, text: string) => {
+        started();
+        await pause;
+        disk = text;
+        return true;
+      }),
+    });
+    const { result } = renderHook(() => useTranslatorOutputActions());
+    const edit = (text: string) => act(() => useTranslatorStore.getState().updateTargetSegment(0, text));
+    edit("first edit");
+    const saving = result.current.exportSRT();
+    await startedWriting;
+    edit("second edit");
+    await act(async () => {
+      release();
+      await saving;
+      await result.current.exportSRT();
+    });
+    expect(disk).toContain("second edit");
+    edit("manual change");
+    disk = "external change";
+    await act(() => result.current.exportSRT());
+    expect(api.writeFile).toHaveBeenCalledTimes(2);
+    expect(disk).toBe("external change");
+    expect(useTranslatorStore.getState().targetSegments[0].text).toBe("manual change");
   });
 
   it("prefers target subtitle ref when navigating to editor", async () => {

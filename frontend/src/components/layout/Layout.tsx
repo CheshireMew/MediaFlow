@@ -26,7 +26,7 @@ export function Layout({ children }: LayoutProps) {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100vh', width: '100vw', overflow: 'hidden' }}>
+    <div className="app-window">
       <Sidebar />
       <main style={{ flex: 1, minWidth: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--surface-canvas)', color: 'var(--text-primary)', position: 'relative' }}>
         {children}

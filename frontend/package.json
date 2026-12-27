@@ -7,9 +7,10 @@
   "license": "AGPL-3.0-or-later",
   "main": "dist-electron/frontend/electron/main.js",
   "scripts": {
-    "build": "npm run prepare:bundled-tools && npm run verify:bundled-tools && npm run build:app && electron-builder",
+    "prepare:desktop": "npm run prepare:bundled-tools && npm run verify:bundled-tools && powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/prepare_desktop_backend.ps1",
+    "build": "npm run prepare:desktop && npm run build:app && electron-builder --config electron-builder.yml && node scripts/verify-electron-smoke.mjs",
     "build:app": "npm run electron:build && tsc -b && vite build",
-    "build:smoke": "npm run prepare:bundled-tools && npm run verify:bundled-tools && npm run build:app && electron-builder --win --dir --config electron-builder.yml && node scripts/verify-electron-smoke.mjs && node scripts/run-electron-production-smoke.mjs",
+    "build:smoke": "npm run prepare:desktop && npm run build:app && electron-builder --win --dir --config electron-builder.yml && node scripts/verify-electron-smoke.mjs && node scripts/run-electron-production-smoke.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "electron:build": "tsc -p tsconfig.electron.json",

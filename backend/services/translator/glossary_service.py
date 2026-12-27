@@ -67,7 +67,7 @@ class GlossaryService:
             next_terms = [*self.terms, term]
             self._save_terms(next_terms)
             self.terms = next_terms
-        logger.info(f"Added glossary term: {source} -> {target}")
+        logger.info("Added glossary term")
         return term.model_copy(deep=True)
 
     def update_term(self, term_id: str, updates: dict) -> Optional[GlossaryTerm]:

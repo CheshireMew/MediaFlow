@@ -21,95 +21,17 @@ import { settingsService } from "./settingsService";
 import {
   executeTaskSubmission,
 } from "./executionExecutor";
-import { restoreStoredAsrExecutionPreferences } from "../persistence/asrExecutionPreferences";
-import { restoreStoredTranslationPreferences } from "../persistence/translationPreferences";
 import type { TranslationTargetLanguage } from "./translationTargetLanguages";
-import {
-  restoreStoredSynthesisExecutionPreferences,
-} from "../persistence/synthesisExecutionPreferences";
-import {
-  buildSynthesisOptionsFromPreferences,
-  resolveSynthesisWatermarkReference,
-} from "./synthesisExecution";
-import { apiClient } from "../../api/client";
+import i18n from "../../i18n";
+import { buildSharedAutoExecutionSteps, type DownloadExecutionSettings } from "./autoExecution";
 
+export { createDownloadBatch } from "./autoExecution";
 export { isDesktopRuntime } from "../desktop";
-
-type DownloadExecutionSettings = {
-  default_download_path: string | null;
-  auto_execute_flow: boolean;
-};
 
 function omitUndefinedFields<T extends Record<string, unknown>>(payload: T) {
   return Object.fromEntries(
     Object.entries(payload).filter(([, value]) => value !== undefined),
   ) as T;
-}
-
-function appendAutoExecutionSteps(
-  pipeline: PipelineRequest,
-  stepFactory: () => Array<PipelineRequest["steps"][number]>,
-) {
-  if (pipeline.steps.length !== 1) {
-    return pipeline;
-  }
-
-  return {
-    ...pipeline,
-    steps: [...pipeline.steps, ...stepFactory()],
-  };
-}
-
-async function buildSharedSynthesisExecutionPayload() {
-  const synthesisPreferences = restoreStoredSynthesisExecutionPreferences();
-  return {
-    options: buildSynthesisOptionsFromPreferences(synthesisPreferences),
-    watermarkRef: await resolveSynthesisWatermarkReference(synthesisPreferences),
-  };
-}
-
-async function buildSharedAutoExecutionSteps(options: {
-  includeTranscription: boolean;
-  includeSynthesis: boolean;
-}) {
-  const asrPreferences = restoreStoredAsrExecutionPreferences();
-  const translationPreferences = restoreStoredTranslationPreferences();
-  const steps: Array<PipelineRequest["steps"][number]> = [];
-
-  if (options.includeTranscription) {
-    steps.push({
-      step_name: "transcribe",
-      params: {
-        engine: asrPreferences.engine,
-        model: asrPreferences.model,
-        device: asrPreferences.device,
-      },
-    });
-  }
-
-  steps.push({
-    step_name: "translate",
-    params: {
-      target_language: translationPreferences.targetLanguage,
-      mode: translationPreferences.mode,
-    },
-  });
-  if (options.includeSynthesis) {
-    const synthesisPayload = await buildSharedSynthesisExecutionPayload();
-    steps.push({
-      step_name: "synthesize",
-      params: {
-        options: synthesisPayload.options,
-        watermark_ref: synthesisPayload.watermarkRef,
-      },
-    });
-  }
-
-  return {
-    asrPreferences,
-    translationPreferences,
-    steps,
-  };
 }
 
 export const executionService = {
@@ -124,44 +46,31 @@ export const executionService = {
   }): Promise<ExecutionOutcome> {
     await ensureCliTranscriptionConfigured(payload.engine);
 
-    return await executeTaskSubmission({
-      payload,
-      normalizePayload: (nextPayload) => ({
-        ...nextPayload,
-        audio_ref: requireExecutionMediaReference(nextPayload.audio_ref, "Transcription audio"),
-      }),
-      backendSubmit: async (normalizedPayload) => {
-        const settings = await settingsService.getSettings();
-        const autoExecution = settings.auto_execute_flow
-          ? await buildSharedAutoExecutionSteps({
-              includeTranscription: false,
-              includeSynthesis: isVideoMediaReference(normalizedPayload.audio_ref),
-            })
-          : null;
-        const basePipelineReq: PipelineRequest = {
-          pipeline_id: "transcriber_tool",
-          task_name: normalizedPayload.task_name,
-          steps: [
-            {
-              step_name: "transcribe",
-              params: omitUndefinedFields({
-                audio_ref: normalizedPayload.audio_ref ?? null,
-                engine: normalizedPayload.engine ?? "builtin",
-                model: normalizedPayload.model,
-                device: normalizedPayload.device,
-                language: normalizedPayload.language,
-                initial_prompt: normalizedPayload.initial_prompt,
-              }),
-            },
-          ],
-        };
-        const pipelineReq =
-          settings.auto_execute_flow
-            ? appendAutoExecutionSteps(basePipelineReq, () => autoExecution?.steps ?? [])
-            : basePipelineReq;
-
-        return await apiClient.runPipeline(pipelineReq);
-      },
+    const audio = requireExecutionMediaReference(payload.audio_ref, "Transcription audio");
+    const settings = await settingsService.getSettings();
+    const extraSteps = settings.auto_execute_flow
+      ? await buildSharedAutoExecutionSteps({
+          includeTranscription: false,
+          includeSynthesis: isVideoMediaReference(audio),
+        })
+      : [];
+    return executeTaskSubmission({
+      pipeline_id: "transcriber_tool",
+      task_name: payload.task_name,
+      steps: [
+        {
+          step_name: "transcribe",
+          params: omitUndefinedFields({
+            audio_ref: audio,
+            engine: payload.engine ?? "builtin",
+            model: payload.model,
+            device: payload.device,
+            language: payload.language,
+            initial_prompt: payload.initial_prompt,
+          }),
+        },
+        ...extraSteps,
+      ],
     });
   },
 
@@ -173,24 +82,13 @@ export const executionService = {
   }): Promise<ExecutionOutcome> {
     await ensureAiTranslationConfigured();
 
-    return await executeTaskSubmission({
-      payload,
-      normalizePayload: (nextPayload) => ({
-        ...nextPayload,
-        context_ref: nextPayload.context_ref ?? null,
-      }),
-      backendSubmit: async (normalizedPayload) => {
-        return await apiClient.runPipeline({
-          pipeline_id: "translator_tool",
-          task_name: normalizedPayload.context_ref?.name || "Translation",
-          steps: [
-            {
-              step_name: "translate",
-              params: normalizedPayload,
-            },
-          ],
-        });
-      },
+    return executeTaskSubmission({
+      pipeline_id: "translator_tool",
+      task_name: payload.context_ref?.name || i18n.t("common:taskNames.translation"),
+      steps: [{
+        step_name: "translate",
+        params: { ...payload, context_ref: payload.context_ref ?? null },
+      }],
     });
   },
 
@@ -198,69 +96,43 @@ export const executionService = {
     task_id?: string;
     video_ref: MediaReference;
     srt_ref?: MediaReference | null;
+    subtitle_snapshot?: string;
+    overwrite_version?: string;
     watermark_ref?: MediaReference | null;
     output_ref?: MediaReference | null;
     options: SynthesizeOptions;
   }): Promise<ExecutionOutcome> {
-    return await executeTaskSubmission({
-      payload,
-      normalizePayload: (nextPayload) => ({
-        ...nextPayload,
-        video_ref: requireExecutionMediaReference(nextPayload.video_ref, "Synthesis video"),
-        srt_ref: nextPayload.srt_ref
-          ? requireExecutionMediaReference(nextPayload.srt_ref, "Synthesis subtitle")
-          : null,
-        watermark_ref: nextPayload.watermark_ref
-          ? requireExecutionMediaReference(nextPayload.watermark_ref, "Synthesis watermark")
-          : null,
-        output_ref: nextPayload.output_ref
-          ? requireExecutionMediaReference(nextPayload.output_ref, "Synthesis output")
-          : null,
-      }),
-      backendSubmit: (normalizedPayload) => apiClient.runPipeline({
-        pipeline_id: "synthesis_tool",
-        task_name: normalizedPayload.video_ref.name || "Synthesis",
-        steps: [
-          {
-            step_name: "synthesize",
-            params: omitUndefinedFields({
-              video_ref: normalizedPayload.video_ref,
-              srt_ref: normalizedPayload.srt_ref,
-              watermark_ref: normalizedPayload.watermark_ref,
-              output_ref: normalizedPayload.output_ref,
-              options: normalizedPayload.options,
-            }),
-          },
-        ],
-      }),
+    return executeTaskSubmission({
+      pipeline_id: "synthesis_tool",
+      task_name: payload.video_ref?.name || i18n.t("common:taskNames.synthesis"),
+      steps: [{
+        step_name: "synthesize",
+        params: omitUndefinedFields({
+          video_ref: requireExecutionMediaReference(payload.video_ref, "Synthesis video"),
+          srt_ref: payload.srt_ref ? requireExecutionMediaReference(payload.srt_ref, "Synthesis subtitle") : null,
+          subtitle_snapshot: payload.subtitle_snapshot,
+          overwrite_version: payload.overwrite_version,
+          watermark_ref: payload.watermark_ref ? requireExecutionMediaReference(payload.watermark_ref, "Synthesis watermark") : null,
+          output_ref: payload.output_ref ? requireExecutionMediaReference(payload.output_ref, "Synthesis output") : null,
+          options: payload.options,
+        }),
+      }],
     });
   },
 
   async exportClips(payload: ClipExportRequest): Promise<ExecutionOutcome> {
-    return await executeTaskSubmission({
-      payload,
-      normalizePayload: (nextPayload) => ({
-        ...nextPayload,
-        video_ref: requireExecutionMediaReference(nextPayload.video_ref, "Video"),
-        srt_ref: nextPayload.srt_ref
-          ? requireExecutionMediaReference(nextPayload.srt_ref, "Subtitle")
-          : null,
-        watermark_ref: nextPayload.watermark_ref
-          ? requireExecutionMediaReference(nextPayload.watermark_ref, "Watermark")
-          : null,
-      }),
-      backendSubmit: (normalizedPayload) => apiClient.runPipeline({
-        pipeline_id: "clip_export_tool",
-        task_name: normalizedPayload.video_ref.name
-          ? `Export clips ${normalizedPayload.video_ref.name}`
-          : "Export clips",
-        steps: [
-          {
-            step_name: "clip_export",
-            params: normalizedPayload,
-          },
-        ],
-      }),
+    return executeTaskSubmission({
+      pipeline_id: "clip_export_tool",
+      task_name: payload.video_ref?.name || i18n.t("common:taskNames.exportClips"),
+      steps: [{
+        step_name: "clip_export",
+        params: {
+          ...payload,
+          video_ref: requireExecutionMediaReference(payload.video_ref, "Video"),
+          srt_ref: payload.srt_ref ? requireExecutionMediaReference(payload.srt_ref, "Subtitle") : null,
+          watermark_ref: payload.watermark_ref ? requireExecutionMediaReference(payload.watermark_ref, "Watermark") : null,
+        },
+      }],
     });
   },
 
@@ -269,20 +141,16 @@ export const executionService = {
     settings?: DownloadExecutionSettings,
   ): Promise<ExecutionOutcome> {
     const downloadStep = pipeline.steps.find((step) => step.step_name === "download");
-    const downloadMediaKind = (downloadStep?.params as DownloadParams | undefined)?.media_kind;
-    const autoExecution = settings?.auto_execute_flow
-      ? await buildSharedAutoExecutionSteps({
-          includeTranscription: true,
-          includeSynthesis: downloadMediaKind !== "audio",
-        })
-      : null;
-    const pipelineForSubmission =
-      settings?.auto_execute_flow
-        ? appendAutoExecutionSteps(pipeline, () => autoExecution?.steps ?? [])
-        : pipeline;
-    const pipelineWithDownloadSettings: PipelineRequest = {
-      ...pipelineForSubmission,
-      steps: pipelineForSubmission.steps.map((step) => {
+    const download = downloadStep?.params as DownloadParams | undefined;
+    const audioOnly = download?.media_kind === "audio" || download?.resolution === "audio";
+    const extraSteps = settings?.auto_execute_flow && pipeline.steps.length === 1
+      ? await (settings.stepsForDownload?.(audioOnly) ?? buildSharedAutoExecutionSteps({
+          includeTranscription: true, includeSynthesis: !audioOnly,
+        }))
+      : [];
+    return executeTaskSubmission({
+      ...pipeline,
+      steps: [...pipeline.steps, ...extraSteps].map((step) => {
         if (step.step_name !== "download") {
           return step;
         }
@@ -295,11 +163,6 @@ export const executionService = {
           }),
         };
       }),
-    };
-
-    return await executeTaskSubmission({
-      payload: pipelineWithDownloadSettings,
-      backendSubmit: (nextPipeline) => apiClient.runPipeline(nextPipeline),
     });
   },
 };

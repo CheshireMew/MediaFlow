@@ -20,7 +20,7 @@ const FOCUSABLE_SELECTOR = [
 
 function getFocusableElements(container: HTMLElement) {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => element.getAttribute("aria-hidden") !== "true",
+    (element) => !element.closest('[hidden], [aria-hidden="true"]'),
   );
 }
 
@@ -132,7 +132,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className={`fixed inset-0 flex items-center justify-center ${overlayClassName}`}
+      className={`dialog-overlay fixed inset-0 flex items-center justify-center ${overlayClassName}`}
       onMouseDown={handleBackdropMouseDown}
     >
       <div

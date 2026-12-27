@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { encodeWorkspaceChange } from "../contracts/workspaceStateContract";
 import { DESKTOP_FILE_SYSTEM_CHANNELS } from "../contracts/desktopFileSystemContract";
 
 const context = vi.hoisted(() => ({
@@ -31,6 +32,30 @@ describe("workspace file persistence", () => {
     await read("session-a");
   });
 
+  it("separates editor rows and other workspaces even if another document exceeds capacity", async () => {
+    const handler = context.handlers.get(DESKTOP_FILE_SYSTEM_CHANNELS.writeWorkspaceState)!;
+    const rows = Array.from({ length: 40000 }, (_, id) => ({ id, start: id, end: id + 1, text: "line" }));
+    await handler(event, patch("editor-storage", { rows }), "session-a", 1, "editor-storage");
+    await write(patch("route", "editor"), 2);
+    await expect(handler(event, patch("other", Array(200001).fill(0)), "session-a", 3, "translator-storage")).rejects.toThrow();
+    const restored = JSON.parse((await read("reopen"))!);
+    expect(restored["editor-storage"].rows.length).toBe(40000);
+    expect(restored.route).toBe("editor");
+  });
+
+  it("commits a large bilingual document and transcription together and restores both", async () => {
+    const segments = Array.from({ length: 21000 }, (_, id) => ({ id, start: id, end: id + 1, text: "文字".repeat(26) }));
+    const state = { "translator-storage": { sourceSegments: segments, targetSegments: segments },
+      transcriber_snapshot: JSON.stringify({ schema_version: 2, payload: { result: { segments } } }) };
+    const content = encodeWorkspaceChange({ format: "mediaflow-workspace-patch-v1",
+      operations: Object.entries(state).map(([key, value]) => ({ op: "set", path: [key], value })) }, state);
+    expect(content.length).toBeGreaterThan(4 * 1024 * 1024);
+    expect(await write(content, 1)).toBe(true);
+    const restored = JSON.parse((await read("session-b"))!);
+    expect(restored["translator-storage"].targetSegments.at(-1)).toEqual(segments.at(-1));
+    expect(JSON.parse(restored.transcriber_snapshot).payload.result.segments.length).toBe(21000);
+  });
+
   it("rejects an aggregate over budget before journaling and reopens the last valid state", async () => {
     await write(patch("first", Array(80_000).fill(0)), 1);
     await write(patch("second", Array(80_000).fill(0)), 2);
@@ -43,6 +68,33 @@ describe("workspace file persistence", () => {
     expect(restored.first.length).toBe(80_000);
     expect(restored.second.length).toBe(80_000);
     expect(restored.third).toBe("small accepted retry");
+  });
+
+  it("isolates corrupt records and continues saving the intact prefix independently", async () => {
+    await write(patch("route", "editor"), 1);
+    const file = context.statePath + ".journal";
+    await fs.appendFile(file, "corrupt\n{}\n");
+    const original = await fs.readFile(file, "utf8");
+    expect(JSON.parse((await read("session-a"))!)).toMatchObject({ route: "editor", __workspaceRecovery: true });
+    await write(patch("route", "translator"), 2);
+    expect(JSON.parse((await read("next"))!)).toEqual({ route: "translator" });
+    expect(await fs.readFile(file, "utf8")).toBe(original);
+    const { WorkspaceRepository } = await import("../../electron/persistence/workspaceRepository");
+    expect(await new WorkspaceRepository(() => context.statePath).read()).toEqual({ route: "translator" });
+  });
+
+  it("compacts edits into the recovered document and reopens them after restart", async () => {
+    const file = context.statePath + ".editor-storage";
+    const damaged = "{damaged";
+    await fs.writeFile(file, damaged);
+    expect(JSON.parse((await read("session-a"))!).__workspaceRecovery).toBe(true);
+    const writeDocument = context.handlers.get(DESKTOP_FILE_SYSTEM_CHANNELS.writeWorkspaceState)!;
+    const value = "字幕".repeat(180_000);
+    expect(await writeDocument(event, patch("editor-storage", { value }), "session-a", 1, "editor-storage")).toBe(true);
+    const { WorkspaceRepository } = await import("../../electron/persistence/workspaceRepository");
+    expect(await new WorkspaceRepository(() => file).read()).toEqual({ "editor-storage": { value } });
+    expect(await fs.readFile(file, "utf8")).toBe(damaged);
+    expect(await fs.readFile(file + ".recovered-1.journal", "utf8")).toBe("");
   });
 
   it("compacts a valid journal and recovers the exact snapshot from a new session", async () => {

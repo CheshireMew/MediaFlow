@@ -32,7 +32,7 @@ def test_start_launcher_resolves_own_root_and_preserves_exit(exit_code):
     assert "System Started!" not in run.stdout
 
 
-@pytest.mark.parametrize("stage", ["Installing Python dependencies", "Installing frontend dependencies"])
+@pytest.mark.parametrize("stage", ["Installing Python dependencies", "Installing Chromium for media analysis", "Installing frontend dependencies"])
 def test_setup_native_failure_stops_before_later_commands(stage):
     script = ROOT / "scripts/setup/setup_windows.ps1"
     # Load the real function definitions without executing installation steps.
@@ -80,3 +80,43 @@ if ($violations.Count) { throw ($violations.Extent.Text -join '; ') }
                          env={**os.environ, "MEDIAFLOW_SETUP_SOURCE": script},
                          capture_output=True, text=True, errors="replace", timeout=15)
     assert run.returncode == 0, run.stderr
+
+
+def test_development_launcher_uses_setup_environment_and_shared_absolute_runtime():
+    script = """
+import { resolveDevRuntime } from './scripts/dev-runtime.mjs';
+console.log(JSON.stringify(resolveDevRuntime(process.cwd(), {
+  MEDIAFLOW_RUNTIME_DIR: 'relative/run', MEDIAFLOW_PYTHON: 'bootstrap-only'
+})));
+"""
+    launch = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                            check=True, capture_output=True, text=True)
+    values = json.loads(launch.stdout)
+    assert Path(values["python"]) == ROOT / ".venv" / "Scripts" / "python.exe"
+    assert Path(values["runtime"]) == ROOT / "relative" / "run"
+
+
+def test_backend_builder_rejects_stale_artifacts_even_after_success(tmp_path, monkeypatch):
+    import scripts.build_desktop_backend as builder
+    (tmp_path / "run.py").write_text("pass")
+    (tmp_path / "contracts").mkdir()
+    stale = tmp_path / "dist-desktop-backend" / "mediaflow-backend" / "_internal"
+    stale.mkdir(parents=True)
+    (stale / "mediaflow-build-id.txt").write_text("prior")
+    (stale.parent / "mediaflow-backend.exe").write_bytes(b"old")
+    monkeypatch.setattr(builder, "__file__", str(tmp_path / "scripts" / "build_desktop_backend.py"))
+    monkeypatch.setattr(builder.subprocess, "run", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="not produced by this build"):
+        builder.build()
+
+
+def test_dev_preflight_diagnoses_missing_dependencies_without_starting_desktop(tmp_path):
+    code = """
+import assert from "node:assert/strict";
+import { resolveDevRuntime, checkDevBackend, loadDevFrontend } from "./scripts/dev-runtime.mjs";
+const empty = process.argv[1];
+await assert.rejects(checkDevBackend(empty, resolveDevRuntime(empty).python), /Python 3.11.*setup.bat/);
+await assert.rejects(loadDevFrontend(empty), /Vite or Electron.*setup.bat/);
+"""
+    subprocess.run(["node", "--input-type=module", "-e", code, str(tmp_path)], cwd=ROOT,
+                   check=True, capture_output=True, text=True, timeout=20)

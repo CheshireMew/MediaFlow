@@ -27,7 +27,7 @@ function SidebarItem({ icon: Icon, label, isActive, onClick, badge }: SidebarIte
       onClick={onClick}
       aria-current={isActive ? 'page' : undefined}
       className={`
-        w-full h-16 shrink-0 rounded-lg cursor-pointer transition-colors duration-150 group relative border
+        nav-item w-full h-16 shrink-0 rounded-xl cursor-pointer transition-colors duration-150 group relative border
         flex flex-col items-center justify-center gap-1
         ${isActive 
           ? 'bg-[var(--accent-muted)] border-indigo-400/25 text-indigo-200'
@@ -39,7 +39,7 @@ function SidebarItem({ icon: Icon, label, isActive, onClick, badge }: SidebarIte
       <div className="p-1">
         <Icon size={20} strokeWidth={isActive ? 2.5 : 2} className={isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'} />
       </div>
-      <span className={`max-w-full whitespace-nowrap text-xs font-medium tracking-wide ${isActive ? 'text-indigo-200' : 'text-slate-400 group-hover:text-slate-300'}`}>
+      <span className={`w-[76px] text-center text-xs font-medium leading-tight ${isActive ? 'text-indigo-200' : 'text-slate-400 group-hover:text-slate-300'}`}>
         {label}
       </span>
       
@@ -72,13 +72,13 @@ export function Sidebar() {
   ];
 
   return (
-    <aside className="w-20 shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] flex flex-col items-center py-4 h-full select-none z-50">
+    <aside className="nav-rail w-20 shrink-0 border-r border-[var(--border-subtle)] flex flex-col items-center py-4 h-full select-none z-50">
         {/* App Logo/Brand */}
-        <div className="mb-5 cursor-default">
+        <div className="mb-4 cursor-default">
             <img src={mediaflowMark} alt="MediaFlow" className="w-10 h-10 rounded-xl" />
         </div>
 
-        <nav aria-label="MediaFlow" className="flex-1 min-h-0 w-full px-2 space-y-1 overflow-y-auto overflow-x-hidden">
+        <nav aria-label="MediaFlow" className="flex flex-col gap-1 flex-1 min-h-0 w-full px-2 overflow-y-auto overflow-x-hidden">
             {menuItems.map((item) => (
                 <SidebarItem
                     key={item.id}

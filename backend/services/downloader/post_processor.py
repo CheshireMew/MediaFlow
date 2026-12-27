@@ -7,6 +7,6 @@ class DownloadPostProcessor:
     def process_local_file(self, local_source: Path, dest_dir: Path, filename: str) -> Path:
         safe_name = sanitize_filename(filename) or "download"
         dest_path = dest_dir / f"{safe_name}.mp4"
-        logger.info(f"Moving local file {local_source} to {dest_path}")
-        shutil.move(str(local_source), str(dest_path))
+        logger.info(f"Copying local file {local_source} to {dest_path}")
+        shutil.copy2(local_source, dest_path)
         return dest_path

@@ -82,3 +82,35 @@ def test_detect_highlights_requires_subtitles(monkeypatch):
             min_duration=10.0,
             max_duration=45.0,
         )
+
+
+def test_long_multilingual_project_limits_requests_and_ranks_all_batches(monkeypatch):
+    import json
+    from backend.application.highlight_service import MAX_BATCH_BYTES, MAX_ANALYSIS_WINDOWS
+    monkeypatch.setattr(MediaProber, "get_duration", lambda _: 10000)
+    seen, calls = [], []
+
+    def create(self, **kwargs):
+        messages = kwargs["messages"]
+        assert len(json.dumps(messages, ensure_ascii=False).encode()) <= MAX_BATCH_BYTES
+        windows = json.loads(messages[1]["content"])["subtitle_windows"]
+        assert len(windows) <= MAX_ANALYSIS_WINDOWS
+        ids = [cue["id"] for window in windows for cue in window["cues"]]
+        seen.extend(ids)
+        calls.append(ids[0])
+        return LlmHighlightResponse(candidates=[
+            LlmHighlightCandidate(start_cue_id=ids[0], end_cue_id=ids[-1], score=min(len(calls), 98),
+                                  title=ids[0], reason='best'),
+            LlmHighlightCandidate(start_cue_id="cue-1", end_cue_id="cue-5000", score=100,
+                                  title="wrong batch", reason="invalid"),
+        ])
+
+    monkeypatch.setattr(_FakeCompletions, "create", create)
+    clips, _, _ = detect_highlights(
+        client_provider=_FakeClientFactory(None), video_path="demo.mp4",
+        subtitle_segments=[SubtitleSegment(id=str(i), start=i, end=i + 0.8, text='测试"日本語' * 8)
+                           for i in range(5000)],
+        max_candidates=2, min_duration=10, max_duration=45,
+    )
+    assert len(calls) > 1 and seen == [f"cue-{i}" for i in range(1, 5001)]
+    assert [clip.title for clip in clips] == calls[:-3:-1]

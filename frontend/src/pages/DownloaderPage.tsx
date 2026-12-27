@@ -12,7 +12,7 @@ export function DownloaderPage() {
   const { t } = useTranslation('downloader');
   const {
     // State
-    url, loading, analyzing, error, playlistInfo, showPlaylistDialog, selectedItems, canDownloadCurrent, downloadSubs, resolution, codec, mediaKind,
+    url, loading, analyzing, error, loginDomain, retryWithLogin, playlistInfo, showPlaylistDialog, selectedItems, canDownloadCurrent, downloadSubs, resolution, codec, mediaKind,
     // Actions
     setUrl, setResolution, setCodec, setDownloadSubs, setShowPlaylistDialog, setSelectedItems,
     analyzeAndDownload, downloadPlaylist, toggleItemSelection
@@ -37,11 +37,11 @@ export function DownloaderPage() {
       <PageContent className="flex flex-col overflow-y-auto md:overflow-hidden">
       <div className="flex-none min-h-0 flex flex-col gap-6 overflow-visible md:flex-1 md:flex-row md:gap-4 md:overflow-hidden lg:gap-6">
         {/* Left Column: Input & Controls */}
-        <WorkPanel className="flex min-h-[340px] w-full flex-none flex-col md:h-full md:min-h-0 md:w-[390px] lg:w-[480px]">
+        <WorkPanel className="flex min-h-[340px] w-full flex-none flex-col md:h-full md:min-h-0 md:w-[clamp(336px,41%,480px)]">
            <PanelHeader title={t('taskPanel.title')} />
            
            <form
-              className="custom-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6"
+              className="custom-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto p-4 lg:p-5"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (url.trim() && !loading && !analyzing) void analyzeAndDownload();
@@ -53,7 +53,7 @@ export function DownloaderPage() {
                 onPaste={handlePaste} 
               />
               
-              <div className="mt-5 sm:mt-8">
+              <div className="mt-5">
                 <VideoDownloadOptions 
                   mediaKind={mediaKind}
                   resolution={resolution}
@@ -73,13 +73,17 @@ export function DownloaderPage() {
                 <div role="alert" className="mt-6 p-4 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-sm flex items-start gap-3">
                   <AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <p className="min-w-0 break-words leading-relaxed whitespace-pre-line">{error}</p>
+                                {loginDomain && <button type="button" className="shrink-0 underline"
+                                    disabled={analyzing} onClick={() => void retryWithLogin()}>
+                                    {t("feedback.loginRetry")}
+                                </button>}
                 </div>
               )}
-              <div className="mt-auto pt-6 border-t border-white/5">
+              <div className="mt-auto pt-4 border-t border-white/5">
                  <h3 className="text-xs font-medium text-slate-400 mb-3">{t('supportedPlatforms')}</h3>
-                 <div className="flex flex-wrap gap-2">
+                 <div className="flex flex-wrap gap-x-3 gap-y-1.5">
                     {['YouTube', 'Bilibili', 'Douyin', 'TikTok', 'Twitter', 'Instagram', 'Xiaoyuzhou'].map(p => (
-                      <span key={p} className="px-2.5 py-1 rounded-md bg-white/5 text-slate-400 text-xs border border-white/5">
+                      <span key={p} className="text-xs leading-5 text-slate-400">
                         {p}
                       </span>
                     ))}

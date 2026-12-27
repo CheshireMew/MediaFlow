@@ -1,6 +1,7 @@
 import time
 from typing import Any, Dict, List, TYPE_CHECKING
 from loguru import logger
+from backend.models.application_errors import ApplicationError
 
 from backend.core.task_control import TaskCancelRequested, TaskPauseRequested
 from backend.models.media_contracts import TaskResult
@@ -69,7 +70,6 @@ class PipelineRunner:
                     error_msg = None
 
                     try:
-                        previous_artifacts = {id(item) for item in ctx.artifacts}
                         step_instance = self._step_registry.get_step(step_req.step_name)
                         params_dict = step_req.params.model_dump(mode="json")
                         await step_instance.execute(ctx, params_dict, task_id)
@@ -86,14 +86,13 @@ class PipelineRunner:
                         await runtime.drain_progress()
                         checkpoint_payload = ctx.to_checkpoint(i + 1)
                         if execution_spec:
-                            from backend.services.task_assets import file_identity
-                            from pathlib import Path
+                            from backend.services.task_assets import checkpoint_identities
 
-                            checkpoint_payload["artifact_identities"] = await runtime.run_blocking(lambda: [
-                                file_identity(item.ref.path, content=item.kind == "subtitle")
-                                for item in ctx.artifacts if item.role == "output"
-                                and (id(item) not in previous_artifacts or Path(item.ref.path).is_file())
-                            ])
+                            references = {item.ref.path: item.kind == "subtitle"
+                                          for item in ctx.artifacts if item.role == "output"}
+                            checkpoint_payload["artifact_identities"] = await runtime.run_blocking(
+                                lambda: checkpoint_identities(checkpoint, references)
+                            )
                         await runtime.update(
                             progress=min(99.0, ((i + 1) / len(steps)) * 100.0),
                             checkpoint=checkpoint_payload,
@@ -103,13 +102,16 @@ class PipelineRunner:
                 except (TaskPauseRequested, TaskCancelRequested):
                     raise
                 except Exception as e:
-                    logger.error(f"Pipeline failed at step {step_req.step_name}: {e}")
+                    logger.error(f"Pipeline failed at step {step_req.step_name}: {type(e).__name__}")
                     if task_id:
                         await runtime.update(
                             status="failed",
                             error=str(e),
                             message_code="pipeline_step_failed",
-                            message_params={"step": step_req.step_name},
+                            message_params={
+                                "step": step_req.step_name,
+                                **({"error_code": e.code} if isinstance(e, ApplicationError) else {}),
+                            },
                         )
                     raise e
 
@@ -118,13 +120,8 @@ class PipelineRunner:
 
             try:
                 ctx.require_step_outputs([step.step_name for step in steps])
-                if any(step.step_name == "download" for step in steps):
-                    from pathlib import Path
-                    for artifact in ctx.artifacts:
-                        if artifact.role == "output" and artifact.producer_step == "download":
-                            path = Path(artifact.ref.path)
-                            if not path.is_file() or path.stat().st_size <= 0:
-                                raise RuntimeError(f"Downloaded output is missing or empty: {path}")
+                from backend.services.task_assets import verify_task_outputs
+                await runtime.run_blocking(lambda: verify_task_outputs(ctx.artifacts, checkpoint))
                 task_result = TaskResult(
                     success=True,
                     artifacts=[

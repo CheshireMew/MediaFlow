@@ -2,6 +2,9 @@ import base64
 import shutil
 import tempfile
 import time
+import json
+import uuid
+import threading
 from pathlib import Path
 from typing import BinaryIO, TypedDict
 
@@ -10,6 +13,11 @@ from loguru import logger
 
 from backend.config import settings
 from backend.services.video.watermark_processor import WatermarkProcessor
+from backend.services.preview_temp import mark_input, remove_input
+from backend.utils.atomic_files import write_json_atomic
+
+_selection_lock = threading.Lock()
+_last_selection = None
 
 
 class WatermarkPreview(TypedDict):
@@ -26,7 +34,14 @@ def _watermark_dir() -> Path:
 
 
 def _latest_watermark_path() -> Path:
-    return _watermark_dir() / "latest.png"
+    root = _watermark_dir()
+    marker = root / "latest.json"
+    if not marker.is_file():
+        return root / "latest.png"
+    name = json.loads(marker.read_text("utf-8"))["image"]
+    if Path(name).name != name or Path(name).suffix != ".png" or not (root / name).is_file():
+        raise ValueError("Selected watermark is missing")
+    return root / name
 
 
 def _read_preview(path: Path) -> WatermarkPreview:
@@ -45,27 +60,32 @@ def _read_preview(path: Path) -> WatermarkPreview:
 
 
 def save_watermark_preview(filename: str | None, stream: BinaryIO) -> WatermarkPreview:
-    logger.info(f"[Preview] Received Watermark Upload: {filename}")
+    global _last_selection
+    token = uuid.uuid4().hex
+    with _selection_lock:
+        _last_selection = token
     source_suffix = Path(filename or "").suffix
     suffix = source_suffix if source_suffix.isascii() and len(source_suffix) <= 16 else ""
     temp_dir = Path(tempfile.mkdtemp(prefix="watermark-preview-", dir=settings.TEMP_DIR))
     temp_input_path = temp_dir / f"input{suffix.lower()}"
-    persistent_path = _latest_watermark_path()
+    persistent_path = _watermark_dir() / f"{token}.png"
 
     with temp_input_path.open("wb") as buffer:
         shutil.copyfileobj(stream, buffer)
+    mark_input(temp_input_path)
 
     try:
         png_path = Path(WatermarkProcessor.process_watermark(str(temp_input_path)))
         shutil.move(str(png_path), persistent_path)
-        logger.info(f"[Preview] Moved persistent watermark to: {persistent_path}")
-        return _read_preview(persistent_path)
+        preview = _read_preview(persistent_path)
+        with _selection_lock:
+            if token == _last_selection:
+                write_json_atomic(_watermark_dir() / "latest.json", {"image": persistent_path.name})
+        return preview
     finally:
         time.sleep(0.2)
         try:
-            if temp_dir.exists():
-                shutil.rmtree(temp_dir, ignore_errors=True)
-                logger.debug(f"[Preview] Deleted temp watermark dir: {temp_dir.name}")
+            remove_input(temp_input_path)
         except Exception as exc:
             logger.warning(f"[Preview] Failed to delete temp input: {exc}")
 
@@ -75,8 +95,4 @@ def get_latest_watermark_preview() -> WatermarkPreview | None:
     if not persistent_path.exists():
         return None
 
-    try:
-        return _read_preview(persistent_path)
-    except Exception:
-        logger.exception(f"[Preview] Failed to read watermark preview: {persistent_path}")
-        return None
+    return _read_preview(persistent_path)

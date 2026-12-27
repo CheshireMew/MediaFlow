@@ -2,13 +2,10 @@ import type { AnalyzeResult } from "../../api/client";
 import type { PipelineRequest } from "../../types/api";
 import type { Task } from "../../types/task";
 import type { DownloadHistoryItem } from "../../stores/downloaderStore";
-import { executionService, isDesktopRuntime } from "./executionService";
+import { createDownloadBatch, executionService, isDesktopRuntime } from "./executionService";
 import { settingsService } from "./settingsService";
 import i18n from "../../i18n";
-import {
-  createTaskFromExecutionOutcome,
-  getExecutionSubmission,
-} from "./taskSubmission";
+import { enqueueExecutionTask } from "./executionFlow";
 
 export type DownloadQueueItem = {
   url: string;
@@ -27,7 +24,7 @@ type QueueDownloadItemsOptions = {
   items: DownloadQueueItem[];
   playlistTitle?: string;
   extraInfo?: DownloadExtraInfo;
-  totalItemCount?: number;
+  onItemError?: (item: DownloadQueueItem, error: unknown) => void;
   downloadSubs: boolean;
   resolution: string;
   codec: string;
@@ -36,6 +33,12 @@ type QueueDownloadItemsOptions = {
   addTask: (task: Task) => void;
   addToHistory: (item: DownloadHistoryItem) => void;
 };
+
+export function looksLikeXiaoyuzhouEpisode(url: string): boolean {
+  return /^https?:\/\/(?:www\.)?xiaoyuzhoufm\.com\/episode\/[0-9a-f]{24}\/?(?:[?#].*)?$/i.test(
+    url.trim(),
+  );
+}
 
 function resolveDownloadFilename(
   item: DownloadQueueItem,
@@ -98,7 +101,7 @@ function buildDownloadPipeline({
     lastAnalysis,
   );
   const isAudio = resolution === "audio" || extraInfo.media_kind === "audio"
-    || lastAnalysis?.media_kind === "audio";
+    || lastAnalysis?.media_kind === "audio" || looksLikeXiaoyuzhouEpisode(item.url);
 
   return {
     pipeline_id: "downloader_tool",
@@ -128,7 +131,7 @@ export async function queueDownloadItems({
   items,
   playlistTitle,
   extraInfo,
-  totalItemCount,
+  onItemError,
   downloadSubs,
   resolution,
   codec,
@@ -138,7 +141,7 @@ export async function queueDownloadItems({
   addToHistory,
 }: QueueDownloadItemsOptions) {
   const downloadSettings = isDesktopRuntime()
-    ? await settingsService.getSettings()
+    ? createDownloadBatch(await settingsService.getSettings())
     : undefined;
 
   if (!downloadSettings && !remoteTasksReady) {
@@ -146,36 +149,36 @@ export async function queueDownloadItems({
   }
 
   for (const item of items) {
-    const finalExtraInfo: DownloadExtraInfo = { ...(extraInfo ?? {}) };
-    const pipeline = buildDownloadPipeline({
-      item,
-      itemCount: totalItemCount ?? items.length,
-      playlistTitle,
-      extraInfo: finalExtraInfo,
-      downloadSubs,
-      resolution,
-      codec,
-      lastAnalysis,
-    });
-    const executionResult = downloadSettings
-      ? await executionService.download(pipeline, downloadSettings)
-      : await executionService.download(pipeline);
-    const submission = getExecutionSubmission(executionResult);
-    const taskName = pipeline.task_name ?? undefined;
-
-    addTask(
-      createTaskFromExecutionOutcome({
+    try {
+      const finalExtraInfo: DownloadExtraInfo = { ...(extraInfo ?? {}) };
+      const pipeline = buildDownloadPipeline({
+        item,
+        itemCount: items.length,
+        playlistTitle,
+        extraInfo: finalExtraInfo,
+        downloadSubs,
+        resolution,
+        codec,
+        lastAnalysis,
+      });
+      const executionResult = downloadSettings
+        ? await executionService.download(pipeline, downloadSettings)
+        : await executionService.download(pipeline);
+      const taskName = pipeline.task_name ?? undefined;
+      const submission = enqueueExecutionTask({
+        addTask,
         outcome: executionResult,
-        type: "pipeline",
-        name: taskName,
-        request_params: { ...pipeline },
-      }),
-    );
-    addToHistory({
-      id: submission.task_id,
-      url: item.url,
-      title: taskName || "Unknown Media",
-      timestamp: Date.now(),
-    });
+        descriptor: { type: "pipeline", name: taskName, request_params: pipeline },
+      });
+      addToHistory({
+        id: submission.task_id,
+        url: item.url,
+        title: taskName || i18n.t("common:taskNames.unknownMedia"),
+        timestamp: Date.now(),
+      });
+    } catch (error) {
+      if (!onItemError) throw error;
+      onItemError(item, error);
+    }
   }
 }

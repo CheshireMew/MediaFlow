@@ -7,8 +7,7 @@
     "online": "在线",
     "offline": "连接已断开",
     "connecting": "正在连接",
-    "computeResources": "计算资源",
-    "autoScaling": "自动缩放"
+    "computeResources": "最大并发任务数"
   },
   "placeholder": {
     "metrics": "更多指标（即将推出）",

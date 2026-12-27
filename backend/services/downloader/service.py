@@ -1,31 +1,15 @@
 import asyncio
-import time
-import uuid
-from pathlib import Path
 from typing import Optional
 
-import yt_dlp
-from loguru import logger
-
-from backend.config import settings
 from backend.core.task_runtime import await_worker
-from backend.core.task_control import TaskControlRequested
 from backend.models.media_contracts import TaskResult
-from backend.models.task_result_contracts import DownloadOutput, PipelineOutputs
 from backend.models.task_message import TaskProgressCallback
 from backend.services.cookie_manager import CookieManager
-from backend.services.download_errors import (
-    DownloadExtractionError, YtDlpErrorCapture, classify_download_error,
-)
-from backend.services.media_url import normalize_media_url
 from backend.services.platforms.factory import PlatformFactory
-from backend.services.youtube_runtime import is_youtube_url, youtube_playback_fallback
-from backend.services.ytdlp_runtime_options import YtDlpRuntimeOptions
 
-from .artifacts import DownloadArtifactResolver, sanitize_filename
-from .config_builder import YtDlpConfigBuilder
-from .post_processor import DownloadPostProcessor
-from .progress import CancelCheckCallback, ProgressHook
+from .executor import DownloadExecutor
+from .platform_resolution import resolve_source
+from .progress import CancelCheckCallback
 
 
 class DownloaderService:
@@ -34,12 +18,16 @@ class DownloaderService:
         *,
         platform_factory: PlatformFactory,
         cookie_manager: CookieManager,
+        run_worker=None,
     ):
-        self.output_dir = settings.WORKSPACE_DIR
+        self._run_worker = run_worker
+        self._cookie_manager = cookie_manager
         self._platform_factory = platform_factory
-        self._ytdlp_options = YtDlpRuntimeOptions(cookie_manager=cookie_manager)
-        self._artifact_resolver = DownloadArtifactResolver()
-        self._post_processor = DownloadPostProcessor()
+        self.executor = DownloadExecutor(cookie_manager=cookie_manager)
+
+    @property
+    def output_dir(self):
+        return self.executor.output_dir
 
     async def download(
         self,
@@ -58,361 +46,21 @@ class DownloaderService:
         local_source: Optional[str] = None,
         codec: str = "best",
     ) -> TaskResult:
-        url = normalize_media_url(url)
-
-        handler = await self._platform_factory.get_handler(url)
-        final_url = url
-        final_title = filename
-        resolved_title: Optional[str] = None
-        resolved_duration: Optional[float] = None
-
-        if handler:
-            logger.info(f"Using platform handler: {handler.__class__.__name__}")
-            try:
-                result = await handler.analyze(url)
-                if result and result.type == "single":
-                    resolved_title = result.title
-                    resolved_duration = result.duration
-                    if result.direct_src:
-                        logger.info(f"Resolved direct URL: {result.direct_src[:50]}...")
-                        final_url = result.direct_src
-                    if not final_title:
-                        final_title = result.suggested_filename or result.title
-                    if result.media_kind == "audio":
-                        resolution = "audio"
-                        download_subs = False
-            except TaskControlRequested:
-                raise
-            except Exception as e:
-                logger.error(f"Platform analysis failed, falling back to default: {e}")
-
-        loop = asyncio.get_running_loop()
-        return await await_worker(loop.run_in_executor(
-            None,
-            lambda: self._perform_download_sync(
-                url=final_url,
-                start_url=url,
-                proxy=proxy,
-                output_dir=output_dir,
-                playlist_title=playlist_title,
-                playlist_items=playlist_items,
-                progress_callback=progress_callback,
-                check_cancel_callback=check_cancel_callback,
-                download_subs=download_subs,
-                resolution=resolution,
-                task_id=task_id,
-                cookie_file=cookie_file,
-                filename=final_title,
-                resolved_title=resolved_title,
-                resolved_duration=resolved_duration,
-                local_source=local_source,
-                codec=codec,
+        source = await resolve_source(
+            self._platform_factory, url, filename, resolution, download_subs, check_cancel_callback,
+        )
+        arguments = dict(
+            **source.worker_args(), proxy=proxy, output_dir=output_dir, playlist_title=playlist_title,
+            playlist_items=playlist_items, task_id=task_id, cookie_file=cookie_file,
+            local_source=local_source, codec=codec,
+        )
+        if self._run_worker is not None:
+            return await self._run_worker(
+                self._cookie_manager.cookie_dir, arguments,
+                progress_callback, check_cancel_callback, checkpoint=check_cancel_callback,
+            )
+        return await await_worker(asyncio.get_running_loop().run_in_executor(
+            None, lambda: self.executor.execute(
+                **arguments, progress_callback=progress_callback, check_cancel_callback=check_cancel_callback,
             ),
         ))
-
-    def _perform_download_sync(
-        self,
-        *,
-        url: str,
-        start_url: Optional[str] = None,
-        proxy: Optional[str] = None,
-        output_dir: Optional[str] = None,
-        playlist_title: Optional[str] = None,
-        playlist_items: Optional[str] = None,
-        progress_callback: Optional[TaskProgressCallback] = None,
-        check_cancel_callback: Optional[CancelCheckCallback] = None,
-        download_subs: bool = False,
-        resolution: str = "best",
-        task_id: Optional[str] = None,
-        cookie_file: Optional[str] = None,
-        filename: Optional[str] = None,
-        resolved_title: Optional[str] = None,
-        resolved_duration: Optional[float] = None,
-        local_source: Optional[str] = None,
-        codec: str = "best",
-    ) -> TaskResult:
-        if local_source:
-            return self._handle_local_source(
-                local_source=local_source,
-                url=url,
-                filename=filename,
-                playlist_title=playlist_title,
-                task_id=task_id,
-                output_dir=output_dir,
-            )
-
-        target_output_dir = Path(output_dir) if output_dir else self.output_dir
-        target_output_dir.mkdir(parents=True, exist_ok=True)
-        config_builder = YtDlpConfigBuilder(
-            target_output_dir,
-            runtime_options=self._ytdlp_options,
-        )
-
-        media_progress = self._build_phase_progress_callback(
-            progress_callback,
-            start=0.0,
-            end=90.0 if download_subs else 99.0,
-        )
-        media_hook = ProgressHook(
-            media_progress,
-            check_cancel_callback,
-            stage_label="Media download",
-        )
-        media_opts = config_builder.build_media_download(
-            url=url,
-            start_url=start_url,
-            proxy=proxy,
-            playlist_title=playlist_title,
-            playlist_items=playlist_items,
-            download_subs=False,
-            resolution=resolution,
-            cookie_file=cookie_file,
-            filename=filename,
-            progress_hook=media_hook,
-            codec=codec,
-        )
-
-        logger.info(f"Starting media download: {url}")
-        try:
-            media_info, prepared_path = self._execute_yt_dlp_download_with_retry(
-                url=url,
-                ydl_opts=media_opts,
-                require_prepared_path=True,
-                classify_url=start_url or url,
-                operation_name="media download",
-            )
-        except TaskControlRequested:
-            raise
-        except Exception as e:
-            classified_error = classify_download_error(e, url=start_url or url)
-            logger.error(
-                f"yt-dlp media download failed [{classified_error.code}]: {e}"
-            )
-            return TaskResult(success=False, error=classified_error.display_message)
-
-        subtitle_error: Optional[str] = None
-        if download_subs:
-            subtitle_progress = self._build_phase_progress_callback(
-                progress_callback,
-                start=90.0,
-                end=99.0,
-            )
-            subtitle_hook = ProgressHook(
-                subtitle_progress,
-                check_cancel_callback,
-                stage_label="Subtitle download",
-            )
-            subtitle_opts = config_builder.build_subtitle_download(
-                url=url,
-                start_url=start_url,
-                proxy=proxy,
-                playlist_title=playlist_title,
-                playlist_items=playlist_items,
-                cookie_file=cookie_file,
-                filename=filename,
-                progress_hook=subtitle_hook,
-            )
-            subtitle_opts["outtmpl"] = media_opts["outtmpl"]
-            try:
-                logger.info(f"Starting subtitle download: {url}")
-                self._execute_yt_dlp_download_with_retry(
-                    url=url,
-                    ydl_opts=subtitle_opts,
-                    require_prepared_path=False,
-                    classify_url=start_url or url,
-                    operation_name="subtitle download",
-                )
-            except TaskControlRequested:
-                raise
-            except Exception as e:
-                subtitle_error = str(e)
-                logger.warning(f"Subtitle download failed after media completed: {e}")
-                if progress_callback:
-                    progress_callback(99.0, "download_subtitle_failed", {})
-
-        duration = media_info.get("duration") or resolved_duration or 0
-        title = resolved_title or media_info.get("title") or "Unknown Title"
-
-        try:
-            artifacts = self._artifact_resolver.finalize_download(
-                info=media_info,
-                prepared_path=prepared_path,
-                subtitle_requested=download_subs,
-                preferred_stem=None,
-                subtitle_error=subtitle_error,
-            )
-        except Exception as e:
-            logger.error(f"Download artifact resolution failed: {e}")
-            return TaskResult(success=False, error=f"Download failed: {e}")
-
-        if progress_callback:
-            progress_callback(100.0, "download_completed", {})
-
-        logger.success(f"Download complete: {artifacts.media_path}")
-        return TaskResult(
-            success=True,
-            artifacts=artifacts.to_artifacts(),
-            outputs=PipelineOutputs(
-                download=DownloadOutput(
-                    id=task_id or str(uuid.uuid4()),
-                    title=title,
-                    duration=duration,
-                    filename=artifacts.media_path.name,
-                    source_url=start_url or url,
-                    warnings=list(artifacts.warnings),
-                    recovery_strategies=[
-                        item["strategy"]
-                        for item in artifacts.recovery
-                        if "strategy" in item
-                    ],
-                )
-            ),
-        )
-
-    def _handle_local_source(
-        self,
-        *,
-        local_source: str,
-        url: str,
-        filename: Optional[str],
-        playlist_title: Optional[str],
-        task_id: Optional[str],
-        output_dir: Optional[str] = None,
-    ) -> TaskResult:
-        local_path = Path(local_source)
-        if not local_path.exists():
-            return TaskResult(success=False, error=f"Local source not found: {local_source}")
-
-        base_output_dir = Path(output_dir) if output_dir else self.output_dir
-        if playlist_title:
-            safe_playlist_title = sanitize_filename(playlist_title).rstrip()
-            dest_dir = base_output_dir / safe_playlist_title
-        else:
-            dest_dir = base_output_dir
-
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        final_name = filename or f"Douyin_Video_{int(time.time())}"
-        dest_path = self._post_processor.process_local_file(local_path, dest_dir, final_name)
-        artifacts = self._artifact_resolver.finalize_existing(
-            media_path=dest_path,
-            preferred_stem=final_name,
-        )
-
-        return TaskResult(
-            success=True,
-            artifacts=artifacts.to_artifacts(),
-            outputs=PipelineOutputs(
-                download=DownloadOutput(
-                    id=task_id or str(uuid.uuid4()),
-                    title=final_name,
-                    duration=0,
-                    filename=artifacts.media_path.name,
-                    source_url=url,
-                    warnings=list(artifacts.warnings),
-                    recovery_strategies=[
-                        item["strategy"]
-                        for item in artifacts.recovery
-                        if "strategy" in item
-                    ],
-                )
-            ),
-        )
-
-    def _execute_yt_dlp_download(
-        self,
-        *,
-        url: str,
-        ydl_opts: dict,
-        require_prepared_path: bool,
-    ) -> tuple[dict, Optional[str]]:
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                if not info:
-                    raise RuntimeError("No info returned")
-                # Selecting one item still returns a playlist wrapper. Its ext is
-                # missing, so preparing a filename from that wrapper yields .NA.
-                while info.get("_type") in {"playlist", "multi_video", "compat_list"}:
-                    entries = [entry for entry in info.get("entries", []) if entry]
-                    if len(entries) != 1:
-                        raise ValueError(f"Expected one downloaded media item, received {len(entries)}")
-                    info = entries[0]
-                prepared_path = (info.get("filepath") or ydl.prepare_filename(info)) if require_prepared_path else None
-            return info, prepared_path
-        except TaskControlRequested:
-            raise
-        except Exception as exc:
-            capture = ydl_opts.get("logger")
-            detail = f"{capture.text}\n{exc}" if isinstance(capture, YtDlpErrorCapture) else str(exc)
-            raise DownloadExtractionError(classify_download_error(detail, url=url)) from exc
-
-    def _execute_yt_dlp_download_with_retry(
-        self,
-        *,
-        url: str,
-        ydl_opts: dict,
-        require_prepared_path: bool,
-        classify_url: str,
-        operation_name: str,
-    ) -> tuple[dict, Optional[str]]:
-        max_attempts = 3
-        last_error: Exception | None = None
-        for attempt in range(1, max_attempts + 1):
-            capture = ydl_opts.get("logger")
-            if isinstance(capture, YtDlpErrorCapture):
-                capture.clear()
-            try:
-                return self._execute_yt_dlp_download(
-                    url=url,
-                    ydl_opts=ydl_opts,
-                    require_prepared_path=require_prepared_path,
-                )
-            except TaskControlRequested:
-                raise
-            except Exception as e:
-                last_error = e
-                classified_error = classify_download_error(e, url=classify_url)
-                if (
-                    attempt < max_attempts
-                    and is_youtube_url(classify_url)
-                    and classified_error.code in {"no_formats", "youtube_playback", "access_denied"}
-                ):
-                    fallback = youtube_playback_fallback(ydl_opts)
-                    if fallback is not None:
-                        logger.info("YouTube 默认播放方式不可用，正在尝试移动网页播放方式。")
-                        ydl_opts = fallback
-                        continue
-                if classified_error.code != "network" or attempt >= max_attempts:
-                    break
-                delay = attempt
-                logger.warning(
-                    f"yt-dlp {operation_name} failed [{classified_error.code}] "
-                    f"on attempt {attempt}/{max_attempts}; retrying in {delay}s: {e}"
-                )
-                time.sleep(delay)
-
-        if last_error:
-            raise last_error
-        raise RuntimeError("yt-dlp download failed without an error")
-
-    def _build_phase_progress_callback(
-        self,
-        progress_callback: Optional[TaskProgressCallback],
-        *,
-        start: float,
-        end: float,
-    ) -> Optional[TaskProgressCallback]:
-        if not progress_callback:
-            return None
-
-        span = max(end - start, 0.0)
-
-        def report(progress: float, message_code: str, message_params=None) -> None:
-            bounded = max(0.0, min(100.0, float(progress)))
-            progress_callback(
-                start + (bounded / 100.0) * span,
-                message_code,
-                message_params or {},
-            )
-
-        return report

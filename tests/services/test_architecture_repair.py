@@ -79,7 +79,7 @@ async def test_download_execution_resolves_a_fresh_direct_url_each_time(monkeypa
         for url in ["https://cdn.invalid/first.mp4", "https://cdn.invalid/second.mp4"]]))
     downloader = DownloaderService(platform_factory=SimpleNamespace(get_handler=AsyncMock(return_value=handler)), cookie_manager=Mock())
     perform = Mock(return_value=object())
-    monkeypatch.setattr(downloader, "_perform_download_sync", perform)
+    monkeypatch.setattr(downloader.executor, "execute", perform)
     await downloader.download(page)
     await downloader.download(page)
     assert [call.kwargs["start_url"] for call in perform.call_args_list] == [page, page]
@@ -153,7 +153,9 @@ def test_checkpoint_detects_changed_subtitle_with_same_size_and_timestamp(tmp_pa
 
 
 async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_path, output_workspace):
+    from backend.services.task_assets import media_version
     alias = tmp_path / "chosen.mp4"
+    alias.write_text("confirmed target")
     work = OwnedWorkRegistry()
     manager = SimpleNamespace(work_registry=work, update_task=AsyncMock(), raise_if_control_requested=lambda _: None)
 
@@ -167,7 +169,8 @@ async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_pat
     for task_id in ("first", "second"):
         ctx = PipelineContext()
         await SynthesizeStep(synthesis=SimpleNamespace(synthesize=synthesize), task_manager=manager).execute(
-            ctx, {"video_ref": ref(tmp_path / "input.mp4"), "output_ref": ref(alias), "options": {"skip_subtitles": True}}, task_id)
+            ctx, {"video_ref": ref(tmp_path / "input.mp4"), "output_ref": ref(alias),
+                  "overwrite_version": media_version(alias), "options": {"skip_subtitles": True}}, task_id)
         paths.append(Path(ctx.get_media("video_ref").path))
     assert paths[0] != paths[1]
     assert paths[0].read_text() != paths[1].read_text()
@@ -175,10 +178,87 @@ async def test_distinct_task_outputs_preserve_history_and_explicit_alias(tmp_pat
     assert task_output_path(alias, "second", "synthesize") == paths[1]
     request = PipelineRequest(steps=[{"step_name": "synthesize", "params": {"video_ref": ref(tmp_path / "in.mp4"),
                                                                                    "output_ref": ref(alias)}}])
+    TaskExecutionPlanner.check_output_conflicts(request, [Task(id="owner", type="pipeline", status="paused",
+                                                              request_params=request.model_dump(mode="json"))])
+    request.steps[0].params.overwrite_version = media_version(alias)
     with pytest.raises(ConflictError) as error:
         TaskExecutionPlanner.check_output_conflicts(request, [Task(id="owner", type="pipeline", status="paused", request_params=request.model_dump(mode="json"))])
     assert error.value.code == "task_output_conflict"
+    for target in (paths[0], tmp_path / "in.mp4"):
+        request.steps[0].params.output_ref.path = str(target)
+        with pytest.raises(ConflictError, match="source or reserved"):
+            TaskExecutionPlanner.check_output_conflicts(request, [])
     await work.close()
+
+
+@pytest.mark.asyncio
+async def test_copying_a_confirmed_export_does_not_block_other_reservations(output_workspace, monkeypatch):
+    from backend.services import workspace_outputs
+    from backend.services.task_assets import media_version
+
+    copying, proceed = threading.Event(), threading.Event()
+    target, source = output_workspace / "chosen.mp4", output_workspace / "render.mp4"
+    target.write_bytes(b"old")
+    source.write_bytes(b"new")
+    def wait_before_publish(_):
+        copying.set()
+        assert proceed.wait(4)
+    monkeypatch.setattr(workspace_outputs.os, "fsync", wait_before_publish)
+    publishing = asyncio.create_task(asyncio.to_thread(
+        workspace_outputs.publish_export_alias, str(source), str(target), [],
+        expected_version=media_version(target)))
+    try:
+        assert await asyncio.to_thread(copying.wait, 2)
+        other = await asyncio.wait_for(asyncio.to_thread(
+            workspace_outputs.reserve_output, output_workspace / "another.mp4", "other", "synthesize"), 2)
+        assert other.name == "another.mp4" and target.read_bytes() == b"old"
+    finally:
+        proceed.set()
+        await publishing
+    assert target.read_bytes() == b"new"
+
+
+def test_render_intent_preserves_existing_and_changed_destinations(output_workspace):
+    from backend.services.workspace_outputs import render_video
+    from backend.services.task_assets import media_version
+    target = output_workspace / "video_synthesized.mp4"
+    target.write_text("previous")
+    made = render_video(lambda p: Path(p).write_text("new"), str(target), "new", [], None)
+    assert target.read_text() == "previous" and Path(made).read_text() == "new"
+    def edited_while_encoding(path):
+        Path(path).write_text("export")
+        target.write_text("a newer external edit")
+    with pytest.raises(ConflictError):
+        render_video(edited_while_encoding, str(target), "other", [], media_version(target))
+    assert target.read_text() == "a newer external edit"
+
+
+def test_required_media_and_late_fallback_cannot_bypass_version_checks(output_workspace):
+    missing = output_workspace / "input.mp4"
+    planner = TaskExecutionPlanner(None, None)
+    request = PipelineRequest(steps=[{"step_name": "transcribe", "params": {"audio_ref": ref(missing)}}])
+    with pytest.raises(ConflictError, match="missing"):
+        planner.prepare("missing", request)
+    auto = PipelineRequest(steps=[{"step_name": "download", "params": {"url": "https://example.invalid/file"}},
+                                  *request.steps])
+    spec = planner.prepare("fallback", auto)
+    missing.write_text("new")
+    assert not planner.can_reuse(spec)
+    with pytest.raises(ConflictError, match="recorded version"):
+        verify_execution_spec(spec, {}, step_index=1)
+
+
+def test_editor_snapshot_is_private_and_immutable(output_workspace):
+    video = output_workspace / "clip.mp4"
+    subtitle = output_workspace / "clip.srt"
+    video.write_text("video")
+    subtitle.write_text("<i>original</i>")
+    request = PipelineRequest(steps=[{"step_name": "synthesize", "params": {
+        "video_ref": ref(video), "srt_ref": ref(subtitle), "subtitle_snapshot": "unsaved"}}])
+    spec = TaskExecutionPlanner(None, None).prepare("draft", request)
+    private = Path(spec["request"]["steps"][0]["params"]["srt_ref"]["path"])
+    assert private.read_text() == "unsaved" and subtitle.read_text() == "<i>original</i>"
+    assert TaskExecutionPlanner(None, None).can_reuse(spec)
 
 
 def test_atomic_text_failure_preserves_last_complete_file(tmp_path, monkeypatch):
@@ -207,7 +287,7 @@ def test_failed_translation_never_returns_source_as_success(failures):
     translator = LLMTranslator(settings_manager=Mock(), glossary_service=Mock())
     completion = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="译文"))])
     client = Mock()
-    client.chat.completions.create.side_effect = [RuntimeError("provider failure")] * failures + [completion] * (2 - failures)
+    client.chat.completions.create.side_effect = [RuntimeError("malformed structured response")] * failures + [completion] * (2 - failures)
     source = [SubtitleSegment(id=str(i), start=i, end=i + 1, text="source") for i in range(2)]
     with pytest.raises(RuntimeError, match=f"{failures}/2 segments failed"):
         translator._translate_single_fallback(client, "m", source, "SimplifiedChinese", "Standard")

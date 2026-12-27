@@ -8,7 +8,7 @@ from backend.config import settings
 from backend.core.owned_work import check_work_control
 from backend.models.settings_contracts import UserPreferencesPatch
 from backend.services.runtime_tool_readiness import (
-    validate_faster_whisper_cli,
+    validate_faster_whisper_cli, remember_verified_cli,
     validation_model,
 )
 from backend.services.runtime_tools import downloads, provenance
@@ -50,6 +50,7 @@ class FasterWhisperCliInstaller:
                 ):
                     try:
                         validate_faster_whisper_cli(cli_path, probe_root, model)
+                        remember_verified_cli(cli_path)
                     finally:
                         shutil.rmtree(probe_root, ignore_errors=True)
                 record_storage_reuse(
@@ -146,6 +147,7 @@ class FasterWhisperCliInstaller:
             moved_new = True
             cli_path = target_dir / "faster-whisper-xxl.exe"
             validate_faster_whisper_cli(cli_path, transaction_root / "verification", model)
+            remember_verified_cli(cli_path)
             check_work_control()
             provenance.record(
                 tool_id="faster-whisper-xxl",

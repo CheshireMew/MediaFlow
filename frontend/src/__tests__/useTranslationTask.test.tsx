@@ -15,6 +15,9 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+const confirmDraft = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
+vi.mock("../components/ui/confirmationContext", () => ({ useConfirmation: () => confirmDraft }));
+
 const apiClientMock = {
   getSettings: vi.spyOn(apiClient, "getSettings"),
   runPipeline: vi.spyOn(apiClient, "runPipeline"),
@@ -78,6 +81,8 @@ describe("useTranslationTask", () => {
     useTranslatorStore.setState({
       sourceSegments: [{ id: "1", start: 0, end: 1, text: "hello" }],
       targetSegments: [],
+      originalTarget: undefined,
+      appliedTaskResult: null,
       glossary: [],
       sourceFileRef: {
         path: "E:/subs/demo.srt",
@@ -92,6 +97,7 @@ describe("useTranslationTask", () => {
       submissionPhase: "idle",
       localError: null,
     });
+    confirmDraft.mockReset();
     apiClientMock.runPipeline.mockReset();
     apiClientMock.getSettings.mockReset();
     apiClientMock.getSettings.mockResolvedValue(createMockUserSettings());
@@ -106,6 +112,20 @@ describe("useTranslationTask", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  test.each([false, true])("retains manual edits on cancellation or edits during confirmation (%s)", async accepted => {
+    const draft = [{ id: "1", start: 0, end: 1, text: "manual" }];
+    useTranslatorStore.setState({ originalTarget: [], targetSegments: draft });
+    confirmDraft.mockImplementation(async () => {
+      if (accepted) useTranslatorStore.setState({ targetSegments: [{ ...draft[0], text: "new edit" }] });
+      return accepted;
+    });
+    const { result } = renderHook(() => useTranslationTask());
+    await act(async () => { await result.current.startTranslation(); });
+    expect(confirmDraft).toHaveBeenCalledOnce();
+    expect(apiClientMock.runPipeline).not.toHaveBeenCalled();
+    expect(useTranslatorStore.getState().targetSegments[0].text).toBe(accepted ? "new edit" : "manual");
   });
 
   test.each(["different path", "same path reload"])("late submissions cannot bind after %s", async (change) => {
@@ -262,7 +282,8 @@ describe("useTranslationTask", () => {
     });
   });
 
-  test("recovers completed translation output and keeps its authoritative task id", () => {
+  test.each([false, true])("restores a placeholder but respects manual clearing (edited=%s)", (edited) => {
+    useTranslatorStore.setState({ targetSegments: [{ id: "1", start: 0, end: 1, text: "" }] });
     taskContextMock.tasks = [
       {
         ...BACKEND_TASK_CONTRACT_FIELDS,
@@ -291,8 +312,17 @@ describe("useTranslationTask", () => {
       } as Task,
     ];
 
+    if (edited) {
+      useTranslatorStore.getState().updateTargetSegment(0, "manual");
+      useTranslatorStore.getState().updateTargetSegment(0, "");
+    }
     const { result } = renderHook(() => useTranslationTask());
-
+    if (edited) {
+      expect(useTranslatorStore.getState().taskId).toBeNull();
+      expect(useTranslatorStore.getState().targetSegments[0].text).toBe("");
+      expect(result.current.taskStatus).not.toBe("completed");
+      return;
+    }
     expect(useTranslatorStore.getState().taskId).toBe("task-history");
     expect(result.current.taskStatus).toBe("completed");
     expect(useTranslatorStore.getState().resultMode).toBe("intelligent");
@@ -515,7 +545,8 @@ describe("useTranslationTask", () => {
     taskContextMock.remoteTasksReady = false;
     taskContextMock.tasksSettled = false;
 
-    renderHook(() => useTranslationTask());
+    const { result } = renderHook(() => useTranslationTask());
+    expect(result.current.isResultReadOnly).toBe(false);
 
     expect(useTranslatorStore.getState().taskId).toBe("task-pending-sync");
     expect(useTranslatorStore.getState().activeMode).toBe("standard");

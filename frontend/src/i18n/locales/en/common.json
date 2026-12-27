@@ -1,4 +1,5 @@
 {
+  "moreActions": "More actions",
   "save": "Save",
   "cancel": "Cancel",
   "confirm": "Confirm",
@@ -31,9 +32,39 @@
   "executionMode": { "taskSubmission": "Queued task" },
   "persistence": {
     "workspaceReadFailed": "The saved workspace could not be loaded. MediaFlow started with the available fallback state.",
+    "workspaceCapacity": "Workspace too large to save. Export your subtitles, then clear unused documents.",
     "workspaceWriteFailed": "Workspace changes are not being saved. Check disk access before closing the app.",
     "preferencesWriteFailed": "Preference changes are not being saved. Check the backend connection before closing the app.",
     "recovered": "Saving has recovered and the latest state is stored."
+  },
+  "mediaErrors": {
+    "python_incompatible": "Update the downloader to support this Python version.",
+    "cookie_read_failed": "Could not read the session. Sign in again.",
+    "rate_limited": "The site is limiting requests. Try again later.",
+    "bot_check": "Complete the site’s verification in your browser.",
+    "youtube_runtime": "The YouTube runtime is unavailable. Check the download tools.",
+    "youtube_playback": "YouTube playback verification failed. Update the download tools.",
+    "proxy": "Could not reach the proxy. Check proxy settings.",
+    "access_denied": "The site denied access. Check the link and permissions.",
+    "twitter_guest_token": "Guest access to X failed. Try again later.",
+    "auth_required": "Sign in on the source site first.",
+    "network": "Connection failed. Check your network and try again.",
+    "region_blocked": "This media has regional or copyright restrictions.",
+    "unsupported_url": "Unsupported link. Check the media URL.",
+    "content_unavailable": "This media is unavailable or has been removed.",
+    "no_formats": "No downloadable format was found. Try another quality.",
+    "extractor_outdated": "The extractor may be outdated. Update the download tools.",
+    "no_info": "Could not read media information. Check the link.",
+    "unknown": "Could not analyze the media. Check the link or update the download tools.",
+    "download_changed": "The original file changed. Download it again.",
+    "task_output_conflict": "This file is a source or a reserved output. Choose another name."
+  },
+  "taskNames": {
+    "exportClips": "Export clips",
+    "exportVideo": "Export video",
+    "unknownMedia": "Untitled media",
+    "translation": "Translation",
+    "synthesis": "Video synthesis"
   },
   "startup": {
     "status": {

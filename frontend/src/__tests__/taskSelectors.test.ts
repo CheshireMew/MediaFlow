@@ -1,3 +1,6 @@
+import { getTranslationTargetLanguageFromPath } from "../services/domain/translationTargetLanguages";
+import { stripTranslationLanguageSuffix } from "../services/ui/relatedMedia";
+import { parseSRT, toSRT } from "../utils/subtitleParser";
 import { describe, expect, it } from "vitest";
 import {
   BACKEND_TASK_CONTRACT_FIELDS,
@@ -33,6 +36,47 @@ const transcriptionOutput = (
 });
 
 describe("taskSelectors transcribe media matching", () => {
+  it("recovers a legacy transcript only for an unchanged file at the recorded path", () => {
+    const source = { path: "E:/sample.mp4", name: "sample.mp4", size: 1024 };
+    const task: Task = {
+      ...BACKEND_TASK_CONTRACT_FIELDS,
+      id: "legacy-transcript", type: "pipeline", primary_operation: "transcribe",
+      status: "completed", progress: 100, created_at: 1_700_000_000_000,
+      artifacts: [{ kind: "video", role: "input", ref: source }],
+      result: { success: true, artifacts: [], outputs: { transcription: transcriptionOutput("original") } },
+    };
+    const opened = { ...source, file_version: "1024:1699999999000000000" };
+    expect(findCompletedTranscribeTask([task], opened)).toBe(task);
+    expect(mapTaskToTranscribeResult(task, opened)?.text).toBe("original");
+    for (const changed of [
+      { ...opened, size: 2000, file_version: "2000:1699999999000000000" },
+      { ...opened, file_version: "1024:1700000001000000000" },
+    ]) {
+      expect(findCompletedTranscribeTask([task], changed)).toBeUndefined();
+      expect(mapTaskToTranscribeResult(task, changed)).toBeNull();
+    }
+  });
+
+  it("matches the pipeline transcript after an SRT round trip but rejects edited cues", () => {
+    const source = { path: "E:/demo.srt", name: "demo.srt" };
+    const segments = [{ id: "1", start: 1.57, end: 4.17023, text: "hello" }];
+    const task: Task = {
+      ...BACKEND_TASK_CONTRACT_FIELDS,
+      id: "translated", type: "pipeline", primary_operation: "download",
+      status: "completed", progress: 100, created_at: 1,
+      request_params: { steps: [{ step_name: "transcribe", params: {} }, { step_name: "translate", params: {} }] },
+      artifacts: [
+        { kind: "subtitle", role: "output", producer_step: "transcribe", ref: source },
+        { kind: "subtitle", role: "output", producer_step: "translate", ref: { path: "E:/demo_EN.srt", name: "demo_EN.srt" } },
+      ],
+      result: { success: true, artifacts: [], outputs: { transcription: transcriptionOutput("hello", segments) } },
+    };
+    const parsed = parseSRT(toSRT(segments));
+    expect(findCompletedTranslationTask([task], source, parsed)).toBe(task);
+    expect(findCompletedTranslationTask([task], source, [{ ...parsed[0], end: 4.171 }])).toBeUndefined();
+    expect(findCompletedTranslationTask([task], source, [{ ...parsed[0], text: "edited" }])).toBeUndefined();
+  });
+
   it("matches an active transcribe task using structured media refs", () => {
     const task: Task = {
       ...BACKEND_TASK_CONTRACT_FIELDS,
@@ -123,8 +167,9 @@ describe("taskSelectors transcribe media matching", () => {
       mapTaskToTranscribeResult(
         task,
         { path: "E:/another/input.mp4", name: "input.mp4" },
-      )?.video_ref,
-    ).toEqual({
+      ),
+    ).toBeNull();
+    expect(mapTaskToTranscribeResult(task, null)?.video_ref).toEqual({
       path: "E:/canonical/sample.mp4",
       name: "sample.mp4",
     });
@@ -226,6 +271,13 @@ describe("taskSelectors transcribe media matching", () => {
         { path: "E:/subs/demo.srt", name: "demo.srt" },
       )?.id,
     ).toBe("task-translate");
+    expect(findActiveTranslationTask([task], { path: "e:\\SUBS\\Demo.srt", name: "Demo.srt" })).toBe(task);
+  });
+
+  it("recognizes numbered translations and proofread files consistently", () => {
+    expect(getTranslationTargetLanguageFromPath("movie_en (1).srt")).toBe("English");
+    expect(stripTranslationLanguageSuffix("movie_en (1)")).toBe("movie (1)");
+    expect(stripTranslationLanguageSuffix("movie_PR (2)")).toBe("movie (2)");
   });
 
   it("matches translation and transcription media from task artifacts", () => {

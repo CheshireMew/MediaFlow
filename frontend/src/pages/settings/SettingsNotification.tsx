@@ -16,7 +16,7 @@ export function SettingsNotification({ notification, inline = false, onDismiss }
       aria-atomic="true"
       className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${inline
         ? "mx-6 mb-3 max-h-[25vh] shrink-0 overflow-y-auto"
-        : "fixed bottom-6 right-6 z-50 w-[min(420px,calc(100vw-48px))] shadow-2xl"} ${
+        : "mx-4 mb-3 shrink-0 max-h-[18vh] overflow-y-auto"} ${
         notification.type === "error"
           ? "bg-red-500/10 text-red-400 border border-red-500/20"
           : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"

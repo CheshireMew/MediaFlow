@@ -58,9 +58,10 @@ export const TaskMonitor: React.FC<{ filterTypes?: string[]; showHeaderOverview?
   );
 
   return (
-    <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-lg overflow-hidden h-full min-w-0 flex flex-col">
+    <div className="work-panel task-monitor overflow-hidden h-full min-w-0 flex flex-col">
       <TaskMonitorHeader
         showHeaderOverview={showHeaderOverview}
+        allowGlobalActions={!filterTypes?.length}
         connected={connected}
         remoteTasksReady={remoteTasksReady}
         summary={summary}

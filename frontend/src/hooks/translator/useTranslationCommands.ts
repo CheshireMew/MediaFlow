@@ -1,5 +1,8 @@
+import { useConfirmation } from "../../components/ui/confirmationContext";
 import { handleExecutionSetupError } from "../../services/ui/executionSetupError";
 import type { SubtitleSegment } from "../../types/task";
+import { commitDocumentDrafts } from "../../services/persistence/documentDrafts";
+import { useTranslatorStore } from "../../stores/translatorStore";
 import { useTranslation } from "react-i18next";
 import { useMemo } from "react";
 import { useOperationScope } from "../useOperationScope";
@@ -48,13 +51,23 @@ export function useTranslationCommands({
 }: UseTranslationCommandsParams) {
   const { t } = useTranslation("translator");
   const { addTask } = useTaskActions();
+  const confirmAction = useConfirmation();
   const contextRef = sourceFileRef;
   const sourceVersion = useMemo(() => ({ sourceSegments, path: sourceFileRef?.path }), [sourceSegments, sourceFileRef?.path]);
   const beginSubmission = useOperationScope(sourceVersion, () => setSubmissionPhase("idle"));
 
   const submit = async (effectiveMode: TranslatorExecutionMode) => {
     if (sourceSegments.length === 0) return;
+    commitDocumentDrafts();
+    const current = useTranslatorStore.getState();
     const operation = beginSubmission();
+    if (current.originalTarget) {
+      const accepted = await confirmAction({ message: t("feedback.replaceDraft"), tone: "danger" });
+      if (!accepted || !operation.isCurrent() || useTranslatorStore.getState().targetSegments !== current.targetSegments) {
+        operation.finish();
+        return;
+      }
+    }
     if (effectiveMode === "proofread") previousTranslateModeRef.current = mode;
     setSubmissionPhase("submitting");
     setLocalError(null);
@@ -76,24 +89,13 @@ export function useTranslationCommands({
           type: "pipeline",
           name: t(effectiveMode === "proofread" ? "task.proofreadName" : "task.translateName",
             { name: contextRef?.name ?? t("task.subtitleFallback") }),
-          request_params: {
-            pipeline_id: "translator_tool",
-            steps: [{
-              step_name: "translate",
-              params: {
-                segments: sourceSegments,
-                context_ref: contextRef,
-                target_language: targetLang,
-                mode: effectiveMode,
-              },
-            }],
-          },
         },
       });
       // The backend task remains in the global monitor even if its document
       // was replaced while the submission was awaiting a response.
       if (!operation.isCurrent()) return;
       applyExecutionOutcome({ outcome: executionResult, setExecutionMode });
+      if (useTranslatorStore.getState().targetSegments !== current.targetSegments) return;
       setTaskId(submission.task_id);
       setLocalError(null);
     } catch (e) {

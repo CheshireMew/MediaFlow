@@ -1,5 +1,6 @@
 import {
   WORKSPACE_PATCH_FORMAT,
+  MAX_WORKSPACE_PATCH_BYTES,
   type WorkspacePatchEnvelope,
   type WorkspaceState,
 } from "../../src/contracts/workspaceStateContract";
@@ -14,8 +15,9 @@ export type WorkspaceJournalRecord = WorkspaceJournalChange & {
   revision: number;
 };
 
-const MAX_WORKSPACE_STATE_BYTES = 16 * 1024 * 1024;
-const MAX_WORKSPACE_PATCH_BYTES = 4 * 1024 * 1024;
+const MAX_WORKSPACE_STATE_BYTES = 64 * 1024 * 1024;
+import { DOCUMENT_KEYS } from "../../src/contracts/workspaceStateContract";
+const MAX_DOCUMENT_VALUE_NODES = 2_000_000;
 export const MAX_WORKSPACE_JOURNAL_BYTES = MAX_WORKSPACE_STATE_BYTES + MAX_WORKSPACE_PATCH_BYTES;
 const MAX_WORKSPACE_OPERATIONS = 4_096;
 const MAX_WORKSPACE_PATH_DEPTH = 32;
@@ -38,19 +40,29 @@ export function assertContentByteLimit(content: string, limit: number, label: st
   }
 }
 
-function assertWorkspaceValueBudget(value: unknown) {
+function assertWorkspaceBudget(state: WorkspaceState) {
+  const other = { ...state };
+  for (const key of DOCUMENT_KEYS) {
+    if (key in state) assertWorkspaceValueBudget(state[key], true);
+    delete other[key];
+  }
+  assertWorkspaceValueBudget(other);
+}
+
+function assertWorkspaceValueBudget(value: unknown, document = false) {
+  const maximumNodes = document ? MAX_DOCUMENT_VALUE_NODES : MAX_WORKSPACE_VALUE_NODES;
   const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
   let nodes = 0;
   while (stack.length > 0) {
     const current = stack.pop()!;
     nodes += 1;
-    if (nodes > MAX_WORKSPACE_VALUE_NODES) {
+    if (nodes > maximumNodes) {
       throw new Error("Workspace state contains too many values.");
     }
     if (current.depth > MAX_WORKSPACE_VALUE_DEPTH) {
       throw new Error("Workspace state exceeds the supported nesting depth.");
     }
-    if (typeof current.value === "string" && current.value.length > MAX_WORKSPACE_STRING_LENGTH) {
+    if (typeof current.value === "string" && current.value.length > (document ? MAX_WORKSPACE_STATE_BYTES : MAX_WORKSPACE_STRING_LENGTH)) {
       throw new Error("Workspace state contains an oversized string value.");
     }
     if (Array.isArray(current.value)) {
@@ -77,7 +89,7 @@ export function parseWorkspaceState(content: string): WorkspaceState {
   if (!isRecord(parsed)) {
     throw new Error("Workspace state must be a JSON object.");
   }
-  assertWorkspaceValueBudget(parsed);
+  assertWorkspaceBudget(parsed);
   return parsed;
 }
 
@@ -100,7 +112,8 @@ export function parseWorkspaceWrite(content: string): WorkspaceState | Workspace
     throw new Error("Workspace state write must be a JSON object.");
   }
   if (parsed.format !== WORKSPACE_PATCH_FORMAT) {
-    assertWorkspaceValueBudget(parsed);
+    assertContentByteLimit(JSON.stringify(parsed) + "\n", MAX_WORKSPACE_STATE_BYTES, "Workspace state");
+    assertWorkspaceBudget(parsed);
     return parsed;
   }
   assertContentByteLimit(content, MAX_WORKSPACE_PATCH_BYTES, "Workspace patch");
@@ -127,7 +140,7 @@ export function parseWorkspaceWrite(content: string): WorkspaceState | Workspace
       return { op: "delete" as const, path: operationPath };
     }
     if (candidate.op === "set" && "value" in candidate) {
-      assertWorkspaceValueBudget(candidate.value);
+      assertWorkspaceValueBudget(candidate.value, DOCUMENT_KEYS.has(String(operationPath[0])));
       return { op: "set" as const, path: operationPath, value: candidate.value };
     }
     throw new Error("Workspace patch operation is invalid.");
@@ -135,15 +148,15 @@ export function parseWorkspaceWrite(content: string): WorkspaceState | Workspace
   return { format: WORKSPACE_PATCH_FORMAT, operations };
 }
 
-export function applyWorkspaceJournal(state: WorkspaceState, content: string) {
-  for (const change of parseWorkspaceJournal(content).changes) {
+export function applyWorkspaceJournal(state: WorkspaceState, content: string, recoverPrefix = false) {
+  for (const change of parseWorkspaceJournal(content, recoverPrefix).changes) {
     state = change.format === WORKSPACE_REPLACE_FORMAT
       ? change.state : applyWorkspacePatch(state, change);
   }
   return state;
 }
 
-export function parseWorkspaceJournal(content: string) {
+export function parseWorkspaceJournal(content: string, recoverPrefix = false) {
   assertContentByteLimit(
     content,
     MAX_WORKSPACE_JOURNAL_BYTES,
@@ -159,37 +172,42 @@ export function parseWorkspaceJournal(content: string) {
   for (let index = 0; index <= finalRecordIndex; index += 1) {
     const line = lines[index];
     if (!line.trim()) continue;
-    let record: WorkspaceJournalRecord;
     try {
-      record = JSON.parse(line) as WorkspaceJournalRecord;
-    } catch (error) {
-      if (index === finalRecordIndex) {
-        // Saving must replace the damaged suffix in the same atomic write as
-        // the new record, otherwise it becomes corruption in the middle.
-        return { changes, content: `${lines.slice(0, index).join("\n")}\n` };
+      let record: WorkspaceJournalRecord;
+      try {
+        record = JSON.parse(line) as WorkspaceJournalRecord;
+      } catch (error) {
+        if (index === finalRecordIndex) {
+          // Saving must replace the damaged suffix in the same atomic write as
+          // the new record, otherwise it becomes corruption in the middle.
+          return { changes, content: `${lines.slice(0, index).join("\n")}\n` };
+        }
+        throw new Error(`Workspace journal is corrupt at record ${index + 1}.`, {
+          cause: error,
+        });
       }
-      throw new Error(`Workspace journal is corrupt at record ${index + 1}.`, {
-        cause: error,
-      });
+      if (!isRecord(record) || typeof record.sessionId !== "string") {
+        throw new Error(`Workspace journal record ${index + 1} is invalid.`);
+      }
+      let change: WorkspaceJournalChange;
+      if (record.format === WORKSPACE_REPLACE_FORMAT) {
+        change = { format: WORKSPACE_REPLACE_FORMAT, state: parseWorkspaceState(JSON.stringify(record.state)) };
+      } else {
+        // Journal metadata is outside the original renderer patch byte budget.
+        const patch = parseWorkspaceWrite(JSON.stringify({ format: record.format, operations: record.operations }));
+        if (!isWorkspacePatch(patch)) throw new Error(`Workspace journal record ${index + 1} is invalid.`);
+        change = patch;
+      }
+      const latestRevision = latestRevisionByJournalSession.get(record.sessionId) ?? -1;
+      if (!Number.isSafeInteger(record.revision) || record.revision <= latestRevision) {
+        throw new Error(`Workspace journal record ${index + 1} has an invalid revision.`);
+      }
+      changes.push(change);
+      latestRevisionByJournalSession.set(record.sessionId, record.revision);
+    } catch (error) {
+      if (!recoverPrefix) throw error;
+      return { changes, content: lines.slice(0, index).join("\n") };
     }
-    if (!isRecord(record) || typeof record.sessionId !== "string") {
-      throw new Error(`Workspace journal record ${index + 1} is invalid.`);
-    }
-    let change: WorkspaceJournalChange;
-    if (record.format === WORKSPACE_REPLACE_FORMAT) {
-      change = { format: WORKSPACE_REPLACE_FORMAT, state: parseWorkspaceState(JSON.stringify(record.state)) };
-    } else {
-      // Journal metadata is outside the original renderer patch byte budget.
-      const patch = parseWorkspaceWrite(JSON.stringify({ format: record.format, operations: record.operations }));
-      if (!isWorkspacePatch(patch)) throw new Error(`Workspace journal record ${index + 1} is invalid.`);
-      change = patch;
-    }
-    const latestRevision = latestRevisionByJournalSession.get(record.sessionId) ?? -1;
-    if (!Number.isSafeInteger(record.revision) || record.revision <= latestRevision) {
-      throw new Error(`Workspace journal record ${index + 1} has an invalid revision.`);
-    }
-    changes.push(change);
-    latestRevisionByJournalSession.set(record.sessionId, record.revision);
   }
   return { changes, content };
 }
@@ -222,7 +240,7 @@ export function applyWorkspacePatch(state: WorkspaceState, patch: WorkspacePatch
       parent[finalPart as never] = operation.value as never;
     }
   }
-  assertWorkspaceValueBudget(nextState);
+  assertWorkspaceBudget(nextState);
   assertContentByteLimit(`${JSON.stringify(nextState)}\n`, MAX_WORKSPACE_STATE_BYTES, "Workspace state");
   return nextState;
 }

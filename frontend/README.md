@@ -20,6 +20,6 @@ npm run test:e2e
 npm run build:app
 ```
 
-`npm run build:smoke` 需要仓库根目录已经存在由 `scripts/build_desktop_backend.py` 生成的 `dist-desktop-backend/mediaflow-backend`。它会生成未压缩的 Windows Electron 产物，检查真实后端资源，启动桌面应用，并验证 preload 暴露的后端状态为 `ready`。该命令属于 CI/发布验收，不是日常开发启动入口。
+`npm run build:smoke` 与 `npm run build` 共用工具准备和后端构建步骤。本地使用 PDM 2.28.0 校验依赖并重建后端，CI 使用同一次工作流中通过检查的对应提交产物。它会生成未压缩的 Windows Electron 产物，检查真实后端资源，启动桌面应用，并验证 preload 暴露的后端状态为 `ready`。该命令属于 CI/发布验收，不是日常开发启动入口。
 
 任务协议和桌面桥版本以 `../contracts/runtime-contract.json` 为准。`src/types/generatedApi.ts` 是生成文件，不应手工修改；合同或后端模型改变后，在仓库根目录运行 `scripts/generate_frontend_api_types.py` 重新生成并执行 `--check`。

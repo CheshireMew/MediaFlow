@@ -93,6 +93,10 @@ export function getTaskQueueState(status: TaskStatus): TaskQueueState {
   return TASK_STATUS_PROJECTION[status].queue_state;
 }
 
+export function isTerminalTaskStatus(status: TaskStatus): boolean {
+  return TASK_STATUS_PROJECTION[status].persistence_scope === "history";
+}
+
 export function isRuntimeTaskActive(status: TaskStatus): boolean {
   return TASK_STATUS_PROJECTION[status].is_active;
 }

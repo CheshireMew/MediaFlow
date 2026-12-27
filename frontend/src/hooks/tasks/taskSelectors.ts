@@ -1,3 +1,5 @@
+import { STEP_OPERATIONS } from "../../contracts/generatedTaskCatalog";
+import { sameSubtitleSource } from "../../utils/subtitleSource";
 import type { PipelineRequest } from "../../types/api";
 import type { TranslationOutput } from "../../types/generatedApi";
 import type { SubtitleSegment, Task } from "../../types/task";
@@ -5,15 +7,16 @@ import type { TranscribeResult } from "../../types/transcriber";
 import type { TranslatorExecutionMode } from "../../stores/translatorStore";
 import { isTranslationTargetLanguage } from "../../services/domain";
 import type { DownloadHistoryItem } from "../../stores/downloaderStore";
-import { getTaskMediaRefs } from "../../services/ui/taskMedia";
 import {
+  hasTaskStep,
   hasTranscribeStep,
   resolveTranscribeTaskMedia,
   resolveTranslationTaskMedia,
 } from "../../services/tasks/taskMediaResolver";
 import {
   type MediaReference,
-  resolveMediaReferencePath,
+  sameMediaPath,
+  matchesRecordedMedia,
 } from "../../services/ui/mediaReference";
 import {
   isTaskActive,
@@ -63,7 +66,7 @@ export const selectTaskById = (
 };
 
 export const isDownloadTask = (task: Task): boolean => {
-  return task.primary_operation === "download";
+  return task.primary_operation === STEP_OPERATIONS.download;
 };
 
 export const getDownloadTaskUrl = (task: Task): string | null => {
@@ -98,56 +101,42 @@ export const getActiveDownloadTasks = (tasks: Task[]): Task[] =>
       isTaskActive(task),
   );
 
+export function matchesTranslationDocument(task: Task, file: MediaReference | null) {
+  return hasTaskStep(task, "translate") &&
+    sameMediaPath(file?.path, getTranslationTaskMediaRefs(task).sourceSubtitleRef?.path);
+}
+
+function findTranslationTask(
+  tasks: Task[],
+  file: MediaReference | null,
+  segments: SubtitleSegment[] | undefined,
+  accept: (task: Task) => boolean,
+) {
+  return tasks.find(task =>
+    accept(task) && matchesTranslationDocument(task, file) && matchesTranslationSource(task, segments));
+}
+
 export const findActiveTranslationTask = (
   tasks: Task[],
   sourceFileRef: MediaReference | null,
   sourceSegments?: SubtitleSegment[],
 ): Task | undefined =>
-  tasks.find((task) => {
-    if (task.primary_operation !== "translate") return false;
-    if (!isTaskActive(task)) {
-      return false;
-    }
-
-    const sourceIdentity = resolveMediaReferencePath(sourceFileRef);
-    if (sourceIdentity) {
-      const taskMediaRefs = getTranslationTaskMediaRefs(task);
-      const sourceSubtitleIdentity = resolveMediaReferencePath(taskMediaRefs.sourceSubtitleRef);
-      return sourceSubtitleIdentity === sourceIdentity && matchesTranslationSource(task, sourceSegments);
-    }
-
-    return false;
-  });
+  findTranslationTask(tasks, sourceFileRef, sourceSegments, isTaskActive);
 
 export const findCompletedTranslationTask = (
   tasks: Task[],
   sourceFileRef: MediaReference | null,
   sourceSegments?: SubtitleSegment[],
 ): Task | undefined =>
-  tasks.find((task) => {
-    if (task.primary_operation !== "translate") return false;
-    if (task.status !== "completed") return false;
-    if (!hasCurrentTaskDetails(task)) return false;
+  findTranslationTask(tasks, sourceFileRef, sourceSegments,
+    task => task.status === "completed" && hasCurrentTaskDetails(task));
 
-    const sourceIdentity = resolveMediaReferencePath(sourceFileRef);
-    if (sourceIdentity) {
-      const taskMediaRefs = getTranslationTaskMediaRefs(task);
-      const sourceSubtitleIdentity = resolveMediaReferencePath(taskMediaRefs.sourceSubtitleRef);
-      return sourceSubtitleIdentity === sourceIdentity && matchesTranslationSource(task, sourceSegments);
-    }
-
-    return false;
-  });
-
-function matchesTranslationSource(task: Task, current?: SubtitleSegment[]) {
+export function matchesTranslationSource(task: Task, current?: SubtitleSegment[]) {
   if (current === undefined) return true;
   const step = task.request_params?.steps.find((item) => item.step_name === "translate");
   if (!step || step.step_name !== "translate") return false;
-  const submitted = step.params.segments;
-  return submitted?.length === current.length && current.every((segment, index) => {
-    const source = submitted[index];
-    return source.start === segment.start && source.end === segment.end && source.text === segment.text;
-  });
+  const submitted = step.params.segments?.length ? step.params.segments : task.result?.outputs?.transcription?.segments;
+  return !!submitted && sameSubtitleSource(submitted, current);
 }
 
 export const findActiveTranscribeTask = (
@@ -158,17 +147,7 @@ export const findActiveTranscribeTask = (
     if (!isTaskActive(task)) return false;
     if (!hasTranscribeStep(task)) return false;
 
-    const mediaIdentity = resolveMediaReferencePath(fileRef);
-    if (!mediaIdentity) return false;
-    const transcribeMediaRefs = resolveTranscribeTaskMedia(task);
-    const sourceIdentity = resolveMediaReferencePath(transcribeMediaRefs.sourceMediaRef);
-    if (sourceIdentity === mediaIdentity) {
-      return true;
-    }
-    if (sourceIdentity) {
-      return false;
-    }
-    return false;
+    return matchesRecordedMedia(fileRef, resolveTranscribeTaskMedia(task).sourceMediaRef, task.created_at);
   });
 
 export const findCompletedTranscribeTask = (
@@ -181,17 +160,7 @@ export const findCompletedTranscribeTask = (
     if (requireDetails && !hasCurrentTaskDetails(task)) return false;
     if (!hasTranscribeStep(task)) return false;
 
-    const mediaIdentity = resolveMediaReferencePath(fileRef);
-    if (!mediaIdentity) return false;
-    const transcribeMediaRefs = resolveTranscribeTaskMedia(task);
-    const sourceIdentity = resolveMediaReferencePath(transcribeMediaRefs.sourceMediaRef);
-    if (sourceIdentity === mediaIdentity) {
-      return true;
-    }
-    if (sourceIdentity) {
-      return false;
-    }
-    return false;
+    return matchesRecordedMedia(fileRef, resolveTranscribeTaskMedia(task).sourceMediaRef, task.created_at);
   });
 
 export const mapTaskToTranscribeResult = (
@@ -203,14 +172,10 @@ export const mapTaskToTranscribeResult = (
   const transcription = task.result.outputs?.transcription;
   if (!transcription) return null;
   const transcribeMediaRefs = resolveTranscribeTaskMedia(task);
-  const taskMediaRefs = getTaskMediaRefs(task);
-  const subtitleRef =
-    taskMediaRefs.subtitleRef ??
-    transcribeMediaRefs.subtitleRef;
-  const videoRef =
-    taskMediaRefs.videoRef ??
-    transcribeMediaRefs.sourceMediaRef ??
-    fileRef;
+  if (fileRef && transcribeMediaRefs.sourceMediaRef &&
+    !matchesRecordedMedia(fileRef, transcribeMediaRefs.sourceMediaRef, task.created_at)) return null;
+  const subtitleRef = transcribeMediaRefs.subtitleRef;
+  const videoRef = transcribeMediaRefs.sourceMediaRef ?? fileRef;
 
   return {
     segments: transcription.segments,

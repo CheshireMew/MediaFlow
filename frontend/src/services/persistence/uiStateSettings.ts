@@ -1,3 +1,4 @@
+import { WriteQueue, type KeyRevisions } from "./writeQueue";
 import {
   settingsService,
   type ResolvedUserSettings,
@@ -13,14 +14,9 @@ type UiState = Record<string, JsonValue>;
 let initialized = false;
 let cachedSettings: ResolvedUserSettings | null = null;
 let cachedUiState: UiState = {};
-let pendingWrite: Promise<void> | null = null;
-let writeTimer: ReturnType<typeof setTimeout> | null = null;
-let dirty = false;
-const revisionsByKey = new Map<string, number>();
-let mutationRevision = 0;
-let automaticAttempts = 0;
+type WriteOptions = { keepalive?: boolean };
+const writes = new WriteQueue<WriteOptions>(() => initialized && !!cachedSettings, persistUiState);
 const initializedListeners = new Set<() => void>();
-const WRITE_DEBOUNCE_MS = 250;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -61,29 +57,22 @@ export function initializeUiStateSettings(settings: ResolvedUserSettings | null)
   initialized = true;
   cachedSettings = settings ? normalizeSettings(settings) : null;
   const loaded = normalizeUiState(settings?.ui_state);
-  for (const key of revisionsByKey.keys()) {
+  for (const key of writes.keys) {
     if (key in cachedUiState) loaded[key] = cachedUiState[key];
     else delete loaded[key];
   }
   cachedUiState = loaded;
+  writes.schedule();
   for (const listener of initializedListeners) {
     listener();
   }
 }
 
 export function resetUiStateSettingsForTests() {
-  if (writeTimer !== null) {
-    clearTimeout(writeTimer);
-    writeTimer = null;
-  }
+  writes.reset();
   initialized = false;
   cachedSettings = null;
   cachedUiState = {};
-  pendingWrite = null;
-  dirty = false;
-  revisionsByKey.clear();
-  mutationRevision = 0;
-  automaticAttempts = 0;
 }
 
 export function subscribeUiStateSettingsInitialized(listener: () => void) {
@@ -117,77 +106,35 @@ export function writeUiStateValue<T>(key: string, value: T | null) {
     };
   }
 
-  revisionsByKey.set(key, ++mutationRevision);
-  automaticAttempts = 0;
-  dirty = true;
-  if (initialized) scheduleWrite();
+  writes.mark(key);
 }
 
-function scheduleWrite() {
-  if (writeTimer !== null) {
-    clearTimeout(writeTimer);
-  }
-  writeTimer = setTimeout(() => {
-    void flushUiStateSettings();
-  }, WRITE_DEBOUNCE_MS);
+export function flushUiStateSettings(options?: WriteOptions) {
+  return writes.flush(options);
 }
 
-export async function flushUiStateSettings(options?: { keepalive?: boolean }) {
-  if (writeTimer !== null) {
-    clearTimeout(writeTimer);
-    writeTimer = null;
-  }
-  if (!initialized || !cachedSettings || !dirty) {
-    return pendingWrite ?? Promise.resolve();
-  }
-  while (pendingWrite) {
-    await pendingWrite;
-    if (!dirty) {
-      return;
-    }
-  }
-
-  const keyRevisions = new Map(revisionsByKey);
+async function persistUiState(keyRevisions: KeyRevisions, options?: WriteOptions): Promise<"success" | "retry"> {
   const updates = Object.fromEntries([...keyRevisions.keys()]
     .filter((key) => key in cachedUiState).map((key) => [key, cachedUiState[key]]));
   const removals = [...keyRevisions.keys()].filter((key) => !(key in cachedUiState));
 
-  pendingWrite = settingsService
-    .patchUiState({ updates, remove: removals }, options)
-    .then((updated) => {
-      clearPersistenceFailure("preferences-write");
-      for (const [key, revision] of keyRevisions) {
-        if (revisionsByKey.get(key) === revision) revisionsByKey.delete(key);
-      }
-      dirty = revisionsByKey.size > 0;
-      automaticAttempts = 0;
-      if (updated) {
-        const normalized = normalizeSettings(updated);
-        cachedSettings = { ...normalized, ui_state: cachedUiState };
-      }
-    })
-    .catch((error) => {
-      dirty = revisionsByKey.size > 0;
-      automaticAttempts += 1;
-      console.warn("[UIState] Failed to persist UI state.", error);
-      reportPersistenceFailure("preferences-write", error);
-    })
-    .finally(() => {
-      pendingWrite = null;
-      if (dirty && automaticAttempts < 3) {
-        scheduleWrite();
-      }
-    });
-
-  await pendingWrite;
+  try {
+    const updated = await settingsService.patchUiState({ updates, remove: removals }, options);
+    clearPersistenceFailure("preferences-write");
+    writes.acknowledge(keyRevisions);
+    if (updated) cachedSettings = { ...normalizeSettings(updated), ui_state: cachedUiState };
+    return "success";
+  } catch (error) {
+    console.warn("[UIState] Failed to persist UI state.", error);
+    reportPersistenceFailure("preferences-write", error);
+    return "retry";
+  }
 }
 
-export async function flushUiStateSettingsForShutdown() {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await flushUiStateSettings();
-    if (!pendingWrite && !dirty) return true;
-  }
-  return !pendingWrite && !dirty;
+export function preferenceRevision() { return writes.revision; }
+
+export function flushUiStateSettingsForShutdown() {
+  return writes.shutdown();
 }
 
 if (typeof window !== "undefined") {

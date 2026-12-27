@@ -2,11 +2,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from backend.contracts import task_queue_state
-from backend.models.media_contracts import TaskArtifact
+from backend.models.media_contracts import TaskArtifact, TaskResult
 from backend.models.task_contracts import TaskSummaryView, TaskView
 from backend.models.task_model import Task
 from backend.models.task_snapshot import TaskSnapshot
-from backend.services.task_projection import primary_operation, task_artifacts
+from backend.services.task_projection import summary_fields
 
 
 class TaskQueueView:
@@ -36,14 +36,11 @@ class TaskQueueView:
         operation = self._value(task, "primary_operation")
         raw_artifacts = self._value(task, "summary_artifacts", []) or []
         if not operation and not isinstance(task, Mapping):
-            operation = primary_operation(task.type, task.request_params)
-            raw_artifacts = [
-                artifact.model_dump(mode="json")
-                for artifact in task_artifacts(
-                    request_params=task.request_params,
-                    result=task.result,
-                )
-            ]
+            operation, raw_artifacts = summary_fields(
+                task.type, task.request_params, task.result,
+                execution_spec=getattr(task, "execution_spec", None),
+                checkpoint=getattr(task, "checkpoint", None),
+            )
         task_id = str(self._value(task, "id"))
         status = str(self._value(task, "status"))
         queue_state = task_queue_state(status)
@@ -80,7 +77,7 @@ class TaskQueueView:
             created_at=int(self._value(task, "created_at")),
             queue_state=queue_state,
             queue_position=queue_position,
-            can_retry=bool(self._value(task, "can_retry", False)) if isinstance(task, Mapping) else (
+            can_retry=bool(self._value(task, "can_retry", False)) if isinstance(task, Mapping) or hasattr(task, "can_retry") else (
                 status == "failed" and task.type == "pipeline" and bool((task.request_params or {}).get("steps"))
             ),
         )
@@ -99,9 +96,15 @@ class TaskQueueView:
             queued_ids=queued_ids,
             queued_order=queued_order,
         )
+        result = task.result
+        if task.status == "failed" and not result and (checkpoint := task.checkpoint):
+            result = TaskResult(success=False, error=task.error,
+                                artifacts=[a for a in summary.artifacts if a.role == "output"],
+                                outputs=checkpoint.get("outputs") or {},
+                                execution_trace=checkpoint.get("trace") or [])
         return TaskView(
             **summary.model_dump(mode="python"),
-            result=task.result,
+            result=result,
             request_params=task.request_params,
         )
 

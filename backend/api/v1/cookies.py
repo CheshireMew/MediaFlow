@@ -32,20 +32,16 @@ def create_router(download_application) -> APIRouter:
         try:
             if not req.cookies:
                 raise HTTPException(status_code=400, detail="No cookies provided")
-            await asyncio.to_thread(
+            saved = await asyncio.to_thread(
                 download_application.save_cookies,
                 req.domain,
                 req.cookies,
             )
-            return CookieStatusResponse(
-                domain=req.domain,
-                has_valid_cookies=True,
-                cookie_path=req.domain,
-            )
+            return CookieStatusResponse.model_validate(saved)
         except HTTPException:
             raise
         except Exception as e:
-            logger.error(f"Failed to save cookies: {e}")
+            logger.error("Failed to save cookies: {}", type(e).__name__)
             raise HTTPException(status_code=500, detail=str(e))
 
     @router.get("/status/{domain}", response_model=CookieStatusResponse)

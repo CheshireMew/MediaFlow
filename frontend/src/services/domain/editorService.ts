@@ -18,6 +18,9 @@ import {
 } from "./executionAccess";
 import { apiClient } from "../../api/client";
 
+// Keep the persistent selection in the same order as user choices.
+let pendingWatermark: Promise<ImagePreviewResponse> | undefined;
+
 export const editorService = {
   async transcribeSegment(payload: {
     audio_ref: MediaReference;
@@ -51,10 +54,21 @@ export const editorService = {
   },
 
   async uploadWatermark(file: File): Promise<ImagePreviewResponse> {
-    return await apiClient.uploadWatermark(file);
+    const previous = pendingWatermark;
+    const operation = (async () => {
+      if (previous) await previous.catch(() => undefined);
+      return apiClient.uploadWatermark(file);
+    })();
+    pendingWatermark = operation;
+    try {
+      return await operation;
+    } finally {
+      if (pendingWatermark === operation) pendingWatermark = undefined;
+    }
   },
 
   async getLatestWatermark(): Promise<ImagePreviewResponse | null> {
+    if (pendingWatermark) return await pendingWatermark;
     return await executeBackendDirectCall({
       payload: undefined,
       backendCall: () => apiClient.getLatestWatermark(),

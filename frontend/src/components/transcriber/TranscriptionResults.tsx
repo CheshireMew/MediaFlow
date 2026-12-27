@@ -36,9 +36,9 @@ export function TranscriptionResults({
   const normalizedResult = normalizeTranscribeResult(result);
 
   return (
-    <div className="h-full min-w-0 flex flex-col bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
+    <div className="work-panel h-full min-w-0 flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="p-4 border-b border-[var(--border-subtle)] flex flex-wrap justify-between items-center gap-3">
+      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex flex-wrap justify-between items-center gap-3">
         <h2 className="text-base font-semibold text-white flex items-center gap-2">
            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
              <FileText className="w-4 h-4 text-indigo-400" />
@@ -51,7 +51,7 @@ export function TranscriptionResults({
               onClick={onSmartSplit}
               title={t("actions.smartSplitHint")}
               disabled={isSmartSplitting}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 disabled:bg-white/5 text-amber-300 disabled:text-slate-400 border border-amber-500/20 disabled:border-white/5 text-sm font-medium transition-colors"
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 disabled:bg-white/5 text-indigo-200 disabled:text-slate-400 border border-indigo-500/20 disabled:border-white/5 text-sm font-medium transition-colors"
             >
               <Scissors className="w-4 h-4" />
               {isSmartSplitting ? t("actions.smartSplitting") : t("actions.smartSplit")}
@@ -87,14 +87,14 @@ export function TranscriptionResults({
              {normalizedResult.subtitle_ref?.path && (
                  <button 
                   onClick={() => isDesktopRuntime() && void fileService.showInExplorer(normalizedResult.subtitle_ref!.path)}
-                  className="text-xs text-slate-400 hover:text-indigo-400 flex items-center gap-1.5 transition-colors px-3 py-2 rounded-lg hover:bg-white/5"
+                  className="text-xs min-w-0 text-slate-400 hover:text-indigo-400 flex items-center gap-1.5 transition-colors px-3 py-2 rounded-lg hover:bg-white/5"
                  >
                    <FolderOpen className="w-3.5 h-3.5" />
                    <span className="truncate max-w-[200px]">{normalizedResult.subtitle_ref.path}</span>
                  </button>
              )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 ml-auto">
                 <button
                 onClick={() => {
                     const payload: TranslatorPayload = createNavigationMediaPayload({
@@ -107,14 +107,14 @@ export function TranscriptionResults({
                         toast.warning(t("results.missingSubtitleAlert"));
                     }
                 }}
-                className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/20 hover:border-indigo-500/30 rounded-xl text-sm font-medium transition-all"
+                className="flex items-center gap-2 px-3 py-2 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/20 hover:border-indigo-500/30 rounded-xl text-sm font-medium transition-all"
                 >
                 <ArrowRight size={16} />
                 {t("actions.translate")}
                 </button>
                 <button
                 onClick={onSendToEditor}
-                className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition-colors"
+                className="flex items-center gap-2 px-3 py-2 brand-button rounded-lg text-sm font-medium transition-colors"
                 >
                 <Clapperboard size={16} />
                 {t("actions.openEditor")}

@@ -104,7 +104,7 @@ describe("useEditorFileLoader", () => {
       await result.current.handleOpenSubtitle();
     });
 
-    expect(electronAPI.openFile).toHaveBeenCalledWith({ profile: "subtitle" });
+    expect(electronAPI.openFile).toHaveBeenCalledWith({ profile: "editor-subtitle" });
   });
 
   test("loads a transport stream video when the subtitle keeps the media suffix", async () => {

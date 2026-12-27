@@ -6,6 +6,7 @@ export const DESKTOP_FILE_SYSTEM_CHANNELS = {
   writeTextFile: "fs:writeTextFile",
   readTextFileSnapshot: "fs:readTextFileSnapshot",
   writeTextFileIfUnchanged: "fs:writeTextFileIfUnchanged",
+  inspectMedia: "fs:inspectMedia",
   getFileSize: "fs:getFileSize",
   rememberRendererFile: "fs:rememberRendererFile",
   readWorkspaceState: "workspace:readState",

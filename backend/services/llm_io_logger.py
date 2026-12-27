@@ -39,7 +39,7 @@ def log_llm_messages(label: str, messages: list[dict[str, str]]) -> None:
             logger.warning(
                 "[LLM IO] Failed to serialize {} request payload: {}",
                 label,
-                exc,
+                type(exc).__name__,
             )
 
 
@@ -60,7 +60,7 @@ def log_llm_response(label: str, response: Any) -> None:
             logger.warning(
                 "[LLM IO] Failed to serialize {} response payload: {}",
                 label,
-                exc,
+                type(exc).__name__,
             )
 
 

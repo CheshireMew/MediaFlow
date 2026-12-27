@@ -1,9 +1,10 @@
-import { useCallback } from "react";
+import { getDesktopApi } from "../../services/desktop";
+import { useCallback, useRef } from "react";
 
 import { isDesktopRuntime } from "../../services/domain";
 import type { ElectronFile } from "../../types/electron";
 import { fileService } from "../../services/fileService";
-import { normalizeMediaReference, toElectronFile } from "../../services/ui/mediaReference";
+import { normalizeMediaReference, sameMediaPath, toElectronFile } from "../../services/ui/mediaReference";
 import { attachElectronFileSource } from "../../services/ui/electronFileSource";
 import {
   buildHtmlFileAccept,
@@ -31,29 +32,39 @@ export function useTranscriberFileActions({
 }: UseTranscriberFileActionsParams) {
   const fileProfile = "transcriber-media" as const;
 
+  const generation = useRef(0);
   const clearResultAndSetFile = useCallback(
     (nextFile: ElectronFile | null) => {
-      if (nextFile?.path !== file?.path) {
+      ++generation.current;
+      const pathChanged = nextFile?.path !== file?.path && !sameMediaPath(nextFile?.path, file?.path);
+      if (pathChanged || nextFile?.size !== file?.size || nextFile?.file_version !== file?.file_version) {
         setResult(null);
         setCurrentTranscriptionTaskId(null);
       }
       setFile(nextFile);
     },
-    [file?.path, setCurrentTranscriptionTaskId, setFile, setResult],
+    [file?.path, file?.size, file?.file_version, setCurrentTranscriptionTaskId, setFile, setResult],
   );
 
   const handleFileDrop = useCallback(
-    (e: React.DragEvent) => {
+    async (e: React.DragEvent) => {
       e.preventDefault();
       const droppedFile = e.dataTransfer.files[0];
       if (droppedFile && fileMatchesOpenDialogProfile(droppedFile, fileProfile)) {
         if (isDesktopRuntime()) {
           try {
             const path = fileService.getPathForFile(droppedFile);
-            Object.defineProperty(droppedFile, "path", { value: path });
+            const { name, size, type } = droppedFile;
+            const operation = ++generation.current;
+            const inspect = getDesktopApi()?.inspectMedia;
+            const stat = inspect ? await inspect(path) : null;
+            if (generation.current !== operation || (inspect && !stat)) return;
+            const ref = normalizeMediaReference({ path, name, size, type, ...stat });
+            if (ref) clearResultAndSetFile(attachElectronFileSource(toElectronFile(ref), "file-drop"));
           } catch (err) {
             console.warn("Failed to get path via electronAPI:", err);
           }
+          return;
         }
         clearResultAndSetFile(
           attachElectronFileSource(droppedFile as ElectronFile, "file-drop"),

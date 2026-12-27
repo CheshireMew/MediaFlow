@@ -91,7 +91,7 @@ def test_ensure_model_downloaded_reports_modelscope_progress(monkeypatch):
 
         target_dir = Path(local_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / "config.json").write_text("{}", encoding="utf-8")
+        (target_dir / "config.json").write_text('{"n_mels":80}', encoding="utf-8")
         (target_dir / "model.bin").write_bytes(b"ok")
         return str(target_dir)
 
@@ -176,7 +176,7 @@ def test_ensure_model_downloaded_reports_huggingface_fallback_progress(monkeypat
 
         target_dir = Path(local_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / "config.json").write_text("{}", encoding="utf-8")
+        (target_dir / "config.json").write_text('{"n_mels":80}', encoding="utf-8")
         (target_dir / "model.bin").write_bytes(b"ok")
         return str(target_dir)
 
@@ -324,3 +324,21 @@ def test_concurrent_model_loads_construct_one_shared_instance(monkeypatch):
 
     assert created == 1
     assert all(model is models[0] for model in models)
+
+
+def test_cache_requires_valid_config_nonempty_weights_and_matching_source(tmp_path):
+    manager = ModelDownloadService()
+    config, weights = tmp_path / "config.json", tmp_path / "model.bin"
+    config.write_text('{"n_mels":80}')
+    weights.write_bytes(b"weights")
+    for source, repository in [("modelscope", settings.ASR_MODELS["base"]),
+                               ("huggingface", manager._resolve_huggingface_repo_id("base"))]:
+        manager._write_model_provenance(tmp_path, source=source, repository=repository, revision="r1")
+        assert manager.is_reusable("base", tmp_path)
+        assert not manager.is_reusable("small", tmp_path)
+    for invalid in ("bad json", "[]", "{}", ""):
+        config.write_text(invalid)
+        assert not manager.is_reusable("base", tmp_path)
+    config.write_text('{"n_mels":80}')
+    weights.write_bytes(b"")
+    assert not manager.is_reusable("base", tmp_path)

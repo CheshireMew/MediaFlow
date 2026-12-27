@@ -6,3 +6,12 @@ export type TaskType = (typeof TASK_TYPES)[number];
 
 export const PIPELINE_STEP_NAMES = ["download", "transcribe", "translate", "synthesize", "clip_export"] as const;
 export type PipelineStepName = (typeof PIPELINE_STEP_NAMES)[number];
+
+export const STEP_OPERATIONS = {
+  download: "download",
+  transcribe: "transcribe",
+  translate: "translate",
+  synthesize: "synthesis",
+  clip_export: "clip_export",
+} as const satisfies Record<PipelineStepName, string>;
+export type TaskOperation = (typeof STEP_OPERATIONS)[PipelineStepName];

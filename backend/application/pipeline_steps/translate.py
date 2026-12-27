@@ -6,7 +6,6 @@ from backend.application.translation_service import (
     build_translation_worker_kwargs,
 )
 from backend.core.context import PipelineContext
-from backend.core.task_runtime import TaskRuntimeContext
 from backend.models.media_contracts import MediaReference
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.models.translation_contracts import TranslationRequest
@@ -17,15 +16,14 @@ class TranslateStep(PipelineStep):
 
     def __init__(self, *, translator, task_manager):
         self._translator = translator
-        self._task_manager = task_manager
+        super().__init__(task_manager=task_manager)
 
     @property
     def name(self) -> str:
         return "translate"
 
     async def execute(self, ctx: PipelineContext, params: dict, task_id: str | None = None):
-        ctx.begin_step(self.name)
-        # 1. Input Validation
+        runtime = self.step_runtime(ctx, task_id)
         transcription_output = ctx.outputs.transcription
         segments_data = (
             transcription_output.segments
@@ -56,14 +54,6 @@ class TranslateStep(PipelineStep):
             batch_size=params.get("batch_size", 50),
         )
 
-        # 2. Dependencies
-        runtime = TaskRuntimeContext(
-            task_id,
-            task_manager=self._task_manager,
-            progress_transform=ctx.project_step_progress,
-        )
-
-        # 3. Execution
         worker_kwargs = build_translation_worker_kwargs(request,
             progress_callback=runtime.build_progress_callback(), cancel_check=runtime.checkpoint)
         if ctx.execution_spec.get("translation"):
@@ -77,14 +67,14 @@ class TranslateStep(PipelineStep):
         if not translated_segments:
             raise RuntimeError("Translation produced no segments")
 
-        # 4. Save Output next to the canonical input reference.
-        result = build_translation_task_result(
+        # Save next to the original source, even when the worker consumed a private copy.
+        result = await runtime.run_blocking(lambda: build_translation_task_result(
             translated_segments,
             target_language=request.target_language,
             mode=mode,
             context_ref=ctx.original_ref(base_ref),
             task_id=task_id,
-        )
+        ))
         translation_output = result.outputs.translation
         if translation_output is None:
             raise RuntimeError("Translation succeeded without a typed translation output")

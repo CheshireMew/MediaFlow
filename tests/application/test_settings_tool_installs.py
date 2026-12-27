@@ -372,7 +372,10 @@ def test_public_cli_install_commits_only_after_verification_and_rechecks_reuse(t
     if model is not None:
         model.mkdir(parents=True)
         (model / "model.bin").write_bytes(b"local model")
-        (model / "config.json").write_text("{}")
+        (model / "config.json").write_text('{"n_mels":80}')
+        (model / ".mediaflow-provenance.json").write_text(json.dumps({
+            "source": "modelscope", "repository": settings.ASR_MODELS["tiny"], "revision": "v1",
+        }))
     monkeypatch.setattr(settings, "FASTER_WHISPER_CLI_PATH", "previous-cli.exe")
     target = settings.TOOL_DIR / "Faster-Whisper-XXL"
     if previous_install:

@@ -68,7 +68,7 @@ export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm, lo
                 event.stopPropagation();
                 onClose();
             }
-        }} className="absolute right-0 top-0 bottom-0 w-80 max-w-full bg-[var(--surface-panel)] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col z-50">
+        }} className="work-panel glossary-panel flex flex-col">
             <div className="p-4 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
                 <h2 id={titleId} className="font-bold flex items-center gap-2 text-white">
                     <Book size={16} className="text-indigo-400"/> 
@@ -81,10 +81,10 @@ export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm, lo
             </div>
             
             <form onSubmit={(event) => { event.preventDefault(); void handleAdd(); }} className="p-4 border-b border-white/5 space-y-3" aria-busy={pending}>
-                <div className="flex gap-2">
+                <div className="glossary-fields flex gap-2">
                     <input 
                         aria-label={t('glossary.sourcePlaceholder')}
-                        className="w-1/2 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all font-medium"
+                        className="min-w-0 flex-1 bg-[var(--surface-input)] border border-white/10 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all font-medium"
                         placeholder={t('glossary.sourcePlaceholder')}
                         value={newTermSource}
                         disabled={pending}
@@ -93,7 +93,7 @@ export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm, lo
                     <div className="flex items-center text-slate-400">→</div>
                     <input 
                         aria-label={t('glossary.targetPlaceholder')}
-                        className="w-1/2 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all font-medium"
+                        className="min-w-0 flex-1 bg-[var(--surface-input)] border border-white/10 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all font-medium"
                         placeholder={t('glossary.targetPlaceholder')}
                         value={newTermTarget}
                         disabled={pending}
@@ -103,7 +103,7 @@ export const Sidebar = ({ isOpen, onClose, glossary, onAddTerm, onDeleteTerm, lo
                 <button 
                     type="submit"
                     disabled={pending || !newTermSource.trim() || !newTermTarget.trim()}
-                    className="w-full flex justify-center items-center gap-2 bg-indigo-600 hover:bg-indigo-500 py-2 rounded-lg text-xs font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="brand-button w-full flex justify-center items-center gap-2 py-2 rounded-lg text-xs font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <Plus size={12} /> {t('glossary.addTerm')}
                 </button>

@@ -1,6 +1,17 @@
-import { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 
-export type TaskDetailDemand = { retainTaskDetails: (taskId: string) => () => void };
+import type { TaskStoreApi } from "../hooks/tasks/useTaskStore";
+export type TaskDetailDemand = Pick<TaskStoreApi, "retainTaskDetails"> &
+  Partial<Pick<TaskStoreApi, "subscribeDetailStatus" | "detailFailed" | "retryDetails">>;
+
+const noop = () => () => {};
+export function useTraceDemand(taskId: string | null) {
+  useTaskDetailDemand([taskId]);
+  const store = useContext(TaskDetailsContext);
+  const failed = useSyncExternalStore(taskId && store?.subscribeDetailStatus || noop,
+    () => Boolean(taskId && store?.detailFailed?.(taskId)));
+  return { failed, retry: () => taskId && store?.retryDetails?.(taskId) };
+}
 export const TaskDetailsContext = createContext<TaskDetailDemand | null>(null);
 
 /** Request full results only for work the mounted screen actually needs. */

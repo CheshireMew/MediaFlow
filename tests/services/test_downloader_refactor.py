@@ -37,11 +37,11 @@ def test_selected_playlist_download_publishes_the_actual_video(tmp_path):
         "ext": "mp4", "requested_downloads": [{"filepath": str(media)}],
     }
     info = {"_type": "playlist", "id": "2133453647623426121", "title": "多视频帖子", "entries": [item]}
-    with patch("backend.services.downloader.service.yt_dlp.YoutubeDL") as constructor:
+    with patch("backend.services.downloader.transport.yt_dlp.YoutubeDL") as constructor:
         ydl = constructor.return_value.__enter__.return_value
         ydl.extract_info.return_value = info
         ydl.prepare_filename.side_effect = lambda entry: str(media if entry is item else media.with_suffix(".NA"))
-        result = make_downloader()._perform_download_sync(
+        result = make_downloader().executor.execute(
             url="https://x.com/Gorden_Sun/status/2133453647623426121/video/1",
             output_dir=str(tmp_path), playlist_items="1", task_id="playlist-item",
         )
@@ -143,8 +143,8 @@ async def test_download_normalizes_x_pro_url_before_sync_download():
             return_value=None,
         ) as mock_get_handler,
         patch.object(
-            downloader_service,
-            "_perform_download_sync",
+            downloader_service.executor,
+            "execute",
             return_value=expected_asset,
         ) as mock_sync_download,
         patch("asyncio.get_running_loop") as mock_get_loop,
@@ -193,8 +193,8 @@ async def test_download_forces_audio_settings_and_uses_suggested_episode_filenam
             new=AsyncMock(return_value=mock_handler),
         ),
         patch.object(
-            downloader_service,
-            "_perform_download_sync",
+            downloader_service.executor,
+            "execute",
             return_value=expected_asset,
         ) as mock_sync_download,
         patch("asyncio.get_running_loop") as mock_get_loop,
@@ -229,16 +229,16 @@ def test_download_retries_retryable_ytdlp_network_failure():
 
     with (
         patch.object(
-            downloader_service,
-            "_execute_yt_dlp_download",
+            downloader_service.executor.transport,
+            "extract",
             side_effect=[
                 Exception("EOF occurred in violation of protocol (_ssl.c:1007)"),
                 ({"title": "Recovered"}, "D:/out.mp4"),
             ],
         ) as mock_execute,
-        patch("backend.services.downloader.service.time.sleep") as mock_sleep,
+        patch("backend.services.downloader.transport.time.sleep") as mock_sleep,
     ):
-        result = downloader_service._execute_yt_dlp_download_with_retry(
+        result = downloader_service.executor.transport.download(
             url="https://x.com/i/status/1",
             ydl_opts={},
             require_prepared_path=True,
@@ -256,14 +256,14 @@ def test_download_does_not_retry_unknown_ytdlp_failure():
 
     with (
         patch.object(
-            downloader_service,
-            "_execute_yt_dlp_download",
+            downloader_service.executor.transport,
+            "extract",
             side_effect=Exception("Task cancelled by user"),
         ) as mock_execute,
-        patch("backend.services.downloader.service.time.sleep") as mock_sleep,
+        patch("backend.services.downloader.transport.time.sleep") as mock_sleep,
         pytest.raises(Exception, match="Task cancelled by user"),
     ):
-        downloader_service._execute_yt_dlp_download_with_retry(
+        downloader_service.executor.transport.download(
             url="https://example.com/video",
             ydl_opts={},
             require_prepared_path=True,

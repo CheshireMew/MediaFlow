@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { TFunction } from "i18next";
 import {
@@ -39,8 +39,15 @@ export function useLlmProviderSettings({
 }: UseLlmProviderSettingsArgs) {
   const confirmAction = useConfirmation();
   const [openModal, setOpenModalState] = useState(false);
-  const setOpenModal = (open: boolean) => {
+  const revision = useRef(0);
+  useEffect(() => () => { revision.current++; }, []);
+  const invalidate = () => {
+    revision.current++;
     clearNotification();
+    setIsTestingConnection(false);
+  };
+  const setOpenModal = (open: boolean) => {
+    invalidate();
     setOpenModalState(open);
   };
   const [isTestingConnection, setIsTestingConnection] = useState(false);
@@ -49,12 +56,21 @@ export function useLlmProviderSettings({
   );
   const [deepSeekReasoningMode, setDeepSeekReasoningMode] = useState(false);
   const [editingProvider, setEditingProvider] = useState<LLMProvider | null>(null);
-  const [formData, setFormData] = useState<Partial<LLMProvider>>({
+  const [formData, setFormDataState] = useState<Partial<LLMProvider>>({
     name: "DeepSeek",
     base_url: "https://api.deepseek.com/v1",
     api_key: "",
     model: "deepseek-chat",
   });
+
+  const setFormData: Dispatch<SetStateAction<Partial<LLMProvider>>> = (update) => {
+    invalidate();
+    setFormDataState((previous) => {
+      const next = typeof update === "function" ? update(previous) : update;
+      const address = (url?: string | null) => url?.trim().replace(/\/+$/, "");
+      return address(previous.base_url) === address(next.base_url) ? next : { ...next, api_key: "" };
+    });
+  };
 
   const handleSaveProvider = async () => {
     if (!settings) return;
@@ -73,6 +89,8 @@ export function useLlmProviderSettings({
       return;
     }
 
+    invalidate();
+    const request = revision.current;
     const newProviders = [...settings.llm_providers];
     if (editingProvider) {
       const index = newProviders.findIndex((provider) => provider.id === editingProvider.id);
@@ -90,9 +108,11 @@ export function useLlmProviderSettings({
     try {
       const res = await settingsService.updatePreferences({ llm_providers: newProviders });
       setSettings(res);
+      if (request !== revision.current) return;
       setOpenModal(false);
       showNotification(t("llm.providerSaved"));
     } catch (error) {
+      if (request !== revision.current) return;
       showNotification(t("llm.saveFailed"), "error");
       console.error(error);
     }
@@ -209,7 +229,7 @@ export function useLlmProviderSettings({
     setEditingProvider(provider);
     setSelectedProviderPreset(presetKey);
     setDeepSeekReasoningMode(presetKey === "deepseek" && isDeepSeekReasoningModel(provider.model));
-    setFormData(provider);
+    setFormDataState(provider);
     setOpenModal(true);
   };
 
@@ -225,6 +245,7 @@ export function useLlmProviderSettings({
       return;
     }
 
+    const request = ++revision.current;
     setIsTestingConnection(true);
     try {
       const res = await settingsService.testProviderConnection({
@@ -233,12 +254,14 @@ export function useLlmProviderSettings({
         api_key,
         model,
       });
+      if (request !== revision.current) return;
       showNotification(res.message || t("llm.testSucceeded"));
     } catch (error) {
+      if (request !== revision.current) return;
       const message = error instanceof Error ? error.message : t("llm.testFailed");
       showNotification(message, "error");
     } finally {
-      setIsTestingConnection(false);
+      if (request === revision.current) setIsTestingConnection(false);
     }
   };
 

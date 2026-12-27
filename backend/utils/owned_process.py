@@ -7,6 +7,18 @@ from contextlib import contextmanager
 from backend.core.owned_work import check_work_control
 
 
+def terminate_process(process, *, timeout=5):
+    """Stop and reap a child, escalating only if graceful shutdown times out."""
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=timeout)
+
+
 @contextmanager
 def own_process(process):
     try:

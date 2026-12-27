@@ -16,10 +16,11 @@ import {
 } from "../../services/domain";
 import { executionService } from "../../services/domain/executionService";
 import { fileService } from "../../services/fileService";
+import { getDesktopApi } from "../../services/desktop";
 import { normalizeMediaReference } from "../../services/ui/mediaReference";
 import type { ElectronFile } from "../../types/electron";
 import type { TranscribeResult, TranscriptionEngine } from "../../types/transcriber";
-import { toSRT } from "../../utils/subtitleParser";
+import { saveDerivedSubtitle } from "../../services/persistence/subtitleWrite";
 import { smartSplitSubtitleSegments } from "../../utils/subtitleSmartSplit";
 import { toast } from "../../utils/toast";
 import { useOperationScope } from "../useOperationScope";
@@ -115,20 +116,6 @@ export function useTranscriberCommands({
         descriptor: {
           type: "pipeline",
           name: t("feedback.taskName", { name: file.name }),
-          request_params: {
-            pipeline_id: "transcriber_tool",
-            steps: [
-              {
-                step_name: "transcribe",
-                params: {
-                  audio_ref: submissionAudioRef,
-                  engine,
-                  model,
-                  device,
-                },
-              },
-            ],
-          },
         },
       });
       if (!operation.isCurrent()) return;
@@ -238,8 +225,21 @@ export function useTranscriberCommands({
       const targetPath = nextResult.subtitle_ref?.path ?? null;
 
       if (targetPath && isDesktopRuntime()) {
-        const saved = await fileService.writeFile(targetPath, toSRT(nextResult.segments));
-        if (saved === false) throw new Error(`Failed to save split subtitles: ${targetPath}`);
+        const status = await saveDerivedSubtitle(targetPath, result.segments, nextResult.segments, operation.isCurrent);
+        if (status !== "saved") {
+          if (status === "conflict" && operation.isCurrent()) toast.warning(t("editor:document.externalChange"));
+          return;
+        }
+        // The translator checks the disk version. The original transcription
+        // now describes the file before the split.
+        if (nextResult.subtitle_ref && operation.isCurrent()) {
+          const saved = await getDesktopApi()?.inspectMedia?.(targetPath).catch(() => null);
+          nextResult.subtitle_ref = {
+            ...nextResult.subtitle_ref,
+            size: saved?.size ?? null,
+            file_version: saved?.file_version ?? null,
+          };
+        }
       } else if (isDesktopRuntime()) {
         throw new Error("Smart split requires a structured subtitle_ref path");
       }

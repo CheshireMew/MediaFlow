@@ -1,10 +1,11 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from backend.models.application_errors import (
     ConflictError,
     ResourceNotFoundError,
 )
 from backend.models.task_contracts import (
+    TaskBulkDeleteResponse,
     TaskCountActionResponse,
     TaskDeleteActionResponse,
     TaskQueueSummary,
@@ -15,7 +16,7 @@ from backend.models.task_contracts import (
 )
 
 
-def create_router(*, task_manager, task_orchestrator) -> APIRouter:
+def create_router(*, task_manager, task_orchestrator, notifier=None) -> APIRouter:
     router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
     @router.get("/queue/summary", response_model=TaskQueueSummary)
@@ -23,7 +24,9 @@ def create_router(*, task_manager, task_orchestrator) -> APIRouter:
         return task_manager.get_queue_summary()
 
     @router.get("/", response_model=list[TaskSummaryView])
-    async def list_tasks():
+    async def list_tasks(response: Response):
+        if notifier is not None:
+            response.headers["X-Task-Stream"] = notifier.stream_id
         return await task_manager.get_history_snapshot()
 
     @router.get("/{task_id}", response_model=TaskView)
@@ -100,10 +103,12 @@ def create_router(*, task_manager, task_orchestrator) -> APIRouter:
             "task_id": task_id,
         }
 
-    @router.delete("/", response_model=TaskCountActionResponse)
+    @router.delete("/", response_model=TaskBulkDeleteResponse)
     async def delete_all_tasks():
-        count = await task_manager.delete_all_tasks()
+        revisions = await task_manager.delete_all_tasks()
+        count = len(revisions)
         return {
+            "deleted_revisions": revisions,
             "message_code": "deleted_count",
             "message_params": {"count": count},
             "count": count,

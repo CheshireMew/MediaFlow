@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getDesktopApi } from "../services/desktop";
 import { useTaskStatus } from "../context/taskContext";
 import { useTasks } from "../context/taskStoreContext";
 import type { TranscribeResult } from "../types/transcriber";
@@ -22,6 +23,8 @@ import { useTranscriberCommands } from "./transcriber/useTranscriberCommands";
 import { useTranscriberTaskSync } from "./transcriber/useTranscriberTaskSync";
 import { useTranscriberFileActions } from "./transcriber/useTranscriberFileActions";
 import {
+  matchesRecordedMedia,
+  mediaReferenceFromElectronFile,
   normalizeMediaReference,
 } from "../services/ui/mediaReference";
 import { normalizeTranscribeResult } from "../services/tasks/resultMediaReferences";
@@ -55,6 +58,24 @@ export function useTranscriber() {
   const [file, setFile] = useState<ElectronFile | null>(
     restoreStoredTranscriberFile,
   );
+
+  const inspectSnapshot = file?.__mediaflow_source === "transcriber_snapshot"
+    ? getDesktopApi()?.inspectMedia : undefined;
+  useEffect(() => {
+    if (!inspectSnapshot || !file) return;
+    const stored = mediaReferenceFromElectronFile(file);
+    if (!stored) return;
+    let stale = false;
+    void inspectSnapshot(stored.path).then(current => {
+      if (stale) return;
+      if (!matchesRecordedMedia(current && { ...stored, ...current }, stored)) {
+        setResult(null);
+        setCurrentTranscriptionTaskId(null);
+      }
+      setFile(current ? { ...file, ...current, __mediaflow_source: "file-selection" } : null);
+    }).catch(() => { if (!stale) { setResult(null); setFile(null); } });
+    return () => { stale = true; };
+  }, [file, inspectSnapshot]);
 
   useTranscriberPersistence({
     result,
@@ -110,7 +131,7 @@ export function useTranscriber() {
     tasks,
     tasksSettled,
     currentTranscriptionTaskId,
-    fileRef: normalizeMediaReference(file),
+    fileRef: isUploading || inspectSnapshot ? null : normalizeMediaReference(file),
     currentResult: result,
     setCurrentTranscriptionTaskId,
     setResult,

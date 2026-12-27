@@ -26,13 +26,10 @@ function renderList(overrides: Partial<React.ComponentProps<typeof ClipCandidate
     candidates: [candidate],
     activeClipId: candidate.id,
     isDetecting: false,
-    isExporting: false,
     canDetect: true,
     canCreate: true,
     onDetect: vi.fn(),
     onCreateClip: vi.fn(),
-    onConfigureExport: vi.fn(),
-    onQuickExport: vi.fn(),
     onClipClick: vi.fn(),
     onToggleSelected: vi.fn(),
     onDeleteClip: vi.fn(),
@@ -48,23 +45,6 @@ describe("ClipCandidateList export UX", () => {
     fireEvent.click(screen.getByText("clips.createButton"));
 
     expect(props.onCreateClip).toHaveBeenCalledOnce();
-  });
-
-  it("exposes separate, labelled configure and quick export actions", () => {
-    const { props } = renderList();
-
-    fireEvent.click(screen.getByText("clips.configureExportButton:1"));
-    fireEvent.click(screen.getByText("clips.quickExportButton"));
-
-    expect(props.onConfigureExport).toHaveBeenCalledOnce();
-    expect(props.onQuickExport).toHaveBeenCalledOnce();
-  });
-
-  it("disables both export paths when no clip is selected", () => {
-    renderList({ candidates: [{ ...candidate, selected: false }] });
-
-    expect(screen.getByText("clips.configureExportButton:0").closest("button")).toBeDisabled();
-    expect(screen.getByText("clips.quickExportButton").closest("button")).toBeDisabled();
   });
 
   it("shows completed output count and opens the actual output folder", () => {

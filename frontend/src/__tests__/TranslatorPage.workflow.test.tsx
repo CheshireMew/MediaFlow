@@ -1,3 +1,4 @@
+import { ConfirmationProvider } from "../components/ui/ConfirmationProvider";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -115,7 +116,7 @@ describe("TranslatorPage translation workflow", () => {
   });
 
   it("submits translation and renders the typed backend result", async () => {
-    const { rerender } = render(<TranslatorPage />);
+    const { rerender } = render(<TranslatorPage />, { wrapper: ConfirmationProvider });
 
     expect(screen.getByTestId("workflow-source").textContent).toBe("hello");
     expect(screen.getByTestId("workflow-target").textContent).toBe("");

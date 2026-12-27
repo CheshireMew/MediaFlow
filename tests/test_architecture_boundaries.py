@@ -37,7 +37,9 @@ def test_runtime_facades_stay_bounded_after_responsibility_split():
 
 def test_task_collaborators_do_not_depend_on_the_complete_manager():
     for name in ("task_queue_runner", "task_control_service", "task_lifecycle_coordinator",
-                 "task_progress_coordinator", "task_command_coordinator", "task_state_store"):
+                 "task_progress_coordinator", "task_command_coordinator", "task_state_store",
+                 "task_admission", "task_queries", "task_mutations", "task_progress_checkpoints",
+                 "task_repository", "task_paths"):
         path = REPOSITORY_ROOT / "backend" / "services" / f"{name}.py"
         assert "backend.services.task_manager" not in _python_imports(path)
         tree = ast.parse(path.read_text(encoding="utf-8"))

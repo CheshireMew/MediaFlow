@@ -6,6 +6,9 @@ import { settingsService } from "../services/domain/settingsService";
 import { useSettingsData } from "../pages/settings/useSettingsData";
 import { createMockUserSettings } from "./testUtils/mockUserSettings";
 
+import { useLlmProviderSettings } from "../pages/settings/useLlmProviderSettings";
+vi.mock("../components/ui/confirmationContext", () => ({ useConfirmation: () => vi.fn() }));
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -86,4 +89,33 @@ test("independent setting drafts survive unrelated saves and edits made after a 
   expect(result.current.settings?.smart_split_text_limit).toBe(32);
   expect(result.current.smartSplitTextLimitInput).toBe("18");
   expect(result.current.fasterWhisperCliPathInput).toBe("D:/Tools/new-whisper.exe");
+});
+
+test("provider credentials and late connection results stay with the chosen endpoint", async () => {
+  const pending = deferred<Awaited<ReturnType<typeof settingsService.testProviderConnection>>>();
+  const probe = vi.spyOn(settingsService, "testProviderConnection").mockReturnValue(pending.promise);
+  const save = vi.spyOn(settingsService, "updatePreferences");
+  const notify = vi.fn();
+  const { result } = renderHook(() => useLlmProviderSettings({
+    settings: createMockUserSettings(), setSettings: vi.fn(), fetchSettings: vi.fn(),
+    showNotification: notify, clearNotification: vi.fn(), t: ((key: string) => key) as TFunction<"settings">,
+  }));
+  act(() => result.current.openAdd());
+  act(() => result.current.setFormData(prev => ({ ...prev, api_key: "fixture" })));
+  let first!: Promise<void>;
+  act(() => { first = result.current.handleTestConnection(); });
+  act(() => result.current.applyProviderPreset("openai"));
+  expect(result.current.formData.api_key).toBe("");
+  expect(result.current.isTestingConnection).toBe(false);
+  await act(() => result.current.handleSaveProvider());
+  await act(() => result.current.handleTestConnection());
+  expect(save).not.toHaveBeenCalled();
+  expect(probe).toHaveBeenCalledTimes(1);
+  act(() => result.current.setFormData(prev => ({ ...prev, api_key: "next" })));
+  act(() => result.current.handleBaseUrlChange("https://example.invalid/v2"));
+  expect(result.current.formData.api_key).toBe("");
+  notify.mockClear();
+  pending.resolve({ message: "old" } as Awaited<typeof pending.promise>);
+  await act(() => first);
+  expect(notify).not.toHaveBeenCalled();
 });

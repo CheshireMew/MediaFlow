@@ -1,7 +1,8 @@
 export type OpenFileDialogProfile =
   | "editor-media"
   | "transcriber-media"
-  | "subtitle"
+  | "editor-subtitle"
+  | "translator-subtitle"
   | "executable";
 
 export type OpenFileDialogRequest = {
@@ -13,6 +14,7 @@ export type OpenFileDialogResult = {
   path: string;
   name: string;
   size: number;
+  file_version?: string;
 } | null;
 
 export type MediaKind = "audio" | "video" | "image";
@@ -23,19 +25,11 @@ export const MEDIA_EXTENSIONS = {
   image: ["jpg", "jpeg", "png", "webp", "bmp", "gif", "tiff", "tif"],
 } as const satisfies Record<MediaKind, readonly string[]>;
 
-export const SUBTITLE_EXTENSIONS = [
-  "srt",
-  "vtt",
-  "ass",
-  "ssa",
-  "txt",
-  "sub",
-  "sbv",
-  "lrc",
-] as const;
+export const EDITOR_SUBTITLES = ["srt"] as const;
+export const TRANSLATOR_SUBTITLES = ["srt", "vtt", "ass", "ssa"] as const;
 
 type OpenFileProfileDefinition = {
-  label: string;
+  label: Record<"en" | "zh" | "ja", string>;
   mediaKinds: readonly MediaKind[];
   extensions: readonly string[];
 };
@@ -45,22 +39,27 @@ const OPEN_FILE_PROFILE_DEFINITIONS: Record<
   OpenFileProfileDefinition
 > = {
   "editor-media": {
-    label: "Editor Media Files",
+    label: { en: "Editor Media Files", zh: "编辑器媒体文件", ja: "編集用メディアファイル" },
     mediaKinds: ["audio", "video"],
     extensions: [],
   },
   "transcriber-media": {
-    label: "Audio and Video Files",
+    label: { en: "Audio and Video Files", zh: "音频和视频文件", ja: "音声と動画ファイル" },
     mediaKinds: ["audio", "video"],
     extensions: [],
   },
-  subtitle: {
-    label: "Subtitle Files",
+  "editor-subtitle": {
+    label: { en: "Subtitle Files", zh: "字幕文件", ja: "字幕ファイル" },
     mediaKinds: [],
-    extensions: SUBTITLE_EXTENSIONS,
+    extensions: EDITOR_SUBTITLES,
+  },
+  "translator-subtitle": {
+    label: { en: "Subtitle Files", zh: "字幕文件", ja: "字幕ファイル" },
+    mediaKinds: [],
+    extensions: TRANSLATOR_SUBTITLES,
   },
   executable: {
-    label: "Executable Files",
+    label: { en: "Executable Files", zh: "可执行文件", ja: "実行ファイル" },
     mediaKinds: [],
     extensions: ["exe"],
   },
@@ -86,25 +85,19 @@ export function getMediaExtensionsWithDot(kind: MediaKind): string[] {
   return getMediaExtensions(kind).map((extension) => `.${extension}`);
 }
 
-function getProfileLabel(profile: OpenFileDialogProfile) {
-  return OPEN_FILE_PROFILE_DEFINITIONS[profile].label;
-}
-
 function getNormalizedExtension(fileName: string) {
   const extension = fileName.split(".").pop()?.toLowerCase();
   return extension && fileName.includes(".") ? extension : "";
 }
 
-export function buildOpenFileDialogFilters(profile: OpenFileDialogProfile) {
+export function buildOpenFileDialogFilters(profile: OpenFileDialogProfile, locale: "zh" | "en" | "ja" = "en") {
+  const allFiles = { en: "All Files", zh: "所有文件", ja: "すべてのファイル" };
   return [
     {
-      name: getProfileLabel(profile),
+      name: OPEN_FILE_PROFILE_DEFINITIONS[profile].label[locale],
       extensions: getProfileExtensions(profile),
     },
-    {
-      name: "All Files",
-      extensions: ["*"],
-    },
+    ...profile.endsWith("-subtitle") ? [] : [{ name: allFiles[locale], extensions: ["*"] }],
   ];
 }
 

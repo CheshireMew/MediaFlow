@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { isKeyboardEventComposing } from '../../utils/keyboardShortcuts';
@@ -7,6 +7,8 @@ export interface ContextMenuItem {
   label: string;
   onClick: () => void;
   shortcut?: string;
+  title?: string;
+  icon?: React.ReactNode;
   danger?: boolean;
   disabled?: boolean;
   separator?: boolean;
@@ -17,40 +19,35 @@ interface ContextMenuProps {
   position: { x: number; y: number } | null;
   onClose: () => void;
   ariaLabel?: string;
+  anchor?: React.RefObject<HTMLButtonElement | null>;
 }
 
-export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenuProps) {
+export function ContextMenu({ items, position, onClose, ariaLabel, anchor }: ContextMenuProps) {
   const { t } = useTranslation('common');
-  const [menuNode, setMenuNode] = useState<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const restoreFocusRef = useRef(true);
-  const setMenuRefs = useCallback((node: HTMLDivElement | null) => {
-    menuRef.current = node;
-    setMenuNode(node);
-  }, []);
-  const adjustedPosition = useMemo(() => {
-    if (!position || !menuNode) return null;
 
-    const rect = menuNode.getBoundingClientRect();
-    let x = position.x;
-    let y = position.y;
-
-    if (x + rect.width > window.innerWidth) {
-      x = window.innerWidth - rect.width - 10;
-    }
-
-    if (y + rect.height > window.innerHeight) {
-      y = window.innerHeight - rect.height - 10;
-    }
-
-    return { x, y };
-  }, [menuNode, position]);
+  // Position the portal before paint, including menus opened near the window edges.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!position || !menu) return;
+    const rect = menu.getBoundingClientRect();
+    const trigger = anchor?.current?.getBoundingClientRect();
+    const right = window.innerWidth - rect.width - 8;
+    const bottom = window.innerHeight - rect.height - 8;
+    let { x, y } = position;
+    if (trigger && x > right) x = trigger.right - rect.width;
+    if (trigger && y > bottom) y = trigger.top - rect.height - 6;
+    menu.style.left = `${Math.max(8, Math.min(x, right))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, bottom))}px`;
+  }, [anchor, position, items]);
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node) && !anchor?.current?.contains(event.target as Node)) {
+        restoreFocusRef.current = false;
         onClose();
       }
     };
@@ -64,15 +61,24 @@ export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenu
         if(event.key === 'Escape') onClose();
     }
 
+    const dismiss = (event: Event) => {
+      if (!menuRef.current?.contains(event.target as Node)) onClose();
+    };
     if (position) {
       restoreFocusRef.current = true;
       document.addEventListener("mousedown", handleClickOutside);
       document.addEventListener("keydown", handleKeyDown);
+      if (anchor) {
+        window.addEventListener("resize", onClose);
+        document.addEventListener("scroll", dismiss, true);
+      }
       const timer = window.setTimeout(() => {
-        itemRefs.current.find((item) => item && !item.disabled)?.focus();
+        (itemRefs.current.find((item) => item && !item.disabled) ?? menuRef.current)?.focus();
       }, 0);
       return () => {
         window.clearTimeout(timer);
+        window.removeEventListener("resize", onClose);
+        document.removeEventListener("scroll", dismiss, true);
         document.removeEventListener("mousedown", handleClickOutside);
         document.removeEventListener("keydown", handleKeyDown);
         if (restoreFocusRef.current && previouslyFocused?.isConnected) previouslyFocused.focus();
@@ -83,7 +89,7 @@ export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenu
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [position, onClose]);
+  }, [position, onClose, anchor]);
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (isKeyboardEventComposing(event.nativeEvent)) return;
@@ -118,17 +124,14 @@ export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenu
 
   if (!position) return null;
 
-  // Use adjustedPosition if available, otherwise hide initially to prevent flash
-  const finalPos = adjustedPosition || { x: -9999, y: -9999 };
-
   return createPortal(
     <div
-      ref={setMenuRefs}
+      ref={menuRef}
       role="menu"
+      tabIndex={-1}
       aria-label={ariaLabel ?? t('contextMenu')}
       onKeyDown={handleMenuKeyDown}
-      className={`fixed z-50 bg-slate-800 border border-slate-700 rounded-lg shadow-xl py-1 min-w-[160px] animate-in fade-in zoom-in-95 duration-75 text-slate-100 select-none`}
-      style={{ top: finalPos.y, left: finalPos.x, opacity: adjustedPosition ? 1 : 0 }}
+      className="fixed w-max z-[120] bg-[var(--surface-raised)] border border-white/10 rounded-xl shadow-2xl p-1 min-w-[174px] max-h-[80vh] max-w-[calc(100vw-16px)] overflow-y-auto text-slate-100 select-none"
     >
       {items.map((item, index) => (
         item.separator ? (
@@ -139,6 +142,7 @@ export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenu
             ref={(node) => { itemRefs.current[index] = node; }}
             type="button"
             role="menuitem"
+            title={item.title}
             onClick={() => {
                 if(!item.disabled) {
                     item.onClick();
@@ -147,13 +151,14 @@ export function ContextMenu({ items, position, onClose, ariaLabel }: ContextMenu
             }}
             disabled={item.disabled}
             className={`
-                w-full text-left px-3 py-1.5 text-sm flex items-center justify-between
+                w-full rounded-lg text-left px-3 py-2 text-sm flex items-center gap-2.5
                 ${item.danger ? 'text-red-400 hover:bg-red-900/20' : 'text-slate-200 hover:bg-slate-700'}
                 ${item.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 transition-colors focus-visible:outline-none focus-visible:bg-slate-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400
             `}
             >
-            <span>{item.label}</span>
+            {item.icon}
+            <span className="flex-1">{item.label}</span>
             {item.shortcut && (
                 <span className="text-xs text-slate-400 ml-4 font-mono">{item.shortcut}</span>
             )}

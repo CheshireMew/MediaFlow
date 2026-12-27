@@ -50,8 +50,13 @@ class BrowserService:
             
             try:
                 self._browser = await self._playwright.chromium.launch(headless=True, args=args)
-            except BaseException:
+            except BaseException as error:
                 await self._stop_locked()
+                if "Executable doesn't exist" in str(error) or "playwright install" in str(error):
+                    from backend.models.application_errors import DependencyUnavailableError
+                    raise DependencyUnavailableError(
+                        "Chromium is missing. Run setup.bat or resources\\backend\\mediaflow-backend.exe --install-browser",
+                        code="browser_missing") from error
                 raise
             logger.info("[BrowserService] Stealth Browser started.")
 

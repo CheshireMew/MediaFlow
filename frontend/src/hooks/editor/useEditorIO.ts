@@ -12,6 +12,7 @@ import {
   type NavigationPayload,
   resolveNavigationMediaPayload,
 } from "../../services/ui/navigation";
+import { verifyMediaSource } from "../../services/ui/mediaIdentity";
 import { loadEditorSubtitle } from "./editorFileHelpers";
 import { resolveEditorPreviewMediaUrl } from "./editorPreviewSource";
 import { useEditorFileLoader } from "./useEditorFileLoader";
@@ -68,7 +69,8 @@ export function useEditorIO() {
           subtitlePath && subtitlePath === currentSubtitlePathRef.current,
         );
 
-        const resolvedVideoRef = videoRef;
+        const resolvedVideoRef = await verifyMediaSource(videoRef);
+        if (!isCurrent()) return false;
         if (!(await confirmDocumentSwitch()) || !isCurrent()) {
           return false;
         }
@@ -96,7 +98,7 @@ export function useEditorIO() {
             toast.error(t("document.loadSubtitleError"));
             return false;
           }
-        } else {
+        } else if (!payload?.task_id) {
           loadedSubtitle = await findRelatedSubtitle(videoPath);
         }
         const previewUrl = await resolveEditorPreviewMediaUrl(resolvedVideoRef, {
@@ -110,7 +112,8 @@ export function useEditorIO() {
             subtitle: loadedSubtitle?.subtitle ?? null,
             subtitleVersion: loadedSubtitle?.subtitleVersion ?? null,
             previewUrl,
-            regions: loadedSubtitle?.regions ?? [],
+            regions: payload?.subtitle_segments ?? loadedSubtitle?.regions ?? [],
+            unsaved: Boolean(payload?.subtitle_segments),
           },
           { preserveSelection: shouldPreserveSelection },
         );
@@ -141,9 +144,11 @@ export function useEditorIO() {
       if (document.video || document.subtitle) {
         const isCurrent = beginEditorDocumentLoad();
         try {
-          const previewUrl = document.video ? await resolveEditorPreviewMediaUrl(document.video, {
+          const video = document.video ? await verifyMediaSource(document.video) : null;
+          if (!isCurrent()) return;
+          const previewUrl = video ? await resolveEditorPreviewMediaUrl(video, {
             signal: isCurrent.signal,
-            onProgress: isCurrent.preparePreview(document.video),
+            onProgress: isCurrent.preparePreview(video),
           }) : null;
           if (!isCurrent()) return;
           const subtitlePath = document.subtitle?.path;
@@ -157,7 +162,7 @@ export function useEditorIO() {
               if (parsed.regions.length > 0) {
                 replaceEditorDocument(
                   {
-                    video: document.video,
+                    video,
                     subtitle: document.subtitle,
                     previewUrl,
                     ...parsed,
@@ -174,8 +179,9 @@ export function useEditorIO() {
               );
             }
           }
-          setDocumentPreviewUrl(previewUrl);
+          setDocumentPreviewUrl(previewUrl, video);
         } catch (error) {
+          if (isCurrent()) setDocumentPreviewUrl(null);
           if (!isCurrent.signal.aborted && !(isApiError(error) && error.kind === "aborted")) throw error;
         } finally {
           isCurrent.finish();

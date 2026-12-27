@@ -83,17 +83,17 @@ export function PageHeader({
   return (
     <header
       className={[
-        "page-header drag-region flex-none items-center gap-4 border-b border-[var(--border-subtle)] bg-[var(--surface-panel)]",
+        "page-header drag-region flex-none items-center border-b border-[var(--border-subtle)]",
         actions ? "page-header--with-actions" : "",
         className,
       ].join(" ")}
     >
       <div className="page-header-heading flex min-w-0 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5">
+        <div className="page-symbol flex h-9 w-9 shrink-0 items-center justify-center">
           {iconNode ?? (Icon ? <Icon className={accentClass} size={21} /> : null)}
         </div>
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-4">
             <h1 className="truncate text-xl font-semibold leading-tight tracking-tight text-white">
               {title}
             </h1>
@@ -121,7 +121,7 @@ export function WorkPanel({
   return (
     <section
       className={[
-        "min-w-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-lg overflow-hidden",
+        "work-panel min-w-0 overflow-hidden",
         className,
       ].join(" ")}
     >
@@ -167,7 +167,7 @@ export function PanelHeader({
 
 const buttonVariantClasses = {
   primary:
-    "bg-indigo-600 hover:bg-indigo-500 border-indigo-500/30 text-white",
+    "brand-button text-white",
   subtle:
     "bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white",
   accent:
@@ -197,7 +197,7 @@ export function ToolbarButton({
       {...props}
       aria-label={props['aria-label'] ?? props.title}
       className={[
-        "no-drag inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+        "toolbar-action no-drag inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
         buttonVariantClasses[variant],
         className,
       ].join(" ")}

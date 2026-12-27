@@ -406,7 +406,7 @@ async def test_threadsafe_progress_updates_are_coalesced(task_manager, monkeypat
         "persist_task_snapshot",
         count_progress_checkpoints,
     )
-    task_manager._state._last_progress_persisted_at.pop(task_id, None)
+    task_manager._state.checkpoints._last_progress_persisted_at.pop(task_id, None)
     loop = asyncio.get_running_loop()
     for progress in range(25):
         task_manager.submit_threadsafe_update(
@@ -436,7 +436,7 @@ async def test_progress_projection_updates_ui_without_committing_every_event(tas
         return await persist_snapshot(*args, **kwargs)
 
     monkeypatch.setattr(task_manager._repository, "persist_task_snapshot", count_checkpoints)
-    task_manager._state._last_progress_persisted_at.pop(task_id, None)
+    task_manager._state.checkpoints._last_progress_persisted_at.pop(task_id, None)
 
     for progress in range(20):
         await task_manager._state.update_progress(
@@ -545,7 +545,7 @@ async def test_delete_running_task_publishes_revision_after_cancel(task_manager,
 
 
 @pytest.mark.asyncio
-async def test_clear_all_serializes_new_task_admission(task_manager):
+async def test_clear_all_isolates_new_task_admission(task_manager):
     old_id = await task_manager.create_task("pipeline")
     started, cancel_seen, release_old, release_new, new_started = (asyncio.Event() for _ in range(5))
 
@@ -567,12 +567,12 @@ async def test_clear_all_serializes_new_task_admission(task_manager):
     await asyncio.wait_for(cancel_seen.wait(), 1)
     creating = asyncio.create_task(task_manager.create_task("pipeline"))
     try:
-        # Give admission its complete event-loop turn before allowing cancellation to finish.
-        await asyncio.sleep(0.02)
-        assert not creating.done(), "new admission crossed the clear-all boundary"
+        new_id = await asyncio.wait_for(creating, 1)
+        assert new_id != old_id and not clearing.done()
     finally:
         release_old.set()
-        await clearing
+        revisions = await clearing
+        assert set(revisions) == {old_id}
     new_id = await creating
     try:
         await task_manager.enqueue_task(new_id, new_run)
@@ -690,3 +690,40 @@ async def test_warm_start_blocks_task_creation_until_hydration_finishes(
 
     assert task_id in tm.tasks
     await tm.shutdown_async()
+
+
+@pytest.mark.asyncio
+async def test_task_file_retirement_keeps_products_and_other_owners(task_manager, output_workspace, monkeypatch):
+    from backend.services.task_file_index import file_index, remember_private, share_outputs
+    from backend.services.workspace_outputs import reserve_output
+    import hashlib
+
+    monkeypatch.setattr(settings, "TASK_HISTORY_LIMIT", 1)
+    snapshots = []
+    ids = []
+    for _ in range(2):
+        task_id = await task_manager.create_task("pipeline")
+        ids.append(task_id)
+        folder = settings.USER_DATA_DIR / "task-inputs" / hashlib.sha256(task_id.encode()).hexdigest()[:24] / "part"
+        folder.mkdir(parents=True)
+        private = folder / "input.srt"
+        private.write_text("private")
+        snapshots.append(private)
+        remember_private(task_id, private)
+        (folder / "unknown").write_text("user")
+        if len(ids) == 1:
+            product = reserve_output(output_workspace / "movie.mp4", task_id, "download")
+            product.write_bytes(b"movie")
+        else:
+            share_outputs(task_id, [product])
+        await task_manager.update_task(task_id, status="running")
+        await task_manager.update_task(task_id, status="completed")
+        await asyncio.sleep(.01)
+    assert not snapshots[0].exists() and snapshots[1].is_file()
+    assert snapshots[0].with_name("unknown").read_text() == "user"
+    with file_index() as db:
+        assert db.execute("SELECT task FROM owners").fetchall() == [(ids[1],)]
+    await task_manager.delete_task(ids[1])
+    assert not snapshots[1].exists() and product.read_bytes() == b"movie"
+    with file_index() as db:
+        assert db.execute("SELECT count(*) FROM names").fetchone() == (0,)

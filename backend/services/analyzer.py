@@ -47,7 +47,7 @@ class AnalyzerService:
         Uses PlatformFactory for custom logic, falls back to yt-dlp.
         """
         url = normalize_media_url(url)
-        logger.info(f"Analyzing URL: {url}")
+        logger.info("Analyzing URL")
 
         # 1. Try Custom Platform Logic
         platform_handler = await self._platform_factory.get_handler(url)
@@ -57,7 +57,7 @@ class AnalyzerService:
             if result:
                 # If custom handler returns a result (even a partial one), use it.
                 # If it returns None, it means it wants to fallback to default logic.
-                logger.success(f"Custom Handler Success: {result.title}")
+                logger.success("Custom Handler Success")
                 return self._adapt_result(result)
 
         # 2. Fallback to yt-dlp (Standard Logic)
@@ -82,7 +82,7 @@ class AnalyzerService:
                     f"{error_capture.text}\n{e}", url=url,
                 )
                 logger.error(
-                    f"yt-dlp extraction failed [{classified_error.code}]: {e}"
+                    f"yt-dlp extraction failed [{classified_error.code}]: {type(e).__name__}"
                 )
                 raise DownloadExtractionError(classified_error) from e
 
@@ -93,7 +93,7 @@ class AnalyzerService:
                     fallback_code="no_info",
                 )
                 logger.error(
-                    f"yt-dlp extraction returned no info [{classified_error.code}]: {classified_error.original}"
+                    f"yt-dlp extraction returned no info [{classified_error.code}]"
                 )
                 raise DownloadExtractionError(classified_error)
 
@@ -115,7 +115,7 @@ class AnalyzerService:
                             uploader=entry.get('uploader')
                         ))
 
-                logger.success(f"Detected playlist with {len(items)} items: {info.get('title')}")
+                logger.success(f"Detected playlist with {len(items)} items")
                 return AnalyzeResult(
                     type="playlist",
                     # UI display should see the raw upstream title; filename safety is
@@ -130,7 +130,7 @@ class AnalyzerService:
                 )
             else:
                 # Single video
-                logger.success(f"Detected single video: {info.get('title')}")
+                logger.success("Detected single video")
                 return AnalyzeResult(
                     type="single",
                     # Do not guess-decode here. If the provider already gave

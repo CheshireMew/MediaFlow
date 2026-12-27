@@ -1,3 +1,5 @@
+from backend.models.application_errors import InvalidInputError
+from backend.services.download_errors import DownloadExtractionError
 from backend.models.download_contracts import AnalyzeResult
 
 
@@ -7,7 +9,12 @@ class DownloadApplicationService:
         self._cookie_manager = cookie_manager
 
     async def analyze_url(self, url: str) -> AnalyzeResult:
-        return await self._analyzer.analyze(url)
+        try:
+            return await self._analyzer.analyze(url)
+        except DownloadExtractionError as exc:
+            classified = exc.error
+            details = {"cookie_domain": classified.cookie_domain} if classified.code == "auth_required" else {}
+            raise InvalidInputError(classified.display_message, code=classified.code, details=details) from exc
 
     def save_cookies(self, domain: str, cookies: list[dict]) -> dict[str, str | bool]:
         cookie_path = self._cookie_manager.save_cookies(domain, cookies)

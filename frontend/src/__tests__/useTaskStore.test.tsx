@@ -10,6 +10,35 @@ describe("useTaskStore", () => {
     vi.restoreAllMocks();
   });
 
+  it("bounds idle details while keeping pinned documents and all summaries", () => {
+    const { result } = renderHook(() => useTaskStore());
+    const release = result.current.store.retainTaskDetails("0");
+    act(() => {
+      for (let i = 0; i < 9; i++) result.current.applyMessage({ type: "merge_one", task: {
+        ...BACKEND_TASK_CONTRACT_FIELDS, id: String(i), type: "pipeline", revision: 2,
+        status: "completed", progress: 100, created_at: i, result: null, request_params: null,
+      } });
+    });
+    expect(result.current.tasks).toHaveLength(9);
+    expect(result.current.store.getTask("0")?.detail_revision).toBe(2);
+    expect(result.current.store.getTask("1")?.detail_revision).toBeUndefined();
+    act(release);
+    expect(result.current.tasks.filter(t => t.detail_revision !== undefined)).toHaveLength(3);
+  });
+
+  it("accepts a recovered lower revision only in a new backend generation", () => {
+    const { result } = renderHook(() => useTaskStore());
+    const running = { ...BACKEND_TASK_CONTRACT_FIELDS, id: "resumed", type: "pipeline" as const,
+      status: "running" as const, progress: 66, revision: 12, created_at: 1 };
+    act(() => {
+      result.current.applyMessage({ type: "snapshot", stream_id: "before", sequence: 1, tasks: [running] });
+      result.current.applyMessage({ type: "snapshot", stream_id: "after", sequence: 1,
+        tasks: [{ ...running, status: "paused", progress: 50, revision: 9 }] });
+      result.current.applyMessage({ type: "update", stream_id: "before", sequence: 2, task: running });
+    });
+    expect(result.current.tasks[0]).toMatchObject({ status: "paused", revision: 9, progress: 50 });
+  });
+
   it("ignores incompatible task updates", () => {
     const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { result } = renderHook(() => useTaskStore());

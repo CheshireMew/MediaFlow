@@ -1,3 +1,4 @@
+import { hasSubtitleText } from "../utils/subtitleParser";
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
@@ -59,7 +60,7 @@ export const TranslatorPage = () => {
 
     const handleOpenFile = async () => {
          try {
-            const fileData = await fileService.openFile({ profile: 'subtitle' });
+            const fileData = await fileService.openFile({ profile: "translator-subtitle" });
             const reference = normalizeMediaReference(fileData);
             if (reference) {
                 await handleFileUpload(reference);
@@ -80,6 +81,7 @@ export const TranslatorPage = () => {
         await refreshGlossary();
     };
 
+    const hasTranslation = hasSubtitleText(targetSegments);
     return (
         <PageShell padded={false} className="flex flex-col relative">
              <PageHeader
@@ -92,44 +94,98 @@ export const TranslatorPage = () => {
                 ) : (
                     t('subtitle')
                 )}
+                className="translator-header"
                 actions={(
-                 <>
-                     <ToolbarButton
-                        onClick={() => setShowGlossary(!showGlossary)}
-                        aria-label={t('glossary.button')}
-                        icon={Book}
-                        variant={showGlossary ? 'primary' : 'subtle'}
-                        title={t('glossary.tooltip')}
-                        aria-expanded={showGlossary}
-                        aria-controls="translator-glossary"
-                     >
-                         <span className="hidden lg:inline">{t('glossary.button')}</span>
-                     </ToolbarButton>
-                     
-                     <div className="h-6 w-[1px] bg-white/10 mx-2"></div>
+                    <>
+                        <ToolbarButton onClick={handleOpenFile} aria-label={t('buttons.import.label')} icon={FolderOpen}
+                            title={t('buttons.import.tooltip')}>
+                            {t('buttons.import.label')}
+                        </ToolbarButton>
+                        <ToolbarButton onClick={() => setShowGlossary(open => !open)} aria-label={t('glossary.button')}
+                            icon={Book} variant={showGlossary ? 'accent' : 'subtle'} title={t('glossary.tooltip')}
+                            aria-expanded={showGlossary} aria-controls="translator-glossary">
+                            {t('glossary.button')}
+                        </ToolbarButton>
+                        {hasTranslation && (
+                            <>
+                                <div className="mx-1 h-5 w-px bg-white/10" />
+                                <ToolbarButton onClick={handleOpenInEditor} icon={FileEdit} aria-label={t('buttons.editor.label')}
+                                    title={t('buttons.editor.tooltip')}>
+                                    {t('buttons.editor.label')}
+                                </ToolbarButton>
+                                <ToolbarButton onClick={exportSRT} icon={Download} variant="accent" aria-label={t('buttons.export.label')}
+                                    title={t('buttons.export.tooltip')}>
+                                    {t('buttons.export.label')}
+                                </ToolbarButton>
+                            </>
+                        )}
+                    </>
+                )}
+             />
+             
+             {/* Progress Bar */}
+             {progress > 0 && progress < 100 && (
+                 <div role="progressbar" aria-label={t('loading.message')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="h-1 w-full shrink-0 bg-slate-900">
+                     <div className="h-full bg-indigo-400 transition-[width] duration-200" style={{ width: `${progress}%` }}></div>
+                 </div>
+             )}
 
-                     {/* Input Group */}
-                     <div className="flex items-center gap-2">
-                         <ToolbarButton
-                             onClick={handleOpenFile}
-                             aria-label={t('buttons.import.label')}
-                             icon={FolderOpen}
-                             variant="subtle"
-                             title={t('buttons.import.tooltip')}
-                         >
-                             <span className="hidden xl:inline">{t('buttons.import.label')}</span>
-                         </ToolbarButton>
-                         
+             <PageContent className="translation-layout flex gap-3">
+             {/* Main Card */}
+             <WorkPanel className="translation-panel flex-1 min-h-0 flex flex-col relative">
+                 {/* Table Header Controls */}
+                 <div className="translation-toolbar">
+                     <div className="translation-info">
+                         <span className="text-xs font-medium text-slate-400 tabular-nums">{t('table.sourceHeader')} ({sourceSegments.length})</span>
+                         {hasTranslation && (resultMode === 'proofread' || resultLanguage && resultLanguage !== targetLang) && (
+                             <span className="text-xs text-indigo-300">
+                                 {t('table.targetLabel')} · {resultMode === 'proofread' ? t('modes.proofread') : t(`languages.${resultLanguage}`)}
+                             </span>
+                         )}
+                     </div>
+                     <div className="translation-options">
+                         <div className="translation-field">
+                              <label htmlFor={targetLanguageId} className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t('table.targetLangLabel')}</label>
+                             <div className="relative group">
+                                 <select
+                                    id={targetLanguageId}
+                                    value={targetLang} 
+                                    onChange={e => setTargetLang(e.target.value as TranslationTargetLanguage)}
+                                    className="translation-select"
+                                >
+                                    {TRANSLATION_TARGET_LANGUAGES.map(({ value, labelKey }) => (
+                                        <option key={value} value={value}>{t(labelKey)}</option>
+                                    ))}
+                                </select>
+                             </div>
+                         </div>
+
+                         <div className="translation-field">
+                              <label htmlFor={translationModeId} className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t('table.modeLabel')}</label>
+                             <div className="relative group">
+                                 <select
+                                    id={translationModeId}
+                                    value={mode} 
+                                    onChange={e => setMode(e.target.value as TranslatorMode)}
+                                    className="translation-select"
+                                >
+                                    <option value="standard">{t('modes.standard')}</option>
+                                    <option value="intelligent">{t('modes.intelligent')}</option>
+                                </select>
+                             </div>
+                         </div>
+                     </div>
+                     <div className="translation-run">
                          <ToolbarButton
                              onClick={proofreadSubtitle}
                              aria-label={t('buttons.proofread.label')}
                              disabled={resultLocked || sourceSegments.length === 0}
                              icon={isTranslating && activeMode === 'proofread' ? Loader2 : Sparkles}
-                             variant="success"
+                             variant="subtle"
                              className={isTranslating && activeMode === 'proofread' ? '[&>svg]:animate-spin' : ''}
                              title={t('buttons.proofread.tooltip')}
                          >
-                             <span className="hidden lg:inline">{t('buttons.proofread.label')}</span>
+                             {t('buttons.proofread.label')}
                          </ToolbarButton>
 
                          <ToolbarButton
@@ -141,97 +197,13 @@ export const TranslatorPage = () => {
                              className={isTranslating && activeMode !== 'proofread' ? '[&>svg]:animate-spin' : ''}
                              title={t('buttons.translate.tooltip')}
                          >
-                             <span className="hidden lg:inline">{t('buttons.translate.label')}</span>
+                             {t('buttons.translate.label')}
                          </ToolbarButton>
-                     </div>
-                     
-                     {/* Output Group */}
-                     {targetSegments.length > 0 && (
-                         <>
-                            <div className="h-6 w-[1px] bg-white/10 mx-2"></div>
-                            <div className="flex items-center gap-2">
-                                <ToolbarButton
-                                    onClick={exportSRT}
-                                    aria-label={t('buttons.export.label')}
-                                    icon={Download}
-                                    variant="success"
-                                    title={t('buttons.export.tooltip')}
-                                >
-                                    <span className="hidden xl:inline">{t('buttons.export.label')}</span>
-                                </ToolbarButton>
-
-                                <ToolbarButton
-                                    onClick={handleOpenInEditor}
-                                    aria-label={t('buttons.editor.label')}
-                                    icon={FileEdit}
-                                    variant="accent"
-                                    title={t('buttons.editor.tooltip')}
-                                >
-                                    <span className="hidden xl:inline">{t('buttons.editor.label')}</span>
-                                </ToolbarButton>
-                            </div>
-                         </>
-                     )}
-                 </>
-                )}
-             />
-             
-             {/* Progress Bar */}
-             {progress > 0 && progress < 100 && (
-                 <div role="progressbar" aria-label={t('loading.message')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} className="h-1 w-full shrink-0 bg-slate-900">
-                     <div className="h-full bg-indigo-400 transition-[width] duration-200" style={{ width: `${progress}%` }}></div>
-                 </div>
-             )}
-
-             <PageContent className="flex flex-col relative">
-             {/* Main Card */}
-             <WorkPanel className="flex-1 min-h-0 flex flex-col relative">
-                 {/* Table Header Controls */}
-                 <div className="flex-none px-4 py-3 border-b border-[var(--border-subtle)] flex flex-wrap justify-between items-center gap-3">
-                     <div className="flex items-center gap-4">
-                         <span className="text-xs font-medium text-slate-400 tabular-nums">{t('table.sourceHeader')} ({sourceSegments.length})</span>
-                         {targetSegments.length > 0 && (resultMode === 'proofread' || resultLanguage && resultLanguage !== targetLang) && (
-                             <span className="text-xs text-indigo-300">
-                                 {t('table.targetLabel')} · {resultMode === 'proofread' ? t('modes.proofread') : t(`languages.${resultLanguage}`)}
-                             </span>
-                         )}
-                     </div>
-                     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                         <div className="flex items-center gap-3">
-                              <label htmlFor={targetLanguageId} className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t('table.targetLangLabel')}</label>
-                             <div className="relative group">
-                                 <select
-                                    id={targetLanguageId}
-                                    value={targetLang} 
-                                    onChange={e => setTargetLang(e.target.value as TranslationTargetLanguage)}
-                                    className="bg-black/40 border border-white/10 text-xs px-3 py-1.5 rounded-lg outline-none text-slate-300 hover:text-white focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all appearance-none pr-8 cursor-pointer font-medium"
-                                >
-                                    {TRANSLATION_TARGET_LANGUAGES.map(({ value, labelKey }) => (
-                                        <option key={value} value={value}>{t(labelKey)}</option>
-                                    ))}
-                                </select>
-                             </div>
-                         </div>
-
-                         <div className="flex items-center gap-3">
-                              <label htmlFor={translationModeId} className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t('table.modeLabel')}</label>
-                             <div className="relative group">
-                                 <select
-                                    id={translationModeId}
-                                    value={mode} 
-                                    onChange={e => setMode(e.target.value as TranslatorMode)}
-                                    className="bg-black/40 border border-white/10 text-xs px-3 py-1.5 rounded-lg outline-none text-slate-300 hover:text-white focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all appearance-none pr-8 cursor-pointer font-medium"
-                                >
-                                    <option value="standard">{t('modes.standard')}</option>
-                                    <option value="intelligent">{t('modes.intelligent')}</option>
-                                </select>
-                             </div>
-                         </div>
                      </div>
                  </div>
 
                  {taskStatus === "failed" && taskError && (
-                     <div role="alert" className="flex-none break-words px-4 py-3 border-b border-rose-500/20 bg-rose-500/10 text-sm text-rose-200">
+                     <div role="alert" className="flex-none max-h-[20vh] overflow-auto break-words px-4 py-3 border-b border-rose-500/20 bg-rose-500/10 text-sm text-rose-200">
                         {taskError}
                      </div>
                  )}
@@ -247,7 +219,7 @@ export const TranslatorPage = () => {
                  />
                      
                  {/* Loading Overlay */}
-                 {isTranslating && targetSegments.length === 0 && (
+                 {isTranslating && !hasTranslation && (
                      <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
                          <div className="relative">
                              <Loader2 className="animate-spin text-indigo-400 relative z-10" size={48} />

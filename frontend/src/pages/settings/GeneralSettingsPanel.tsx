@@ -1,4 +1,5 @@
 import type { SettingsController, SettingsT } from "./settingsTypes";
+import { DefaultDownloadPathSetting } from "./general/DefaultDownloadPathSetting";
 import { AutoExecuteSetting } from "./general/AutoExecuteSetting";
 import { AutoTrimSilenceSetting } from "./general/AutoTrimSilenceSetting";
 import { FasterWhisperCliSetting } from "./general/FasterWhisperCliSetting";
@@ -16,6 +17,7 @@ export function GeneralSettingsPanel({ controller, t }: GeneralSettingsPanelProp
     <div className="px-6 py-1">
       <div>
         <LanguageSetting controller={controller} t={t} />
+        <DefaultDownloadPathSetting controller={controller} t={t} />
         <AutoExecuteSetting controller={controller} t={t} />
         <AutoTrimSilenceSetting controller={controller} t={t} />
         <SmartSplitLimitSetting controller={controller} t={t} />

@@ -19,6 +19,7 @@ export interface EditorDocumentSource {
   previewUrl: string | null;
   regions: SubtitleSegment[];
   documentId?: string;
+  unsaved?: boolean;
 }
 
 export function createEditorDocumentId(
@@ -45,7 +46,7 @@ export function createEditorDocument(
     previewUrl: source.previewUrl,
     regions: source.regions,
     revision,
-    savedRevision: revision,
+    savedRevision: source.unsaved ? revision - 1 : revision,
   };
 }
 

@@ -113,7 +113,7 @@ describe("useEditorClipWorkspace", () => {
     const videoElementRef = createVideoElementRef();
     const mount = (current: EditorDocument) => renderHook(() => useEditorClipWorkspace({
       document: current, mediaUrl: current.previewUrl, waveformReady: true, videoElementRef,
-      saveSubtitleFile: vi.fn(), setContextMenu: vi.fn(),
+       setContextMenu: vi.fn(),
     }));
     const first = mount(document);
     act(() => {
@@ -146,6 +146,33 @@ describe("useEditorClipWorkspace", () => {
     expect(empty.result.current.activeClipId).toBeNull();
   });
 
+  it("adopts saved path-only clips once when a video gains a file version", () => {
+    const document = createDocument();
+    const videoElementRef = createVideoElementRef();
+    const open = (video: NonNullable<EditorDocument["video"]>) => renderHook(() => useEditorClipWorkspace({
+      document: { ...document, video }, mediaUrl: document.previewUrl, waveformReady: true,
+      videoElementRef, setContextMenu: vi.fn(),
+    }));
+    const legacy = open(document.video!);
+    act(() => {
+      legacy.result.current.setWorkspaceMode("clips");
+      legacy.result.current.handleCreateManualClip();
+    });
+    const id = legacy.result.current.activeClipId;
+    legacy.unmount();
+    const current = { ...document.video!, size: 100, file_version: "100:1" };
+    const restored = open(current);
+    expect(restored.result.current.activeClipId).toBe(id);
+    expect(restored.result.current.workspaceMode).toBe("clips");
+    expect(readWorkspaceStateValue<Record<string, unknown>>("editor-clip-workspaces")![getClipWorkspaceKey(current)!])
+      .toMatchObject({ activeClipId: id });
+    restored.unmount();
+    const replaced = open({ ...current, file_version: "100:2" });
+    expect(replaced.result.current.candidates).toEqual([]);
+    replaced.unmount();
+    expect(open(current).result.current.activeClipId).toBe(id);
+  });
+
   it("submits the canonical MediaReference when detecting highlights", async () => {
     const document = createDocument();
     editorServiceMock.detectHighlightCandidates.mockResolvedValue({
@@ -171,7 +198,6 @@ describe("useEditorClipWorkspace", () => {
         mediaUrl: document.previewUrl,
         waveformReady: true,
         videoElementRef: createVideoElementRef(),
-        saveSubtitleFile: vi.fn(),
         setContextMenu: vi.fn(),
       }),
     );
@@ -198,7 +224,7 @@ describe("useEditorClipWorkspace", () => {
     const videoElementRef = createVideoElementRef();
     const { result, rerender } = renderHook(({ document }) => useEditorClipWorkspace({
       document, mediaUrl: document.previewUrl, waveformReady: true, videoElementRef,
-      saveSubtitleFile: vi.fn(), setContextMenu: vi.fn(),
+       setContextMenu: vi.fn(),
     }), { initialProps: { document: first } });
     let pending!: Promise<void>;
     act(() => { pending = result.current.handleDetectHighlights(); });
@@ -225,7 +251,7 @@ describe("useEditorClipWorkspace", () => {
     );
 
     const videoElementRef = createVideoElementRef();
-    const saveSubtitleFile = vi.fn();
+
     const setContextMenu = vi.fn();
     const { result, rerender } = renderHook(
       ({ document }: { document: EditorDocument }) =>
@@ -234,7 +260,6 @@ describe("useEditorClipWorkspace", () => {
           mediaUrl: document.previewUrl,
           waveformReady: true,
           videoElementRef,
-          saveSubtitleFile,
           setContextMenu,
         }),
       { initialProps: { document: firstDocument } },
@@ -277,16 +302,14 @@ describe("useEditorClipWorkspace", () => {
       createOutcome("clip-export-2"),
     );
     const videoElementRef = createVideoElementRef();
-    const { result, rerender } = renderHook(() =>
-      useEditorClipWorkspace({
-        document,
-        mediaUrl: document.previewUrl,
-        waveformReady: true,
-        videoElementRef,
-        saveSubtitleFile: vi.fn(),
-        setContextMenu: vi.fn(),
-      }),
-    );
+    const mount = () => renderHook(() => useEditorClipWorkspace({
+      document,
+      mediaUrl: document.previewUrl,
+      waveformReady: true,
+      videoElementRef,
+      setContextMenu: vi.fn(),
+    }));
+    const { result, rerender, unmount } = mount();
 
     await act(async () => {
       await result.current.submitClipExport(
@@ -328,5 +351,10 @@ describe("useEditorClipWorkspace", () => {
     });
     expect(toastMock.success).toHaveBeenCalledWith("clips.exportQueued");
     expect(toastMock.success).toHaveBeenCalledWith("clips.exportCompleted");
+    unmount();
+    toastMock.success.mockClear();
+    const restored = mount();
+    expect(restored.result.current.exportTask?.outputCount).toBe(1);
+    expect(toastMock.success).not.toHaveBeenCalled();
   });
 });

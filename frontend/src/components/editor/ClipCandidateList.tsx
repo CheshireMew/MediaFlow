@@ -6,10 +6,8 @@ import {
   Loader2,
   PauseCircle,
   Plus,
-  Settings2,
   Sparkles,
   Trash2,
-  Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TaskMessageCode } from "../../contracts/runtimeContracts";
@@ -20,7 +18,6 @@ type ClipCandidateListProps = {
   candidates: ClipCandidate[];
   activeClipId: string | null;
   isDetecting: boolean;
-  isExporting: boolean;
   exportTask?: {
     status: string;
     progress: number;
@@ -34,8 +31,6 @@ type ClipCandidateListProps = {
   canCreate: boolean;
   onDetect: () => void | Promise<void>;
   onCreateClip: () => void;
-  onConfigureExport: () => void;
-  onQuickExport: () => void | Promise<void>;
   onClipClick: (id: string) => void;
   onToggleSelected: (id: string) => void;
   onDeleteClip: (id: string) => void;
@@ -54,33 +49,29 @@ export function ClipCandidateList({
   candidates,
   activeClipId,
   isDetecting,
-  isExporting,
   exportTask,
   canDetect,
   canCreate,
   onDetect,
   onCreateClip,
-  onConfigureExport,
-  onQuickExport,
   onClipClick,
   onToggleSelected,
   onDeleteClip,
 }: ClipCandidateListProps) {
   const { t } = useTranslation("editor");
-  const selectedCount = candidates.filter((candidate) => candidate.selected).length;
   const exportTaskIsTerminal = exportTask?.status === "completed" ||
     exportTask?.status === "failed" ||
     exportTask?.status === "cancelled";
 
   return (
-    <div className="flex h-full flex-col border-r border-white/5 bg-[#141414]">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/5 bg-[#181818] px-3 py-2">
+    <div className="flex h-full flex-col border-r border-white/5 bg-[var(--surface-panel)]">
+      <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-white/5 px-3 py-2">
         <button
           type="button"
           onClick={onDetect}
           disabled={isDetecting || !canDetect}
           title={canDetect ? t("clips.detectTooltip") : t("clips.requiresSubtitlesTooltip")}
-          className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center justify-center gap-1.5 rounded-lg border border-indigo-400/25 bg-indigo-500/10 px-1.5 py-2 text-xs font-medium text-indigo-200 hover:bg-indigo-500/20 disabled:opacity-50"
         >
           <Sparkles className="h-3.5 w-3.5" />
           {isDetecting ? t("clips.detectingButton") : t("clips.detectButton")}
@@ -90,35 +81,15 @@ export function ClipCandidateList({
           onClick={onCreateClip}
           disabled={!canCreate}
           title={t("clips.createTooltip")}
-          className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-1.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" />
           {t("clips.createButton")}
         </button>
-        <button
-          type="button"
-          onClick={onConfigureExport}
-          disabled={selectedCount === 0 || isExporting}
-          title={t("clips.configureExportTooltip")}
-          className="ml-auto flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Settings2 className="h-3.5 w-3.5" />
-          {t("clips.configureExportButton", { count: selectedCount })}
-        </button>
-        <button
-          type="button"
-          onClick={onQuickExport}
-          disabled={selectedCount === 0 || isExporting}
-          title={t("clips.quickExportTooltip")}
-          className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-          {isExporting ? t("clips.submittingButton") : t("clips.quickExportButton")}
-        </button>
       </div>
 
       {exportTask && (
-        <div className="flex items-center gap-2 border-b border-white/5 bg-[#121212] px-3 py-2 text-xs">
+        <div className="flex shrink-0 items-center gap-2 border-b border-white/5 bg-[var(--surface-input)] px-3 py-2 text-xs">
           {exportTask.status === "completed" ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
           ) : exportTask.status === "failed" ? (
@@ -129,7 +100,7 @@ export function ClipCandidateList({
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-slate-300">
+            <p className="truncate text-slate-300" title={exportTask.error ?? undefined}>
               {exportTask.status === "completed"
                 ? t("clips.exportCompleted", { count: exportTask.outputCount ?? 0 })
                 : exportTask.status === "failed"
@@ -161,13 +132,13 @@ export function ClipCandidateList({
         </div>
       )}
 
-      <div className="flex bg-[#111] text-xs font-bold uppercase tracking-wider text-slate-400">
+      <div className="flex bg-[var(--surface-panel)] text-xs font-bold uppercase tracking-wider text-slate-400">
         <div className="w-[72px] px-3 py-1.5">{t("clips.columnRange")}</div>
         <div className="flex-1 px-3 py-1.5">{t("clips.columnCandidate")}</div>
         <div className="w-16 py-1.5 text-center">{t("clips.columnUse")}</div>
       </div>
 
-      <div role="list" className="min-h-0 flex-1 overflow-y-auto bg-[#090909] custom-scrollbar">
+      <div role="list" className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface-input)] custom-scrollbar">
         {candidates.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-sm text-slate-400">
             <Sparkles className="h-10 w-10 text-slate-400" />
@@ -190,19 +161,19 @@ export function ClipCandidateList({
                   onClipClick(candidate.id);
                 }}
                 className={[
-                  "group relative flex min-h-[74px] cursor-pointer border-b border-white/[0.035] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400",
+                  "group relative flex min-h-[68px] cursor-pointer border-b border-white/[0.035] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400",
                   isActive
-                    ? "bg-amber-500/12 shadow-[inset_3px_0_0_rgba(251,191,36,0.9)]"
+                    ? "bg-indigo-500/12 shadow-[inset_3px_0_0_var(--accent)]"
                     : "hover:bg-white/[0.025]",
                   candidate.selected ? "" : "opacity-55",
                 ].join(" ")}
               >
                 <div className="flex w-[72px] shrink-0 flex-col items-center justify-center gap-1 px-2 font-mono text-xs text-slate-400">
-                  <span className={isActive ? "text-amber-300" : ""}>
+                  <span className={isActive ? "text-indigo-200" : ""}>
                     {formatTime(candidate.start)}
                   </span>
                   <span className="text-slate-400">-</span>
-                  <span className={isActive ? "text-amber-300" : ""}>
+                  <span className={isActive ? "text-indigo-200" : ""}>
                     {formatTime(candidate.end)}
                   </span>
                 </div>

@@ -170,7 +170,7 @@ export const VideoPreview: React.FC<Props> = ({
   }, [onTimeUpdate, previewRange]);
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#050505]">
+    <div className="export-preview relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-input)]">
       <PreviewToolbar
         output={output}
         crop={crop}
@@ -190,7 +190,7 @@ export const VideoPreview: React.FC<Props> = ({
         />
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-[url('/grid.svg')] bg-repeat p-4 sm:p-8">
+      <div className="preview-mat relative min-h-0 flex-1 overflow-hidden">
        <div ref={stageRef} className="flex h-full w-full min-w-0 items-center justify-center">
         {mediaUrl ? (
           <div

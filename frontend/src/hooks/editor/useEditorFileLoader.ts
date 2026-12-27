@@ -1,7 +1,9 @@
+import { sameMediaPath } from "../../services/ui/mediaReference";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useEditorStore } from "../../stores/editorStore";
 import { isDesktopRuntime } from "../../services/domain";
+import { verifyMediaSource } from "../../services/ui/mediaIdentity";
 import { fileService } from "../../services/fileService";
 import {
   mediaReferenceFromPath,
@@ -78,6 +80,8 @@ export function useEditorFileLoader() {
       const isCurrent = beginEditorDocumentLoad();
       try {
         if (!(await confirmDocumentSwitch()) || !isCurrent()) return false;
+        fileRef = await verifyMediaSource(fileRef);
+        if (!isCurrent()) return false;
         const [previewUrl, relatedSubtitle] = await Promise.all([
           resolveEditorPreviewMediaUrl(fileRef, { signal: isCurrent.signal, onProgress: isCurrent.preparePreview(fileRef) }),
           findRelatedSubtitle(path),
@@ -123,7 +127,7 @@ export function useEditorFileLoader() {
         }
         const currentDocument = useEditorStore.getState().document;
         const video = videoPath
-          ? mediaReferenceFromPath(videoPath)
+          ? await verifyMediaSource(mediaReferenceFromPath(videoPath)!)
           : preserveCurrentMedia ? currentDocument.video : null;
         if (videoPath && !video) {
           return false;
@@ -138,7 +142,7 @@ export function useEditorFileLoader() {
           previewUrl,
           ...parsed,
         }, {
-          preserveSelection: path === currentSubtitlePath,
+          preserveSelection: sameMediaPath(path, currentSubtitlePath),
         });
         return true;
       } catch (error) {
@@ -202,7 +206,7 @@ export function useEditorFileLoader() {
     }
 
     try {
-      const result = await fileService.openFile({ profile: "subtitle" });
+      const result = await fileService.openFile({ profile: "editor-subtitle" });
       const subtitleRef = normalizeMediaReference(result);
 
       if (subtitleRef) {

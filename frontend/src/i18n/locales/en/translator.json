@@ -59,6 +59,7 @@
     "subtitleFallback": "subtitles"
   },
   "feedback": {
+    "replaceDraft": "Replace your manual edits with the new result?",
     "exportSuccess": "Saved translated subtitles to {{path}}",
     "exportFailed": "Failed to save the translated subtitles",
     "subtitleFileFilter": "Subtitle files",

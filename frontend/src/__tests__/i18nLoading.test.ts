@@ -3,7 +3,7 @@ import i18n, {
   getStartupStatusFallback,
   initI18nWithNamespaces,
 } from "../i18n";
-import { translateTaskMessage } from "../services/ui/taskMessage";
+import { translateMediaError, translateTaskMessage } from "../services/ui/taskMessage";
 
 describe("i18n loading paths", () => {
   afterAll(async () => {
@@ -23,21 +23,21 @@ describe("i18n loading paths", () => {
       "后端已就绪。",
       "启用",
       "停用",
-      "正在执行步骤：download",
+      "正在执行步骤：下载",
     ],
     [
       "en",
       "Backend is ready.",
       "Enable",
       "Disable",
-      "Running step: download",
+      "Running step: Download",
     ],
     [
       "ja",
       "バックエンドの準備ができました。",
       "有効にする",
       "無効にする",
-      "ステップを実行中：download",
+      "ステップを実行中：ダウンロード",
     ],
   ] as const)(
     "loads localized UI resources for %s",
@@ -61,6 +61,12 @@ describe("i18n loading paths", () => {
           message_params: { step: "download" },
         }),
       ).toBe(taskMessageText);
+      expect(translateMediaError(i18n.t, "access_denied", "raw")).toBe(({
+        zh: "平台拒绝访问，请检查链接和访问权限。",
+        en: "The site denied access. Check the link and permissions.",
+        ja: "アクセスが拒否されました。リンクとアクセス権を確認してください。",
+      })[language]);
+      expect(translateMediaError(i18n.t, "new_error", "diagnostic")).toBe("diagnostic");
     },
   );
 

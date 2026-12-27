@@ -43,10 +43,22 @@ class SynthesisOutput(BaseModel):
     completed: Literal[True] = True
 
 
+class ClipTimeline(BaseModel):
+    """Each clip starts at zero and maps to one interval in the source timeline."""
+    model_config = ConfigDict(extra="forbid")
+
+    segment_id: str
+    artifact_id: str = Field(min_length=1)
+    source_start: float = Field(ge=0)
+    source_end: float = Field(gt=0)
+
+
 class ClipExportOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     count: int = Field(ge=0)
+    source_version: str | None = None
+    timeline: list[ClipTimeline] = Field(default_factory=list)
 
 
 class PipelineOutputs(BaseModel):

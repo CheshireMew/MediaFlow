@@ -1,3 +1,4 @@
+import { isTerminalTaskStatus } from "../contracts/runtimeContracts";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTaskSocket } from "../hooks/tasks/useTaskSocket";
 import { useTaskStore } from "../hooks/tasks/useTaskStore";
@@ -10,7 +11,6 @@ import { TaskStoreContext } from "./taskStoreContext";
 import { useTaskHistory } from "../hooks/tasks/useTaskHistory";
 import { TaskDetailsContext } from './taskDetailsContext';
 
-const TERMINAL_TASK_STATUSES = new Set(["completed", "failed", "cancelled"]);
 
 type TaskProviderProps = { children: React.ReactNode; enabled?: boolean };
 
@@ -19,22 +19,26 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
   enabled = true,
 }) => {
   const [remoteSnapshotKey, setRemoteSnapshotKey] = useState<string | null>(null);
+  const [polling, setPolling] = useState(false);
   const remoteSnapshotReady = remoteSnapshotKey !== null;
   const {
     store,
     applyMessage,
     addTask,
     deleteTask: removeLocalTask,
-    clearTasks: clearLocalTasks,
+    applyDeletedRevisions,
   } = useTaskStore();
   const applySocketMessage = useCallback(
     (message: TaskSocketMessage) => {
       if (message.type === "snapshot") {
-        applyMessage({
+        const accepted = applyMessage({
           ...message,
-          tasks: message.tasks.filter((task) => !TERMINAL_TASK_STATUSES.has(task.status)),
+          tasks: message.tasks.filter((task) => !isTerminalTaskStatus(task.status)),
         });
-        setRemoteSnapshotKey(`${message.stream_id}:${message.sequence}`);
+        if (accepted) {
+          setPolling(false);
+          setRemoteSnapshotKey(`${message.stream_id}:${message.sequence}`);
+        }
       } else {
         applyMessage(message);
       }
@@ -50,9 +54,15 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
     enabled,
   });
   const connected = enabled && wsConnected;
-  const remoteTasksReady = enabled && remoteSnapshotReady;
-  const historyReady = useTaskHistory(enabled ? remoteSnapshotKey : null, store, applyMessage);
-  const tasksSettled = !enabled || (remoteSnapshotReady && historyReady);
+  useEffect(() => {
+    if (!enabled || remoteSnapshotReady) return;
+    const timer = setTimeout(() => setPolling(true), 2500);
+    return () => clearTimeout(timer);
+  }, [enabled, remoteSnapshotReady]);
+  const session = enabled ? (remoteSnapshotKey ?? (polling ? "http" : null)) : null;
+  const historyReady = useTaskHistory(session, store, applyMessage);
+  const remoteTasksReady = enabled && (remoteSnapshotReady || historyReady);
+  const tasksSettled = !enabled || historyReady;
 
   const pauseTask = useCallback(async (taskId: string) => {
     await apiClient.pauseTask(taskId);
@@ -80,9 +90,10 @@ const TaskProviderSession: React.FC<TaskProviderProps> = ({
   }, [removeLocalTask]);
 
   const clearTasks = useCallback(async () => {
-    await apiClient.deleteAllTasks();
-    clearLocalTasks();
-  }, [clearLocalTasks]);
+    const response = await apiClient.deleteAllTasks();
+    // An older backend still publishes individual delete events.
+    if (response?.deleted_revisions) applyDeletedRevisions(response.deleted_revisions);
+  }, [applyDeletedRevisions]);
 
   useEffect(() => {
     resetTaskSourceDiagnostics();

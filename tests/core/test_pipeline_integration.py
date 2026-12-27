@@ -89,8 +89,9 @@ async def test_pipeline_orchestration_flow(tmp_path):
     staged.parent.mkdir()
     staged.write_bytes(b"completed video")
     downloader.download = AsyncMock(return_value=_download_result("video", str(staged), title="Test Video"))
+    (tmp_path / "video.srt").write_text("transcribed")
     asr.transcribe.return_value = _transcription_result(
-        "/tmp/video.srt", "Transcribed Text"
+        str(tmp_path / "video.srt"), "Transcribed Text"
     )
 
     steps = [
@@ -116,14 +117,15 @@ async def test_pipeline_orchestration_flow(tmp_path):
     )
 
 @pytest.mark.asyncio
-async def test_pipeline_transcribe_step_forwards_cli_engine():
+async def test_pipeline_transcribe_step_forwards_cli_engine(tmp_path):
     asr = MagicMock()
     mock_tm = AsyncMock()
     mock_tm.raise_if_control_requested = MagicMock(return_value=None)
     runner = _pipeline_runner(task_manager=mock_tm, asr=asr)
 
+    (tmp_path / "video.srt").write_text("transcribed")
     asr.transcribe.return_value = _transcription_result(
-        "/tmp/video.srt", "Transcribed Text"
+        str(tmp_path / "video.srt"), "Transcribed Text"
     )
 
     steps = [
@@ -167,8 +169,9 @@ async def test_pipeline_orchestration_with_audio_download(tmp_path):
     staged.parent.mkdir()
     staged.write_bytes(b"completed audio")
     downloader.download = AsyncMock(return_value=_download_result("audio", str(staged), title="Test Audio"))
+    (tmp_path / "audio.srt").write_text("transcribed")
     asr.transcribe.return_value = _transcription_result(
-        "/tmp/audio.srt", "Transcribed Audio"
+        str(tmp_path / "audio.srt"), "Transcribed Audio"
     )
 
     steps = [

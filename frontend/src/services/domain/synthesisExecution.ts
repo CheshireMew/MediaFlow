@@ -121,17 +121,13 @@ export async function resolveSynthesisWatermarkReference(
     return null;
   }
 
-  try {
-    const latestWatermark = await editorService.getLatestWatermark();
-    return latestWatermark
-      ? mediaReferenceFromPath(latestWatermark.png_path, {
-          type: "image/png",
-          media_kind: "image",
-          role: "context",
-          origin: "watermark",
-        })
-      : null;
-  } catch {
-    return null;
-  }
+  const latestWatermark = await editorService.getLatestWatermark();
+  return latestWatermark
+    ? mediaReferenceFromPath(latestWatermark.png_path, {
+        type: "image/png",
+        media_kind: "image",
+        role: "context",
+        origin: "watermark",
+      })
+    : null;
 }

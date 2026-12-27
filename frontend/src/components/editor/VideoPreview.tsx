@@ -8,7 +8,7 @@ import {
   resolvePreviewViewportMetrics,
 } from "../../services/domain";
 import type { SubtitleSegment } from "../../types/task";
-import { SubtitleOverlay } from "./video-preview/SubtitleOverlay";
+import { SubtitleControls, SubtitleOverlay } from "./video-preview/SubtitleOverlay";
 import { VideoPlaybackControls } from "./video-preview/VideoPlaybackControls";
 import { isKeyboardEventComposing } from "../../utils/keyboardShortcuts";
 import type { PreviewPreparation } from "../../hooks/editor/editorDocumentLoad";
@@ -50,6 +50,7 @@ function VideoPreviewComponent({
   onCancelPreparation,
 }: VideoPreviewProps) {
   const { t } = useTranslation("editor");
+  const [backgroundAlpha, setBackgroundAlpha] = useState(0.6);
   const panelRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const videoFrameRef = useRef<HTMLDivElement>(null);
@@ -100,12 +101,12 @@ function VideoPreviewComponent({
   };
 
   return (
-    <div className="flex-1 bg-[#0b0b0b] flex flex-col relative justify-center items-center">
+    <div className="flex-1 min-h-0 min-w-0 overflow-hidden bg-black flex flex-col relative items-center justify-center">
       {mediaUrl && !hasError ? (
         <div
           ref={panelRef}
           data-testid="editor-video-preview-panel"
-          className="w-full h-full min-h-0 relative flex flex-col bg-transparent"
+          className="absolute inset-0 flex min-h-0 min-w-0 flex-col bg-black"
         >
           <div
             ref={stageRef}
@@ -119,7 +120,7 @@ function VideoPreviewComponent({
               aria-keyshortcuts="Space Enter K"
               onClick={playback.playPause}
               onKeyDown={handleFrameKeyDown}
-              className="relative overflow-hidden bg-black shadow-2xl max-w-full max-h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/70"
+              className="@container relative overflow-hidden bg-black shadow-2xl max-w-full max-h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/70"
               style={{
                 width: frameSize.width > 0 ? `${frameSize.width}px` : "100%",
                 height: frameSize.height > 0 ? `${frameSize.height}px` : "100%",
@@ -137,12 +138,17 @@ function VideoPreviewComponent({
               />
               <SubtitleOverlay
                 text={currentSubtitle}
-                currentIndex={currentSubtitleIndex}
-                total={regions.length}
+                backgroundAlpha={backgroundAlpha}
                 isFullscreen={playback.isFullscreen}
                 frameRef={videoFrameRef}
               />
             </div>
+            <SubtitleControls
+              currentIndex={currentSubtitleIndex}
+              total={regions.length}
+              backgroundAlpha={backgroundAlpha}
+              setBackgroundAlpha={setBackgroundAlpha}
+            />
           </div>
           <VideoPlaybackControls
             currentTime={playback.currentTime}
@@ -161,11 +167,11 @@ function VideoPreviewComponent({
           />
         </div>
       ) : !preparation ? (
-        <div className="text-slate-400 flex flex-col items-center gap-4 px-6 text-center">
-          <div className="p-6 rounded-3xl bg-white/[0.02] border border-white/5 shadow-inner">
-            <Clapperboard size={64} className="opacity-20" />
+        <div className="media-empty text-slate-400 flex flex-col items-center justify-center gap-3 px-6 text-center">
+          <div className="mb-1 rounded-2xl border border-indigo-300/15 bg-indigo-400/10 p-4 text-indigo-300">
+            <Clapperboard size={34} strokeWidth={1.6} />
           </div>
-          <p className="text-sm font-medium tracking-wide">
+          <p className="text-sm font-medium text-slate-200 tracking-wide">
             {hasError ? t("videoPreview.mediaFailed") : t("videoPreview.noMedia")}
           </p>
           {onOpenMedia && (
@@ -173,7 +179,7 @@ function VideoPreviewComponent({
               <button
                 type="button"
                 onClick={onOpenMedia}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-indigo-400/30 bg-indigo-500/15 px-4 text-sm font-semibold text-indigo-200 transition-colors hover:bg-indigo-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                className="brand-button inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
               >
                 <FolderOpen size={16} />
                 {hasError ? t("videoPreview.replaceMedia") : t("videoPreview.openMedia")}

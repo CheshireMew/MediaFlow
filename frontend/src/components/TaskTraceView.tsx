@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, CheckCircle, AlertCircle, XCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { translateTaskStep } from "../services/ui/taskMessage";
 import type { TaskTraceItem } from '../types/task';
 
 interface TaskTraceViewProps {
@@ -24,7 +25,7 @@ export const TaskTraceView: React.FC<TaskTraceViewProps> = ({ trace }) => {
               {item.status === 'success' ? <CheckCircle size={12} color="#10b981" /> : 
                item.status === 'failed' ? <AlertCircle size={12} color="#ef4444" /> :
                <XCircle size={12} color="#f59e0b" />}
-              <span>{item.step}</span>
+              <span>{translateTaskStep(t, item.step)}</span>
             </div>
             <div style={{ textAlign: 'right', fontFamily: 'monospace' }}>
               {item.duration.toFixed(2)}s

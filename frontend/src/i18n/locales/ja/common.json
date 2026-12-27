@@ -1,4 +1,5 @@
 {
+  "moreActions": "その他の操作",
   "save": "保存",
   "cancel": "キャンセル",
   "confirm": "確認",
@@ -31,9 +32,39 @@
   "executionMode": { "taskSubmission": "キュー済みタスク" },
   "persistence": {
     "workspaceReadFailed": "保存済みワークスペースを読み込めませんでした。利用可能な代替状態で MediaFlow を起動しました。",
+    "workspaceCapacity": "容量超過で自動保存を停止しました。字幕を書き出し、不要な文書を閉じてください。",
     "workspaceWriteFailed": "ワークスペースの変更を保存できていません。アプリを閉じる前にディスクアクセスを確認してください。",
     "preferencesWriteFailed": "設定の変更を保存できていません。アプリを閉じる前にバックエンド接続を確認してください。",
     "recovered": "保存機能が復旧し、最新の状態を保存しました。"
+  },
+  "mediaErrors": {
+    "python_incompatible": "現在の Python に対応するダウンロードツールに更新してください。",
+    "cookie_read_failed": "ログイン情報を読み取れません。再度ログインしてください。",
+    "rate_limited": "アクセスが制限されています。時間をおいて再試行してください。",
+    "bot_check": "ブラウザでサイトの本人確認を完了してください。",
+    "youtube_runtime": "YouTube の解析環境が利用できません。ダウンロードツールを確認してください。",
+    "youtube_playback": "YouTube の再生確認に失敗しました。ダウンロードツールを更新してください。",
+    "proxy": "プロキシに接続できません。設定を確認してください。",
+    "access_denied": "アクセスが拒否されました。リンクとアクセス権を確認してください。",
+    "twitter_guest_token": "X のゲストアクセスに失敗しました。後でもう一度お試しください。",
+    "auth_required": "先に配信サイトにログインしてください。",
+    "network": "ネットワーク接続を確認し、再試行してください。",
+    "region_blocked": "地域または著作権の制限によりダウンロードできません。",
+    "unsupported_url": "このリンクには対応していません。URL を確認してください。",
+    "content_unavailable": "このコンテンツは利用できないか、削除されています。",
+    "no_formats": "ダウンロードできる形式がありません。別の画質を選んでください。",
+    "extractor_outdated": "解析ルールが古い可能性があります。ダウンロードツールを更新してください。",
+    "no_info": "メディア情報を取得できません。リンクを確認してください。",
+    "unknown": "解析に失敗しました。リンクを確認するか、ダウンロードツールを更新してください。",
+    "download_changed": "元のファイルが変更されました。再度ダウンロードしてください。",
+    "task_output_conflict": "入力ファイルまたは使用中の出力先です。別の名前を選んでください。"
+  },
+  "taskNames": {
+    "exportClips": "クリップを書き出す",
+    "exportVideo": "動画を書き出す",
+    "unknownMedia": "名称未設定のメディア",
+    "translation": "翻訳",
+    "synthesis": "動画合成"
   },
   "startup": {
     "status": {

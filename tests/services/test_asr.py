@@ -13,6 +13,7 @@ from backend.core.adapters.faster_whisper import FasterWhisperAdapter
 from backend.core.task_control import TaskPauseRequested
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.services.asr import ASRService
+from backend.services.asr.result import build_transcription_result
 from backend.services.asr.cli_prewarm import CliPrewarmManager
 from backend.services.asr.core_strategies import CoreStrategies
 from backend.services.asr.engine_executor import ASREngineExecutor
@@ -33,6 +34,7 @@ pytestmark = pytest.mark.usefixtures("output_workspace")
 
 @pytest.fixture
 def asr_dependencies(monkeypatch):
+    monkeypatch.setattr("backend.services.runtime_tool_readiness.validate_faster_whisper_cli", lambda *_: None)
     def prepare_fake_audio(source_path, output_path, **kwargs):
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(Path(source_path).read_bytes())
@@ -90,7 +92,7 @@ def test_transcription_keeps_adjacent_subtitle_and_task_history(tmp_path, manage
     audio.write_bytes(b"audio")
     versions = []
     for task_id, text in (("first", "first transcript"), ("second", "second transcript")):
-        result = ASRService._build_result(
+        result = build_transcription_result(
             [SubtitleSegment(id="1", start=0, end=1, text=text)],
             audio_path=str(audio), duration=1, language="en", task_id=task_id, progress_callback=None,
         )
@@ -186,6 +188,10 @@ def test_cli_prewarm_runs_real_profile_once(asr_service, monkeypatch, tmp_path):
     cached_model_path = model_dir / "faster-whisper-base"
     cached_model_path.mkdir(parents=True)
     (cached_model_path / "model.bin").write_bytes(b"ok")
+    (cached_model_path / "config.json").write_text('{"n_mels":80}')
+    from backend.services.asr.model_download_service import ModelDownloadService
+    ModelDownloadService._write_model_provenance(cached_model_path, source="modelscope",
+        repository=ModelDownloadService().model_map["base"], revision="r1")
     CliPrewarmManager._completed_profiles.pop(resolved_key, None)
     CliPrewarmManager._threads.pop(resolved_key, None)
     CliPrewarmManager._processes.pop(resolved_key, None)
@@ -265,7 +271,7 @@ def test_cli_transcribe_waits_for_running_prewarm_for_same_profile(
     monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr("backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH", str(cli_path))
     monkeypatch.setattr(
-        "backend.services.asr.service.SubtitleWriter.save_srt",
+        "backend.services.asr.result.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",
     )
     monkeypatch.setattr(asr_dependencies.model_manager, "ensure_model_downloaded", lambda *args, **kwargs: "base")
@@ -319,6 +325,10 @@ def test_cli_prewarm_expires_completed_profile(asr_service, monkeypatch, tmp_pat
     cached_model_path = model_dir / "faster-whisper-base"
     cached_model_path.mkdir(parents=True)
     (cached_model_path / "model.bin").write_bytes(b"ok")
+    (cached_model_path / "config.json").write_text('{"n_mels":80}')
+    from backend.services.asr.model_download_service import ModelDownloadService
+    ModelDownloadService._write_model_provenance(cached_model_path, source="modelscope",
+        repository=ModelDownloadService().model_map["base"], revision="r1")
     CliPrewarmManager._completed_profiles[resolved_key] = (
         time.monotonic() - CliPrewarmManager.FRESH_SECONDS - 1
     )
@@ -349,7 +359,7 @@ def test_transcribe_keeps_cli_punctuation_preset_enabled(
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
     monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(3.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr(
-        "backend.services.asr.service.SubtitleWriter.save_srt",
+        "backend.services.asr.result.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",
     )
 
@@ -395,7 +405,7 @@ def test_cli_transcribe_stages_input_with_short_temp_filename(
     monkeypatch.setattr("backend.services.asr.service.settings.FASTER_WHISPER_CLI_PATH", str(cli_path))
     monkeypatch.setattr("backend.services.asr.service.settings.TEMP_DIR", temp_dir)
     monkeypatch.setattr(
-        "backend.services.asr.service.SubtitleWriter.save_srt",
+        "backend.services.asr.result.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",
     )
     monkeypatch.setattr(asr_dependencies.model_manager, "ensure_model_downloaded", lambda *args, **kwargs: "base")
@@ -449,7 +459,7 @@ def test_cli_transcribe_preserves_empty_transcript_without_disabling_vad(
         str(cli_path),
     )
     monkeypatch.setattr(
-        "backend.services.asr.service.SubtitleWriter.save_srt",
+        "backend.services.asr.result.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "silence.srt",
     )
     monkeypatch.setattr(
@@ -761,7 +771,7 @@ def test_final_result_preserves_chinese_word_splits_and_punctuation(tmp_path):
     texts = ["这个我长相比较励志，不是故意的。", "所以像我们这样，小的时候长得不够帅。", "就得想办法，让自己变得更值钱。"]
     segments = [SubtitleSegment(id=str(i), start=start, end=end, text=text)
                 for i, (start, end, text) in enumerate(zip((0, 6.2, 12.7), (6.2, 12.7, 15.92), texts))]
-    result = ASRService._build_result(segments, audio_path=str(tmp_path / "demo.mp4"), duration=20,
+    result = build_transcription_result(segments, audio_path=str(tmp_path / "demo.mp4"), duration=20,
                                     language="zh", task_id="preserve-cues", progress_callback=None)
     assert [s.text for s in result.outputs.transcription.segments] == texts
     assert [s.end for s in result.outputs.transcription.segments] == [6.2, 12.7, 15.92]
@@ -861,7 +871,7 @@ def test_builtin_cuda_runtime_error_retries_on_cpu(
     monkeypatch.setattr("backend.services.asr.service.os.path.exists", lambda path: True)
     monkeypatch.setattr("backend.services.asr.service.MediaProber.probe_media", lambda path: MediaInfo(12.0, 1920, 1080, True, channels=1))
     monkeypatch.setattr(
-        "backend.services.asr.service.SubtitleWriter.save_srt",
+        "backend.services.asr.result.SubtitleWriter.save_srt",
         lambda segments, path: tmp_path / "sample.srt",
     )
 

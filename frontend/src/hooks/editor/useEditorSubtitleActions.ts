@@ -1,3 +1,4 @@
+import { mediaPathKey, sameMediaPath } from "../../services/ui/mediaReference";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { SubtitleSegment } from "../../types/task";
@@ -15,7 +16,7 @@ const latestWriteByPath = new Map<string, number>();
 let activeSaves = 0;
 
 async function writeSubtitleInOrder(path: string, operation: number, publish: () => Promise<TextFileWriteResult>) {
-  const key = path.replaceAll("\\", "/").toLowerCase();
+  const key = mediaPathKey(path);
   if (operation < (latestWriteByPath.get(key) ?? 0)) return false;
   latestWriteByPath.set(key, operation);
   const previous = writesByPath.get(key) ?? Promise.resolve();
@@ -65,7 +66,7 @@ export function useEditorSubtitleActions() {
             snapshot.operation,
             async () => {
               const current = useEditorStore.getState();
-              const sameDocument = current.documentSession === session && current.document.subtitle?.path === targetPath;
+              const sameDocument = current.documentSession === session && sameMediaPath(current.document.subtitle?.path, targetPath);
               let expectedVersion = saveAs || !subtitle
                 ? selectedVersion
                 : sameDocument ? current.document.subtitleVersion : document.subtitleVersion;

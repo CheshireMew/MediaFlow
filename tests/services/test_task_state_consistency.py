@@ -64,10 +64,73 @@ def orchestrator(manager):
     async def run(_steps, task_id, **_kwargs):
         await manager.update_task(task_id, status="completed", message_code="pipeline_completed", message_params={})
 
-    service = TaskOrchestrator(manager, preferences, pipeline_request_preparer=PipelineRequestPreparer(),
+    service = TaskOrchestrator(manager, pipeline_request_preparer=PipelineRequestPreparer(),
                                pipeline_runner=SimpleNamespace(run=run), task_request_deduplicator=TaskRequestDeduplicator(),
                                task_resume_service=TaskResumeService(), execution_planner=planner)
     return service, planner
+
+
+@pytest.mark.parametrize("at_dispatch", [False, True])
+async def test_broken_admission_is_compensated_before_a_new_submission(tasks, monkeypatch, at_dispatch):
+    service, _ = orchestrator(tasks)
+    async def reject(*args, **kwargs):
+        raise OSError("interrupted queue write")
+    with monkeypatch.context() as patcher:
+        if at_dispatch:
+            patcher.setattr(tasks._queue_runner, "dispatch", reject)
+        else:
+            persist = tasks._repository.update_task
+
+            async def fail_queue_write(*args, **kwargs):
+                if kwargs.get("message_code") == "queued":
+                    return await reject()
+                return await persist(*args, **kwargs)
+
+            patcher.setattr(tasks._repository, "update_task", fail_queue_write)
+        with pytest.raises(OSError):
+            await service.submit_pipeline(request())
+    key = next(iter(tasks.tasks))
+    assert (await tasks._repository.get_task(key)).status == "failed"
+    assert not tasks.owns_execution(key)
+    submitted = await service.submit_pipeline(request())
+    assert submitted["task_id"] != key
+    await asyncio.wait_for(tasks._queue_runner._queue.join(), 2)
+    assert tasks.get_task(submitted["task_id"]).status == "completed"
+
+
+async def test_failed_attempt_retries_from_validated_checkpoint_with_partial_outputs(tasks, tmp_path):
+    from backend.models.media_contracts import MediaReference
+    from backend.services.task_assets import file_identity
+    service, planner = orchestrator(tasks)
+    req = request()
+    prior = await tasks.create_task("pipeline", request_params=req.model_dump(mode="json"))
+    await tasks.complete_preparation(prior, planner.prepare(prior, req))
+    movie = tmp_path / "movie.mp4"
+    movie.write_bytes(b"completed step")
+    ctx = PipelineContext()
+    ctx.begin_step("download")
+    ctx.set_media("video_ref", MediaReference(path=str(movie), name=movie.name), kind="video")
+    ctx.history.append("download")
+    checkpoint = ctx.to_checkpoint(1)
+    checkpoint["artifact_identities"] = [file_identity(movie)]
+    await tasks.update_task(prior, status="running")
+    await tasks.update_task(prior, status="failed", checkpoint=checkpoint)
+    cached = tasks.get_task(prior)
+    assert cached.checkpoint is cached.request_params is cached.execution_spec is cached.result is None
+    assert tasks.serialize_summary(cached).can_retry
+    details = tasks.serialize_task(await tasks.get_task_record(prior))
+    assert details.result.success is False and details.artifacts[0].ref.path == str(movie)
+    received = []
+    async def run(_steps, task_id, **kwargs):
+        received.append(kwargs["checkpoint"])
+        await tasks.update_task(task_id, status="completed")
+    service._pipeline_runner.run = run
+    retried = await service.retry_task(prior)
+    await asyncio.wait_for(tasks._queue_runner._queue.join(), 2)
+    assert retried["task_id"] != prior and received == [checkpoint]
+    movie.write_bytes(b"modified")
+    with pytest.raises(ConflictError):
+        await service.retry_task(prior)
 
 
 @pytest.mark.parametrize("versioned", [False, True])

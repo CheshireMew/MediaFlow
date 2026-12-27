@@ -17,6 +17,7 @@ def cli_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "TOOL_DIR", tmp_path / "tools")
     monkeypatch.setattr(settings, "BIN_DIR", tmp_path / "bin")
     monkeypatch.setattr(settings, "FASTER_WHISPER_CLI_PATH", "")
+    monkeypatch.setattr("backend.services.runtime_tool_readiness.validate_faster_whisper_cli", lambda *_: None)
     return SettingsManager()
 
 
@@ -122,3 +123,30 @@ def test_startup_and_prewarm_recover_existing_engine(cli_settings, tmp_path):
 def test_blank_and_directory_paths_are_unavailable(tmp_path):
     assert existing_cli_path("   ") is None
     assert existing_cli_path(tmp_path) is None
+
+
+def test_reject_unrelated_executable_and_invalidate_readiness_after_replacement(tmp_path, monkeypatch):
+    import sys
+    from backend.services import runtime_tool_readiness as readiness
+    monkeypatch.setattr(SettingsManager, "_file_path", tmp_path / "preferences.json")
+    manager = SettingsManager()
+    with pytest.raises(ValueError, match="missing or invalid"):
+        manager.patch_preferences(UserPreferencesPatch(faster_whisper_cli_path=sys.executable))
+    path = make_cli(tmp_path / "test.exe")
+    probes = []
+    def check(executable, *_):
+        probes.append(executable)
+        if executable.read_bytes() != b"test executable":
+            raise RuntimeError("broken")
+    monkeypatch.setattr(readiness, "validate_faster_whisper_cli", check)
+    monkeypatch.setattr(settings, "TOOL_DIR", tmp_path / "tools")
+    monkeypatch.setattr(settings, "BIN_DIR", tmp_path / "bin")
+    monkeypatch.setattr(settings, "FASTER_WHISPER_CLI_PATH", "")
+    assert manager.patch_preferences(UserPreferencesPatch(faster_whisper_cli_path=str(path))).faster_whisper_cli_available
+    assert manager.get_settings().faster_whisper_cli_available
+    assert probes == [path]
+    path.write_bytes(b"broken")
+    assert not manager.get_settings().faster_whisper_cli_available
+    assert probes == [path]  # settings reads never launch the CLI
+    assert readiness.usable_cli_path(path) is None
+    assert len(probes) == 2

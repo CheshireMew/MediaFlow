@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import os
 import shutil
 import uuid
@@ -14,25 +13,21 @@ from backend.core.adapters.faster_whisper import (
 )
 from backend.core.asr_execution import batch_size_for, serialized_inference
 from backend.core.task_control import TaskControlRequested
-from backend.models.media_contracts import TaskArtifact, TaskResult
-from backend.models.task_result_contracts import PipelineOutputs, TranscriptionOutput
+from backend.models.media_contracts import TaskResult
 from backend.models.transcription_contracts import (
     DEFAULT_ASR_VAD_FILTER,
     TranscriptionEngine,
 )
-from backend.services.media_refs import create_media_ref
 from backend.services.asr.audio_preparation import AsrAudioPreparer
 from backend.services.audio_slicing import AudioSlicer
 from backend.services.video.media_prober import MediaProber
-from backend.utils.segment_refiner import SegmentRefiner
-from backend.utils.subtitle_writer import SubtitleWriter
 
 from .cli_prewarm import CliPrewarmManager
 from .core_strategies import CoreStrategies
 from .engine_executor import ASREngineExecutor
 from .model_manager import ModelManager
 from .workspace import create_segment_audio_path, create_transcription_work_dir
-from backend.services.task_assets import task_output_path
+from .result import build_transcription_result
 
 
 class ASRService:
@@ -127,7 +122,7 @@ class ASRService:
                     progress_callback=progress_callback,
                 )
             else:
-                segments = self._transcribe_builtin_with_fallback(
+                segments = self._engines.execute_builtin_with_device_fallback(
                     audio_path=str(prepared_audio_path),
                     duration=duration,
                     model_name=model_name,
@@ -146,7 +141,7 @@ class ASRService:
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
 
-        return self._build_result(
+        return build_transcription_result(
             segments,
             audio_path=audio_path,
             duration=duration,
@@ -201,82 +196,6 @@ class ASRService:
             batch_size=batch_size_for(duration, device, vad_filter),
         )
         return self._engines.execute_cli_with_device_fallback(config, progress_callback)
-
-    def _transcribe_builtin_with_fallback(self, **kwargs):
-        try:
-            return self._engines.transcribe_builtin(**kwargs)
-        except RuntimeError as error:
-            if kwargs["device"] != "cuda" or not self._engines.is_cuda_unavailable_error(error):
-                raise
-            logger.warning("Built-in CUDA runtime unavailable, retrying on CPU: {}", error)
-            self._model_manager.clear_loaded_model()
-            progress_callback = kwargs.get("progress_callback")
-            if progress_callback:
-                progress_callback(8, "asr_cuda_cpu_fallback", {"device": "cpu"})
-            return self._engines.transcribe_builtin(**{**kwargs, "device": "cpu"})
-
-    @staticmethod
-    def _build_result(
-        segments,
-        *,
-        audio_path,
-        duration,
-        language,
-        task_id,
-        progress_callback,
-    ) -> TaskResult:
-        segments = sorted(segments, key=lambda segment: (segment.start, segment.end))
-        normalized = SegmentRefiner.normalize_segments(segments, rebalance=False) if segments else []
-        # Word alignment can extend the last word a few frames beyond the media.
-        # Never publish negative, non-finite, or out-of-range subtitle times.
-        bounded = []
-        for segment in normalized:
-            if not math.isfinite(segment.start) or not math.isfinite(segment.end):
-                raise ValueError("Transcription contains non-finite timestamps")
-            start = max(0.0, segment.start)
-            end = max(0.0, segment.end)
-            if duration > 0:
-                start = min(start, duration)
-                end = min(end, duration)
-            if end > start and segment.text.strip():
-                bounded.append(segment.model_copy(update={
-                    "id": str(len(bounded) + 1), "start": start, "end": end,
-                }))
-        normalized = bounded
-        full_text = "\n".join(segment.text for segment in normalized)
-        if progress_callback:
-            progress_callback(95, "transcription_progress", {"percent": 100})
-
-        from pathlib import Path
-
-        target = task_output_path(Path(audio_path).with_suffix(".srt"), task_id, "transcribe")
-        srt_path = SubtitleWriter.save_srt(normalized, str(target))
-        subtitle_ref = create_media_ref(
-            str(srt_path),
-            "application/x-subrip",
-            role="output",
-            source_path=audio_path,
-        )
-        if not srt_path or subtitle_ref is None:
-            return TaskResult(success=False, error="Transcription output could not be referenced")
-
-        if progress_callback:
-            progress_callback(100, "transcription_completed", {})
-
-        logger.success("Transcription complete. Total segments: {}", len(normalized))
-        return TaskResult(
-            success=True,
-            artifacts=[TaskArtifact(kind="subtitle", role="output", ref=subtitle_ref)],
-            outputs=PipelineOutputs(
-                transcription=TranscriptionOutput(
-                    task_id=task_id or "sync_task",
-                    language=language or "auto",
-                    duration=duration,
-                    segments=normalized,
-                    text=full_text,
-                )
-            ),
-        )
 
     def transcribe_segment(
         self,

@@ -43,6 +43,9 @@
     "queued": "Queued",
     "position": "Queue #{{position}}"
   },
+  "traceEmpty": "No execution history",
+  "traceLoading": "Loading execution history…",
+  "traceRetry": "Could not load execution history. Retry",
   "debugInfo": "Debug Info",
   "diagnostics": {
     "ignoredFeedItem": "Ignored incompatible task feed item. reason={{reason}}, expected={{expected}}, received={{received}}, ignored={{ignored}}"
@@ -52,6 +55,8 @@
     "translate": "Translate",
     "synthesize": "Synthesize",
     "download": "Download",
+    "clip_export": "Export clips",
+    "result_contract": "Verify output files",
     "generic": "Task"
   },
   "messages": {

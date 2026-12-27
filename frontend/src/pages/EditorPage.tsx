@@ -1,33 +1,13 @@
-import { lazy, Suspense, useState, useRef, useEffect } from "react";
+import { lazy, Suspense } from "react";
+import { useEditorController } from "../hooks/editor/useEditorController";
 import { useTranslation } from 'react-i18next';
 import { SubtitleList } from "../components/editor/SubtitleList";
 import { ClipCandidateList } from "../components/editor/ClipCandidateList";
 import { FindReplaceDialog } from "../components/dialogs/FindReplaceDialog";
 import { ContextMenu } from "../components/ui/ContextMenu";
-import { useTaskActions } from "../context/taskContext";
-
-// Extracted Components
 import { EditorHeader } from "../components/editor/EditorHeader";
 import { VideoPreview } from "../components/editor/VideoPreview";
-
-// Custom Hooks
-import { useEditorIO } from "../hooks/editor/useEditorIO";
-import { useEditorShortcuts } from "../hooks/editor/useEditorShortcuts";
-import { useEditorActions } from "../hooks/editor/useEditorActions";
-import { useContextMenuBuilder } from "../hooks/editor/useContextMenuBuilder";
-import { useEditorDragDrop } from "../hooks/editor/useEditorDragDrop";
-import { useEditorPlaybackPersistence } from "../hooks/editor/useEditorPlaybackPersistence";
-import { useEditorFindReplace } from "../hooks/editor/useEditorFindReplace";
-import { useEditorRegionHandlers } from "../hooks/editor/useEditorRegionHandlers";
-import {
-  useEditorClipWorkspace,
-} from "../hooks/editor/useEditorClipWorkspace";
-import { useEditorVideoExport } from "../hooks/editor/useEditorVideoExport";
-import type { EditorContextMenuState } from "../hooks/editor/editorClipTypes";
-import { useEditorStore } from "../stores/editorStore";
-import { isEditorDocumentDirty } from "../stores/editorDocument";
 import { PageShell } from "../components/ui/PageChrome";
-import { isDesktopRuntime } from "../services/desktop";
 
 const VideoExportDialog = lazy(async () => {
   const mod = await import("../components/dialogs/SynthesisDialog");
@@ -41,138 +21,19 @@ const WaveformPlayer = lazy(async () => {
 
 export function EditorPage() {
   const { t } = useTranslation('editor');
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const { addTask } = useTaskActions();
-
-  // ── UI State ────────────────────────────────────────────────
-  const autoScroll = true;
-  const [waveformReadySource, setWaveformReadySource] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] =
-    useState<EditorContextMenuState | null>(null);
-
-  // ── Store ───────────────────────────────────────────────────
-  const editorDocument = useEditorStore(state => state.document);
-  const regions = editorDocument.regions;
-  const currentFileRef = editorDocument.video;
-  const currentSubtitleRef = editorDocument.subtitle;
-  const currentFilePath = currentFileRef?.path ?? null;
-  const currentSubtitlePath = currentSubtitleRef?.path ?? null;
-  const documentIsDirty = isEditorDocumentDirty(editorDocument);
-  const replaceRegionsWithUndo = useEditorStore(state => state.replaceRegionsWithUndo);
-  const activeSegmentId = useEditorStore(state => state.activeSegmentId);
-  const selectedIds = useEditorStore(state => state.selectedIds);
-  const undo = useEditorStore(state => state.undo);
-  const redo = useEditorStore(state => state.redo);
-  const deleteSegments = useEditorStore(state => state.deleteSegments);
-  const mergeSegments = useEditorStore(state => state.mergeSegments);
-  const splitSegment = useEditorStore(state => state.splitSegment);
-  const updateRegion = useEditorStore(state => state.updateRegion);
-  const updateRegionText = useEditorStore(state => state.updateRegionText);
-  const snapshot = useEditorStore(state => state.snapshot);
-  const selectSegment = useEditorStore(state => state.selectSegment);
-  const addSegment = useEditorStore(state => state.addSegment);
-  const addSegments = useEditorStore(state => state.addSegments);
-  const updateSegments = useEditorStore(state => state.updateSegments);
   const {
-    showFindReplace,
-    searchTerm,
-    setSearchTerm,
-    matchCase,
-    setMatchCase,
-    handleCloseFindReplace,
-    handleToggleFindReplace,
-  } = useEditorFindReplace();
+    currentFileRef, currentSubtitleRef, currentFilePath, currentSubtitlePath, regions,
+    videoRef, waveformReadySource, handleVideoMetadataReady, contextMenu, setContextMenu,
+    clipWorkspace, videoExport, handleSave, handleSaveAs, handleTranslate,
+    handleSmartSplit, isSmartSplitting, handleContextMenu, selectedIds, activeSegmentId,
+    handleSubtitleDrop, handleVideoDrop, handleDragOver, replaceRegionsWithUndo,
+    openFile, openSubtitle, mediaUrl, previewPreparation, cancelPreviewPreparation,
+    deleteSegments, mergeSegments, snapshot, updateSegments,
+    displaySegment, handleRegionClick, handleDetailUpdate, handleRegionUpdateCallback,
+    handleFindReplaceSelectSegment, handleFindReplaceUpdateSegment, showFindReplace,
+    searchTerm, setSearchTerm, matchCase, setMatchCase, handleCloseFindReplace,
+  } = useEditorController();
 
-  // ── IO Hook ─────────────────────────────────────────────────
-  const {
-      mediaUrl, openFile, openSubtitle, saveSubtitleFile,
-      loadVideo, loadSubtitleFromPath, previewPreparation, cancelPreviewPreparation,
-  } = useEditorIO();
-
-  // ── Action Hooks ────────────────────────────────────────────
-  const { handleSave, handleTranslate, handleSmartSplit, isSmartSplitting } = useEditorActions({
-      video: currentFileRef, subtitle: currentSubtitleRef, regions, saveSubtitleFile,
-      replaceRegionsWithUndo,
-  });
-
-  const { handleContextMenu } = useContextMenuBuilder({
-      regions, selectedIds, video: currentFileRef, subtitle: currentSubtitleRef, videoRef,
-      selectSegment, addSegment, addSegments, updateSegments,
-      mergeSegments, splitSegment, deleteSegments, setContextMenu,
-  });
-
-  // ── Persistence & Safety ────────────────────────────────────
-  const {
-    displaySegment,
-    handleRegionClick,
-    handleDetailUpdate,
-    handleRegionUpdateCallback,
-    handleFindReplaceSelectSegment,
-    handleFindReplaceUpdateSegment,
-  } = useEditorRegionHandlers({
-    regions,
-    activeSegmentId,
-    selectSegment,
-    updateRegion,
-    updateRegionText,
-    snapshot,
-    videoRef,
-  });
-
-  const clipWorkspace = useEditorClipWorkspace({
-    document: editorDocument,
-    mediaUrl,
-    waveformReady: Boolean(mediaUrl && waveformReadySource === mediaUrl),
-    videoElementRef: videoRef,
-    saveSubtitleFile,
-    setContextMenu,
-  });
-  const videoExport = useEditorVideoExport({
-    clipExportScope: clipWorkspace.exportScope,
-    video: currentFileRef,
-    subtitle: currentSubtitleRef,
-    regions,
-    saveSubtitleFile,
-    addTask,
-    submitClipExport: clipWorkspace.submitClipExport,
-    closeClipExport: clipWorkspace.closeClipExport,
-  });
-
-  useEffect(() => {
-      const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-          // Desktop close is owned by BootApp's acknowledged workspace flush.
-          if (documentIsDirty && !isDesktopRuntime()) { e.preventDefault(); e.returnValue = ''; }
-      };
-      window.addEventListener('beforeunload', handleBeforeUnload);
-      return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [documentIsDirty]);
-
-  // ── Shortcuts ───────────────────────────────────────────────
-  useEditorShortcuts({
-      videoRef, selectedIds, activeSegmentId,
-      undo, redo, deleteSegments, splitSegment,
-      onSave: handleSave,
-      onSaveAs: () => saveSubtitleFile(regions, true),
-      onOpenMedia: openFile,
-      onToggleFindReplace: handleToggleFindReplace,
-  });
-
-  const { handleVideoDrop, handleSubtitleDrop, handleDragOver } =
-    useEditorDragDrop({
-      loadVideo,
-      loadSubtitleFromPath,
-    });
-  const { handleLoadedMetadata } = useEditorPlaybackPersistence({
-    video: currentFileRef,
-    videoRef,
-  });
-
-  const handleVideoMetadataReady = () => {
-    handleLoadedMetadata();
-    setWaveformReadySource(mediaUrl);
-  };
-
-  // ── Render ──────────────────────────────────────────────────
   return (
     <PageShell padded={false} className="flex flex-col">
         <EditorHeader
@@ -181,12 +42,13 @@ export function EditorPage() {
             onOpenFile={openFile}
             onOpenSubtitle={openSubtitle}
             onSave={handleSave}
-            onSaveAs={() => saveSubtitleFile(regions, true)}
+            onSaveAs={handleSaveAs}
             onExport={videoExport.openFullVideoExport}
             onTranslate={handleTranslate}
-            onDetectHighlights={clipWorkspace.handleDetectHighlights}
-            isDetectingHighlights={clipWorkspace.isDetectingHighlights}
-            canDetectHighlights={clipWorkspace.hasSubtitleContent}
+            selectedCount={clipWorkspace.selectedClipIds.length}
+            isExporting={clipWorkspace.isQuickExportingClips}
+            onConfigureExport={clipWorkspace.handleConfigureClipExport}
+            onQuickExport={clipWorkspace.handleQuickExportSelectedClips}
             canExport={Boolean(currentFileRef)}
             canSave={Boolean(currentFileRef || currentSubtitleRef) || regions.length > 0}
             canTranslate={regions.length > 0}
@@ -194,14 +56,14 @@ export function EditorPage() {
 
         <div className="flex-1 flex min-h-0 bg-[#0a0a0a] gap-[1px]">
              {/* Left: Subtitle List */}
-             <div className="w-[34%] min-w-[340px] max-w-[540px] flex flex-col bg-[#141414] max-[900px]:w-[42%] max-[900px]:min-w-[260px] max-[900px]:max-w-[300px]"
+             <div className="w-[34%] min-w-[340px] max-w-[540px] flex flex-col bg-[var(--surface-panel)] max-[900px]:w-[42%] max-[900px]:min-w-[260px] max-[900px]:max-w-[300px]"
                  onDrop={handleSubtitleDrop} onDragOver={handleDragOver}>
                  <div className="flex-1 min-h-0">
                      {clipWorkspace.workspaceMode === "subtitles" ? (
                         <SubtitleList
                             segments={regions}
                             activeSegmentId={activeSegmentId}
-                            autoScroll={autoScroll}
+                            autoScroll
                             selectedIds={selectedIds}
                             scrollResetKey={currentSubtitlePath || currentFilePath}
                             onSegmentClick={(id, multi, shift) => handleRegionClick(id, { ctrlKey: multi, metaKey: false, shiftKey: shift, seek: false })}
@@ -224,14 +86,11 @@ export function EditorPage() {
                             candidates={clipWorkspace.candidates}
                             activeClipId={clipWorkspace.activeClipId}
                             isDetecting={clipWorkspace.isDetectingHighlights}
-                            isExporting={clipWorkspace.isQuickExportingClips}
                             exportTask={clipWorkspace.exportTask}
                             canDetect={clipWorkspace.hasSubtitleContent}
                             canCreate={clipWorkspace.canCreateClip}
                             onDetect={clipWorkspace.handleDetectHighlights}
                             onCreateClip={clipWorkspace.handleCreateManualClip}
-                            onConfigureExport={clipWorkspace.handleConfigureClipExport}
-                            onQuickExport={clipWorkspace.handleQuickExportSelectedClips}
                             onClipClick={clipWorkspace.handleClipClick}
                             onToggleSelected={clipWorkspace.handleToggleClipSelected}
                             onDeleteClip={clipWorkspace.handleDeleteClip}
@@ -242,7 +101,7 @@ export function EditorPage() {
                  {/* Detail Editor */}
                  {clipWorkspace.workspaceMode === "clips" ? (
                     clipWorkspace.activeClip ? (
-                        <div className="h-28 bg-[#151515] p-2 flex flex-col gap-1 border-t border-white/5 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.5)] z-20">
+                        <div className="h-[clamp(88px,14vh,112px)] shrink-0 bg-[var(--surface-panel)] p-2 flex flex-col gap-1 border-t border-white/5 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.5)] z-20">
                             <div className="flex justify-between items-center text-xs px-1 select-none">
                                 <div className="flex items-center gap-2">
                                     <span className={`w-1.5 h-1.5 rounded-full ${clipWorkspace.activeClip.selected ? 'bg-emerald-500' : 'bg-slate-500'}`} />
@@ -251,27 +110,28 @@ export function EditorPage() {
                                     </span>
                                 </div>
                                 <span className="font-mono text-amber-300/90 bg-amber-500/5 px-1 py-0 rounded border border-amber-500/10 text-xs">
-                                    {(clipWorkspace.activeClip.end - clipWorkspace.activeClip.start).toFixed(2)}s · {clipWorkspace.activeClip.score.toFixed(1)}
+                                    {(clipWorkspace.activeClip.end - clipWorkspace.activeClip.start).toFixed(2)}s
+                                    {!clipWorkspace.activeClip.id.startsWith("manual-") && ` · ${clipWorkspace.activeClip.score.toFixed(1)}`}
                                 </span>
                             </div>
                             <input
                                 aria-label={t('clips.titlePlaceholder')}
                                 value={clipWorkspace.activeClip.title || ""}
                                 onChange={(event) => clipWorkspace.updateClipCandidate(clipWorkspace.activeClip!.id, { title: event.target.value })}
-                                className="h-8 w-full bg-black/20 border border-white/5 rounded-lg px-2 text-sm focus:outline-none focus:border-amber-500/50 focus:bg-black/40 transition-all font-medium text-slate-200 placeholder-slate-400"
+                                className="h-8 w-full bg-black/20 border border-white/5 rounded-lg px-2 text-sm focus:outline-none focus:border-indigo-400/60 focus:bg-black/40 transition-all font-medium text-slate-200 placeholder-slate-400"
                                 placeholder={t('clips.titlePlaceholder')}
                             />
                             <p className="min-h-0 flex-1 overflow-hidden px-1 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] text-xs leading-relaxed text-slate-400">
                                 {clipWorkspace.activeClip.transcript || clipWorkspace.activeClip.reason || t('clips.noReason')}
                             </p>
                         </div>
-                    ) : (
-                        <div className="h-28 bg-[#151515] p-2 flex flex-col items-center justify-center border-t border-white/5 z-20 text-slate-400 text-xs italic pointer-events-none select-none">
+                    ) : clipWorkspace.candidates.length ? (
+                        <div className="shrink-0 border-t border-white/5 p-4 text-center text-slate-400 text-xs">
                             {t('clips.noSelection')}
                         </div>
-                    )
+                    ) : null
                  ) : displaySegment ? (
-                    <div className="h-28 bg-[#151515] p-2 flex flex-col gap-1 border-t border-white/5 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.5)] z-20">
+                    <div className="h-[clamp(88px,14vh,112px)] shrink-0 bg-[var(--surface-panel)] p-2 flex flex-col gap-1 border-t border-white/5 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.5)] z-20">
                          <div className="flex justify-between items-center text-xs px-1 select-none">
                              <div className="flex items-center gap-2">
                                 <span className={`w-1.5 h-1.5 rounded-full ${activeSegmentId ? 'bg-indigo-500 animate-pulse' : 'bg-slate-500'}`} />
@@ -291,15 +151,15 @@ export function EditorPage() {
                             placeholder={t('detailEditor.placeholder')}
                          />
                     </div>
-                 ) : (
-                    <div className="h-28 bg-[#151515] p-2 flex flex-col items-center justify-center border-t border-white/5 z-20 text-slate-400 text-xs italic pointer-events-none select-none">
+                 ) : regions.length ? (
+                    <div className="shrink-0 border-t border-white/5 p-4 text-center text-slate-400 text-xs">
                         {t('detailEditor.noSelection')}
                     </div>
-                 )}
+                 ) : null}
              </div>
 
              {/* Right: Video Preview */}
-             <div className="flex-1 min-w-0 bg-[#101010] relative flex flex-col justify-center"
+             <div className="flex-1 min-h-0 min-w-0 overflow-hidden bg-[var(--surface-canvas)] relative flex flex-col"
                  onDrop={handleVideoDrop} onDragOver={handleDragOver}>
                 <VideoPreview
                     mediaUrl={mediaUrl}
@@ -314,7 +174,7 @@ export function EditorPage() {
         </div>
 
         {/* Bottom: Waveform Timeline */}
-        <div className={mediaUrl ? "h-44 bg-[#101010] border-t border-white/5 relative z-30 shrink-0" : "hidden"}>
+        <div className={mediaUrl ? "h-[clamp(116px,20vh,176px)] bg-[var(--surface-canvas)] border-t border-white/5 relative z-30 shrink-0" : "hidden"}>
              {mediaUrl && currentFileRef && waveformReadySource === mediaUrl && (
                <Suspense fallback={null}>
                  <WaveformPlayer
@@ -327,7 +187,7 @@ export function EditorPage() {
                      onContextMenu={clipWorkspace.workspaceMode === "clips" ? clipWorkspace.handleClipContextMenu : handleContextMenu}
                      selectedIds={clipWorkspace.workspaceMode === "clips" ? clipWorkspace.selectedClipIds : selectedIds}
                      activeSegmentId={clipWorkspace.workspaceMode === "clips" ? clipWorkspace.activeClipId : activeSegmentId}
-                     autoScroll={autoScroll}
+                     autoScroll
                      onInteractStart={clipWorkspace.workspaceMode === "clips" ? undefined : snapshot}
                  />
                </Suspense>

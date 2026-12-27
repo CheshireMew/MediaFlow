@@ -41,7 +41,7 @@ export function PreviewToolbar({
   ];
 
   return (
-    <div className="h-14 border-b border-white/5 flex items-center justify-between px-6 bg-[#1a1a1a] shrink-0">
+    <div className="preview-tools h-14 border-b border-white/5 flex items-center justify-between px-4 bg-[var(--surface-panel)] shrink-0">
       <div className="flex min-w-0 flex-1 items-center gap-4">
         {clipNavigator ? (
           <div className="flex min-w-0 items-center gap-2">
@@ -55,7 +55,7 @@ export function PreviewToolbar({
             >
               <ChevronLeft size={14} />
             </button>
-            <span className="min-w-0 max-w-[300px] truncate text-xs font-medium text-slate-200" title={clipNavigator.title}>
+            <span className="min-w-0 max-w-[360px] truncate text-xs font-medium text-slate-200" title={clipNavigator.title}>
               {t("clipExport.previewIndex", {
                 current: clipNavigator.index + 1,
                 count: clipNavigator.count,
@@ -78,7 +78,7 @@ export function PreviewToolbar({
           </span>
         )}
       </div>
-      <div className="ml-3 flex shrink-0 items-center gap-4">
+      <div className="ml-2 flex shrink-0 items-center gap-2.5">
         <div className="relative">
           <button
             type="button"

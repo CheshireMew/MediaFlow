@@ -43,6 +43,9 @@
     "queued": "已排队",
     "position": "队列 #{{position}}"
   },
+  "traceEmpty": "没有执行记录",
+  "traceLoading": "正在读取执行记录…",
+  "traceRetry": "执行记录加载失败，点击重试",
   "debugInfo": "调试信息",
   "diagnostics": {
     "ignoredFeedItem": "已忽略不兼容的任务推送项。原因={{reason}}，期望={{expected}}，收到={{received}}，已忽略={{ignored}}"
@@ -52,6 +55,8 @@
     "translate": "翻译",
     "synthesize": "合成",
     "download": "下载",
+    "clip_export": "导出片段",
+    "result_contract": "检查输出文件",
     "generic": "任务"
   },
   "messages": {

@@ -1,6 +1,6 @@
 import { existsSync, promises as fs } from "fs";
 import { spawn, type ChildProcess } from "child_process";
-import net from "net";
+import { parseOptionalPort, resolvePort } from "./ports";
 import {
   buildDesktopBackendEnv,
   isDesktopDevMode,
@@ -108,55 +108,15 @@ function startBackendHealthMonitor(info: DesktopBackendRuntimeInfo) {
   });
 }
 
-function parsePort(value: string) {
-  const port = Number(value);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid backend port: ${value}`);
-  }
-  return port;
-}
-
-function isPortAvailable(port: number) {
-  return new Promise<boolean>((resolve) => {
-    const server = net.createServer();
-    server.once("error", () => resolve(false));
-    server.listen(port, BACKEND_HOST, () => {
-      server.close(() => resolve(true));
-    });
+function resolveManagedBackendPort() {
+  const requestedPort = parseOptionalPort(process.env.PORT, "backend port");
+  return resolvePort({
+    host: BACKEND_HOST,
+    requestedPort,
+    defaultPort: requestedPort === null
+      ? parseOptionalPort(resolvePreferredDesktopBackendPort(), "backend port") : null,
+    strictName: "Configured backend port",
   });
-}
-
-function allocatePort() {
-  return new Promise<number>((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.once("error", reject);
-    server.listen(0, BACKEND_HOST, () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Could not allocate backend port.")));
-        return;
-      }
-      const port = address.port;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function resolveManagedBackendPort() {
-  const requested = process.env.PORT?.trim();
-  if (requested) {
-    const port = parsePort(requested);
-    if (!(await isPortAvailable(port))) {
-      throw new Error(`Configured backend port ${port} is already in use.`);
-    }
-    return port;
-  }
-  const preferred = parsePort(resolvePreferredDesktopBackendPort());
-  if (await isPortAvailable(preferred)) {
-    return preferred;
-  }
-  return await allocatePort();
 }
 
 function connectBackendOutput(processHandle: ChildProcess) {
@@ -235,7 +195,7 @@ async function startManagedBackend(): Promise<DesktopBackendRuntimeInfo> {
   const processHandle = backendProcess;
   processHandle.once("exit", (code) => {
     console.log(`[Backend] exited with code ${code}`);
-    if (managedBackendRuntimeInfo) {
+    if (backendProcess === processHandle && managedBackendRuntimeInfo) {
       managedBackendRuntimeInfo.health_status = "failed";
       managedBackendRuntimeInfo.error = `Backend process exited with code ${code}.`;
     }
@@ -246,7 +206,7 @@ async function startManagedBackend(): Promise<DesktopBackendRuntimeInfo> {
   });
   processHandle.once("error", (error) => {
     console.error("[Backend] failed to start:", error);
-    if (managedBackendRuntimeInfo) {
+    if (backendProcess === processHandle && managedBackendRuntimeInfo) {
       managedBackendRuntimeInfo.health_status = "failed";
       managedBackendRuntimeInfo.error = error.message;
     }
@@ -279,7 +239,10 @@ export function startBundledBackend() {
 
 export async function getDesktopBackendRuntimeInfo() {
   const runtimeInfo = await startBundledBackend();
-  if (runtimeInfo.status === "managed" && runtimeInfo.health_status === "failed") {
+  if (runtimeInfo.status === "failed") {
+    // A later handshake can retry a transient process launch failure.
+    backendRuntimeInfoPromise = null;
+  } else if (runtimeInfo.status === "managed" && runtimeInfo.health_status === "failed") {
     await stopBundledBackend();
     return await startBundledBackend();
   }

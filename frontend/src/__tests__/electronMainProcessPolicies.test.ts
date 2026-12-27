@@ -28,6 +28,7 @@ describe("Electron desktop bridge policy", () => {
       "getPathForFile",
       "writeFile",
       "getFileSize",
+      "inspectMedia",
       "readWorkspaceState",
       "writeWorkspaceState",
       "getDesktopRuntimeInfo",

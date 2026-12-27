@@ -28,7 +28,7 @@ export interface DataSlice {
     source: EditorDocumentSource,
     options?: { preserveSelection?: boolean },
   ) => void;
-  setDocumentPreviewUrl: (url: string | null) => void;
+  setDocumentPreviewUrl: (url: string | null, video?: MediaReference | null) => void;
   markDocumentSaved: (
     subtitle: MediaReference,
     snapshot: { session: number; revision: number; operation: number; diskVersion?: string },

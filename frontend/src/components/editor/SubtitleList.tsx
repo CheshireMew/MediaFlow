@@ -222,7 +222,7 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
             >
                 {/* Timestamp & Status */}
                 <div 
-                    className={`w-[52px] text-center py-2 font-mono text-xs select-none flex flex-col items-center justify-center shrink-0 h-full min-h-[2rem]
+                    className={`w-[76px] text-center py-2 font-mono text-xs select-none flex flex-col items-center justify-center shrink-0 h-full min-h-[2rem]
                         ${isActive ? 'text-indigo-300' : 'text-slate-400'}
                         ${(hasError || hasWarning) ? 'bg-amber-500/10 text-amber-500' : ''}
                     `}
@@ -278,67 +278,69 @@ const SubtitleListComponent: React.FC<SubtitleListProps> = (props) => {
     }
 
     return (
-        <div className="flex flex-col h-full bg-[#141414] border-r border-white/5 relative">
-             {/* Toolbar */}
-             <div className="px-3 py-2 border-b border-white/5 flex flex-wrap items-center gap-2 bg-[#181818] shrink-0 z-20">
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <button 
-                      disabled={selectedIds.length < 2 || !isContinuous}
-                      title={!isContinuous && selectedIds.length >= 2 ? t('subtitleList.mergeAdjacentError') : t('subtitleList.mergeTooltip')}
-                      onClick={handleMerge}
-                      className="px-2.5 py-1.5 bg-white/[0.035] hover:bg-indigo-500/10 border border-white/10 hover:border-indigo-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-slate-300 hover:text-indigo-200 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-                        {t('subtitleList.mergeButton')} ({selectedIds.length})
-                    </button>
-                    
-                    {onAutoFix && hasOverlaps && (
-                        <button
-                            onClick={handleAutoFix}
-                            className="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 text-amber-300 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 animate-pulse whitespace-nowrap"
-                            title={t('subtitleList.autoFixTooltip')}
-                        >
-                            <Wand2 size={12} /> {t('subtitleList.autoFixButton')}
-                        </button>
-                    )}
+        <div className="flex flex-col h-full bg-[var(--surface-panel)] border-r border-white/5 relative">
+            {segments.length > 0 && <>
+                {/* Toolbar */}
+                <div className="px-3 py-2 border-b border-white/5 flex flex-wrap items-center gap-2 bg-[var(--surface-panel)] shrink-0 z-20">
+                   <div className="flex flex-wrap items-center gap-2 min-w-0">
+                       <button
+                         disabled={selectedIds.length < 2 || !isContinuous}
+                         title={!isContinuous && selectedIds.length >= 2 ? t('subtitleList.mergeAdjacentError') : t('subtitleList.mergeTooltip')}
+                         onClick={handleMerge}
+                         className="px-2.5 py-1.5 bg-white/[0.035] hover:bg-indigo-500/10 border border-white/10 hover:border-indigo-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-slate-300 hover:text-indigo-200 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap"
+                       >
+                           <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+                           {t('subtitleList.mergeButton')} ({selectedIds.length})
+                       </button>
+
+                       {onAutoFix && hasOverlaps && (
+                           <button
+                               onClick={handleAutoFix}
+                               className="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 text-amber-300 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 animate-pulse whitespace-nowrap"
+                               title={t('subtitleList.autoFixTooltip')}
+                           >
+                               <Wand2 size={12} /> {t('subtitleList.autoFixButton')}
+                           </button>
+                       )}
+                   </div>
+
+                   <div className="flex items-center gap-2 shrink-0 ml-auto">
+                       <button
+                           onClick={onSmartSplit}
+                           disabled={segments.length === 0 || isSmartSplitting}
+                           title={t('subtitleList.smartSplitTooltip')}
+                           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.035] hover:bg-amber-500/10 disabled:bg-white/5 text-slate-300 hover:text-amber-300 disabled:text-slate-400 border border-white/10 hover:border-amber-500/20 disabled:border-white/5 text-xs font-medium transition-colors whitespace-nowrap"
+                       >
+                           <Scissors className="w-3.5 h-3.5" />
+                           {isSmartSplitting
+                               ? t('subtitleList.smartSplittingButton')
+                               : t('subtitleList.smartSplitButton')}
+                       </button>
+                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 ml-auto">
-                    <button
-                        onClick={onSmartSplit}
-                        disabled={segments.length === 0 || isSmartSplitting}
-                        title={t('subtitleList.smartSplitTooltip')}
-                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.035] hover:bg-amber-500/10 disabled:bg-white/5 text-slate-300 hover:text-amber-300 disabled:text-slate-400 border border-white/10 hover:border-amber-500/20 disabled:border-white/5 text-xs font-medium transition-colors whitespace-nowrap"
-                    >
-                        <Scissors className="w-3.5 h-3.5" />
-                        {isSmartSplitting
-                            ? t('subtitleList.smartSplittingButton')
-                            : t('subtitleList.smartSplitButton')}
-                    </button>
+                {/* Header */}
+                <div className="flex bg-[var(--surface-panel)] border-b border-white/[0.04] text-xs uppercase tracking-wider text-slate-400 font-bold shadow-sm shrink-0 sticky top-0 z-10">
+                     <div className="w-[76px] text-center py-1.5">{t('subtitleList.columnStart')}</div>
+                     <div className="flex-1 py-1.5 px-3">{t('subtitleList.columnText')}</div>
+                     <div className="w-8 py-1.5"></div>
                 </div>
-             </div>
-
-             {/* Header */}
-             <div className="flex bg-[#111] border-b border-white/[0.04] text-xs uppercase tracking-wider text-slate-400 font-bold shadow-sm shrink-0 sticky top-0 z-10">
-                  <div className="w-[52px] text-center py-1.5">{t('subtitleList.columnStart')}</div>
-                  <div className="flex-1 py-1.5 px-3">{t('subtitleList.columnText')}</div>
-                  <div className="w-8 py-1.5"></div>
-             </div>
+            </>}
 
             {/* Native List Container -> Virtualized */}
-            <div className="flex-1 min-h-0 w-full bg-[#090909]">
+            <div className="flex-1 min-h-0 w-full bg-[var(--surface-input)]">
                 {segments.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full overflow-y-auto text-slate-400 text-sm gap-3 px-4 py-4 text-center">
-                         <div className="w-12 h-12 shrink-0 rounded-lg bg-white/5 flex items-center justify-center">
-                            <FileText size={24} aria-hidden="true" />
+                         <div className="mb-1 size-[68px] shrink-0 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center">
+                            <FileText size={32} strokeWidth={1.6} aria-hidden="true" />
                          </div>
-                        <p>{t('subtitleList.emptyState')}</p>
+                        <p className="font-medium text-slate-200">{t('subtitleList.emptyState')}</p>
                         {onOpenSubtitle && (
                             <>
                                 <button
                                     type="button"
                                     onClick={onOpenSubtitle}
-                                    className="inline-flex h-9 items-center rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                    className="inline-flex h-10 items-center rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                 >
                                     {t('subtitleList.openSubtitleButton')}
                                 </button>

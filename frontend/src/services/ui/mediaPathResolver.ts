@@ -1,3 +1,4 @@
+import { mediaPathKey } from "./mediaReference";
 import { isDesktopRuntime } from "../domain";
 import { fileService } from "../fileService";
 
@@ -11,11 +12,11 @@ function toPathCandidates(values: Array<unknown>): string[] {
     }
 
     const candidate = value.trim();
-    if (!candidate || seen.has(candidate)) {
+    if (!candidate || seen.has(mediaPathKey(candidate))) {
       continue;
     }
 
-    seen.add(candidate);
+    seen.add(mediaPathKey(candidate));
     paths.push(candidate);
   }
 
@@ -28,8 +29,7 @@ async function pathExists(candidate: string): Promise<boolean> {
   }
 
   try {
-    await fileService.getFileSize(candidate);
-    return true;
+    return (await fileService.getFileSize(candidate)) > 0;
   } catch {
     return false;
   }

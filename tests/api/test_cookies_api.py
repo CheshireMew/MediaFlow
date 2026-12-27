@@ -10,8 +10,9 @@ class FakeDownloadApplication:
     def __init__(self) -> None:
         self.saved: tuple[str, list[dict]] | None = None
 
-    def save_cookies(self, domain: str, cookies: list[dict]) -> None:
+    def save_cookies(self, domain: str, cookies: list[dict]):
         self.saved = (domain, cookies)
+        return self.cookie_status(domain)
 
     def cookie_status(self, domain: str) -> dict[str, str | bool]:
         return {
@@ -57,8 +58,23 @@ def test_bootstrapped_api_registers_cookie_save_and_status_routes():
         [{"name": "session", "value": "redacted"}],
     )
     assert status_response.status_code == 200
+    assert save_response.json() == status_response.json()
     assert status_response.json() == {
         "domain": "example.com",
         "has_valid_cookies": True,
         "cookie_path": "D:/cookies/example.com.txt",
     }
+
+
+def test_analysis_exposes_auth_domain_only_for_login(isolated_api_client, monkeypatch):
+    from backend.core.container import Services
+    from backend.services.download_errors import classify_download_error, DownloadExtractionError
+    analyzer = isolated_api_client.app.state.service_container.get(Services.ANALYZER)
+    for message, code in [("Private video. Sign in", "auth_required"), ("HTTP Error 403: Forbidden. Sign in", "access_denied")]:
+        async def analyze(url):
+            raise DownloadExtractionError(classify_download_error(message, url=url))
+        monkeypatch.setattr(analyzer, "analyze", analyze)
+        response = isolated_api_client.post("/api/v1/analyze/", json={"url": "https://www.example.com/clip"})
+        assert response.status_code == 400
+        assert response.json()["code"] == code
+        assert response.json()["details"] == ({"cookie_domain": "example.com"} if code == "auth_required" else {})

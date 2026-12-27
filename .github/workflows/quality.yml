@@ -107,3 +107,5 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
       - name: Build and inspect unpacked Electron package
         run: npm run build:smoke
+        env:
+          MEDIAFLOW_VERIFIED_BACKEND_SHA: ${{ github.sha }}

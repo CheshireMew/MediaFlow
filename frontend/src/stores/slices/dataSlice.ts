@@ -69,9 +69,9 @@ export const createDataSlice: StateCreator<EditorState, [], [], DataSlice> = (
       };
     });
   },
-  setDocumentPreviewUrl: (previewUrl) =>
+  setDocumentPreviewUrl: (previewUrl, video) =>
     set((state) => ({
-      document: { ...state.document, previewUrl },
+      document: { ...state.document, previewUrl, video: video ?? state.document.video },
     })),
   markDocumentSaved: (subtitle, snapshot) =>
     set((state) => state.documentSession !== snapshot.session

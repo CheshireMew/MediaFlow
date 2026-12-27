@@ -39,7 +39,7 @@ vi.mock("../api/client", () => ({
 function Probe() {
   const tasks = useTasks();
   const { connected, remoteTasksReady, tasksSettled } = useTaskStatus();
-  const { pauseTask, pauseAllTasks } = useTaskActions();
+  const { pauseTask, pauseAllTasks, clearTasks } = useTaskActions();
   return (
     <div>
       <div data-testid="connected">{String(connected)}</div>
@@ -52,6 +52,7 @@ function Probe() {
       <div data-testid="task-statuses">
         {tasks.map((task) => `${task.id}:${task.status}:${task.progress}`).join(",")}
       </div>
+      <button data-testid="clear" onClick={() => void clearTasks()} />
       <button data-testid="pause-one" onClick={() => void pauseTask("remote-task")} />
       <button data-testid="pause-all" onClick={() => void pauseAllTasks()} />
     </div>
@@ -294,6 +295,18 @@ describe("TaskProvider", () => {
     unmount();
   });
 
+  it("keeps tasks admitted before the bulk delete acknowledgement returns", async () => {
+    let done!: (value: unknown) => void;
+    deleteAllTasksMock.mockReturnValueOnce(new Promise(resolve => { done = resolve; }));
+    render(<TaskProvider><Probe /></TaskProvider>);
+    sendRemoteTaskSnapshot();
+    await waitFor(() => expect(screen.getByTestId("task-ids").textContent).toBe("remote-task"));
+    act(() => screen.getByTestId("clear").click());
+    sendSocketMessage({ type: "update", stream_id: "test-stream", sequence: 2, task: historyTask("later") });
+    await act(async () => done({ deleted_revisions: { "remote-task": 5 } }));
+    expect(screen.getByTestId("task-ids").textContent).toBe("later");
+  });
+
   it("loads backend task snapshots", async () => {
     render(
       <TaskProvider enabled>
@@ -478,7 +491,21 @@ describe("TaskProvider", () => {
     expect(screen.getByTestId("task-statuses").textContent).toBe("remote-task:completed:100");
   });
 
-  it("waits for the backend socket snapshot instead of HTTP task polling", async () => {
+  it("uses HTTP when the socket cannot deliver its opening snapshot", async () => {
+    vi.useFakeTimers();
+    try {
+      listTasksMock.mockResolvedValue([historyTask("fallback")]);
+      const view = render(<TaskProvider enabled><Probe /></TaskProvider>);
+      await act(() => vi.advanceTimersByTimeAsync(2600));
+      expect(screen.getByTestId("remote-tasks-ready").textContent).toBe("true");
+      expect(screen.getByTestId("task-ids").textContent).toBe("fallback");
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(listTasksMock).toHaveBeenCalledTimes(2);
+      view.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("uses the backend socket snapshot first", async () => {
     render(
       <TaskProvider enabled>
         <Probe />

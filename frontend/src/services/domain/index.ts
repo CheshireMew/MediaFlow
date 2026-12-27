@@ -99,6 +99,7 @@ export type {
 export { downloaderService } from "./downloaderService";
 export {
   queueDownloadItems,
+  looksLikeXiaoyuzhouEpisode,
 } from "./downloadSubmission";
 export type {
   DownloadExtraInfo,

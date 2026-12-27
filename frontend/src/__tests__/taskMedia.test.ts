@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { BACKEND_TASK_CONTRACT_FIELDS } from "./testFixtures";
+import { clearElectronMock, installElectronMock } from "./testUtils/electronMock";
 import {
   getTaskMediaCandidates,
   hasTaskVideoMedia,
@@ -29,6 +30,77 @@ const artifact = (
 describe("taskMedia", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("selects original media, transcript, translation and finished video by action", async () => {
+    const task: Task = { ...BACKEND_TASK_CONTRACT_FIELDS, id: "multi", type: "pipeline",
+      primary_operation: "download", status: "completed", progress: 100, created_at: 1,
+      artifacts: [
+        { ...artifact("video", "output", "source.mp4", "source.mp4"), producer_step: "download" },
+        { ...artifact("subtitle", "output", "download.srt", "download.srt"), producer_step: "download" },
+        { ...artifact("subtitle", "output", "asr.srt", "asr.srt"), producer_step: "transcribe" },
+        { ...artifact("subtitle", "output", "zh.srt", "zh.srt"), producer_step: "translate" },
+        { ...artifact("video", "output", "final.mp4", "final.mp4"), producer_step: "synthesize" },
+      ] };
+    await expect(resolveTaskOutputPath(task)).resolves.toBe("final.mp4");
+    await expect(resolveTaskNavigationPayload(task, "editor")).resolves.toMatchObject({
+      video_ref: { path: "source.mp4" }, subtitle_ref: { path: "zh.srt" } });
+    for (const action of ["transcriber", "translator"] as const) {
+      await expect(resolveTaskNavigationPayload(task, action)).resolves.toMatchObject({
+        video_ref: { path: "source.mp4" }, subtitle_ref: { path: "asr.srt" } });
+    }
+  });
+
+  it("opens clips on the original timeline and rejects obsolete transcriptions", async () => {
+    const task: Task = { ...BACKEND_TASK_CONTRACT_FIELDS, id: "clips", type: "pipeline",
+      primary_operation: "clip_export", request_params: null, status: "completed", progress: 100, created_at: 1, artifacts: [
+        artifact("video", "input", "movie.mp4", "movie.mp4", { size: 13, file_version: "13:1" }),
+        artifact("subtitle", "input", "movie.srt", "movie.srt"),
+        { ...artifact("video", "output", "clip1.mp4", "clip1.mp4"), producer_step: "clip_export" },
+      ] };
+    expect(await resolveTaskNavigationPayload(task, "editor")).toMatchObject({
+      task_id: "clips", video_ref: { path: "movie.mp4" }, subtitle_ref: { path: "movie.srt" },
+    });
+    const reopened = await resolveTaskNavigationPayload({
+      ...task, primary_operation: "synthesis",
+      artifacts: [
+        artifact("video", "input", "movie.mp4", "movie.mp4"),
+        artifact("video", "output", "burned.mp4", "burned.mp4"),
+      ],
+      request_params: { steps: [{
+        step_name: "synthesize", params: { subtitle_snapshot: "1\n00:00:00,000 --> 00:00:01,000\nEdited\n" },
+      }] },
+    }, "editor");
+    expect(reopened.video_ref?.path).toBe("movie.mp4");
+    expect(reopened.subtitle_ref).toBeNull();
+    expect(reopened.subtitle_segments?.[0].text).toBe("Edited");
+    const { findCompletedTranscribeTask } = await import("../hooks/tasks/taskSelectors");
+    const transcription = { ...task, primary_operation: "transcribe" };
+    const file = { path: "movie.mp4", name: "movie.mp4", size: 13, file_version: "13:2" };
+    expect(findCompletedTranscribeTask([transcription], file, false)).toBeUndefined();
+    expect(findCompletedTranscribeTask([transcription], { ...file, file_version: "13:1" }, false)).toBe(transcription);
+  });
+
+  it("opens the remaining export without the source timeline when the original video is gone", async () => {
+    installElectronMock({ getFileSize: vi.fn(async (path: string) => path === "source.mp4" ? 0 : 100) });
+    try {
+      const task: Task = {
+        ...BACKEND_TASK_CONTRACT_FIELDS, id: "render", type: "pipeline", primary_operation: "synthesis",
+        status: "completed", progress: 100, created_at: 1,
+        artifacts: [
+          artifact("video", "input", "source.mp4", "source.mp4"),
+          artifact("subtitle", "input", "source.srt", "source.srt"),
+          { ...artifact("video", "output", "final.mp4", "final.mp4"), producer_step: "synthesize" },
+        ],
+        request_params: { steps: [
+          { step_name: "synthesize", params: { subtitle_snapshot: "1\n00:00:12,000 --> 00:00:15,000\nSource\n" } },
+        ] },
+      };
+      const payload = await resolveTaskNavigationPayload(task, "editor");
+      expect(payload).toEqual({ task_id: "render", video_ref: { path: "final.mp4", name: "final.mp4" }, subtitle_ref: null });
+    } finally {
+      clearElectronMock();
+    }
   });
 
   it("builds a navigation payload from resolved task media", async () => {

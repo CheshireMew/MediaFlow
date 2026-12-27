@@ -40,10 +40,10 @@ def test_youtube_uses_mobile_provider_only_once_when_default_formats_fail(monkey
         attempts.append(ydl_opts)
         raise RuntimeError("Requested format is not available")
 
-    monkeypatch.setattr(service, "_execute_yt_dlp_download", unavailable)
+    monkeypatch.setattr(service.executor.transport, "extract", unavailable)
     url = "https://youtu.be/K2OiWFYyP7Y"
     with pytest.raises(RuntimeError, match="Requested format"):
-        service._execute_yt_dlp_download_with_retry(
+        service.executor.transport.download(
             url=url, ydl_opts=original, require_prepared_path=True,
             classify_url=url, operation_name="media download",
         )
@@ -67,10 +67,10 @@ def test_youtube_rejection_does_not_probe_browser_profiles(monkeypatch, message)
         calls.append(dict(ydl_opts))
         raise RuntimeError(message)
 
-    monkeypatch.setattr(service, "_execute_yt_dlp_download", fake_execute)
+    monkeypatch.setattr(service.executor.transport, "extract", fake_execute)
 
     with pytest.raises(RuntimeError, match=message):
-        service._execute_yt_dlp_download_with_retry(
+        service.executor.transport.download(
             url="https://www.youtube.com/watch?v=abc",
             ydl_opts={},
             require_prepared_path=True,
@@ -86,10 +86,10 @@ def test_youtube_auth_error_does_not_read_browser_cookies_when_cookiefile_is_set
     def fake_execute(*, url, ydl_opts, require_prepared_path):
         raise RuntimeError("HTTP Error 403: Forbidden")
 
-    monkeypatch.setattr(service, "_execute_yt_dlp_download", fake_execute)
+    monkeypatch.setattr(service.executor.transport, "extract", fake_execute)
 
     with pytest.raises(RuntimeError, match="403"):
-        service._execute_yt_dlp_download_with_retry(
+        service.executor.transport.download(
             url="https://www.youtube.com/watch?v=abc",
             ydl_opts={"cookiefile": "cookies.txt"},
             require_prepared_path=True,

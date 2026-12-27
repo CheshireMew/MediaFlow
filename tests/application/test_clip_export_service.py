@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from backend.application import clip_export_service
 from backend.config import settings
 from backend.models.editor_contracts import ClipExportSegment
-from backend.models.media_contracts import MediaReference
+from backend.models.media_contracts import MediaReference, clip_reference
 from backend.services.video.encoder_config import EncoderConfigResolver
 from backend.services.video.ffmpeg_runner import FfmpegRunner
 from backend.services.video.filter_graph_builder import FilterGraphBuilder
@@ -49,6 +49,70 @@ def _mock_source_probe(monkeypatch, duration: float) -> None:
             has_audio=True,
         ),
     )
+
+
+@pytest.mark.asyncio
+async def test_clip_result_maps_every_export_to_the_versioned_source(monkeypatch):
+    from backend.application.pipeline_steps import clip_export as step
+    from backend.core.context import PipelineContext
+    from types import SimpleNamespace
+
+    outputs = [MediaReference(path=f"clip{number}.mp4", name=f"clip{number}.mp4") for number in (1, 2)]
+    monkeypatch.setattr(step, "export_clips", lambda **_: outputs)
+    ctx = PipelineContext()
+    await step.ClipExportStep(video_synthesis=None, task_manager=SimpleNamespace()).execute(ctx, {
+        "video_ref": {"path": "source.mp4", "name": "source.mp4", "file_version": "123:1"},
+        "segments": [{"id": "a", "start": 60, "end": 70}, {"id": "b", "start": 2, "end": 5}],
+        "render_mode": "source",
+    })
+    result = ctx.outputs.clip_export
+    assert result.source_version == "123:1"
+    from backend.models.media_contracts import TaskResult
+    ctx.require_step_outputs(["clip_export"])
+    wire = TaskResult(success=True, artifacts=ctx.artifacts, outputs=ctx.outputs).model_dump(mode="json")
+    restored = TaskResult.model_validate(wire)
+    media = {artifact.ref.media_id: artifact.ref for artifact in restored.artifacts}
+    assert [(media[clip.artifact_id].path, clip.source_start, clip.source_end)
+            for clip in restored.outputs.clip_export.timeline] == [
+        ("clip1.mp4", 60, 70), ("clip2.mp4", 2, 5)]
+    assert all(ref.source_path == "source.mp4" for ref in media.values())
+    timeline = wire["outputs"]["clip_export"]["timeline"]
+    timeline[1]["artifact_id"] = timeline[0]["artifact_id"]
+    with pytest.raises(ValidationError, match="each exported video exactly once"):
+        TaskResult.model_validate(wire)
+    legacy = ctx.to_checkpoint(1)
+    legacy["history"] = ["clip_export"]
+    legacy["outputs"]["clip_export"]["source_path"] = "source.mp4"
+    for row, artifact in zip(legacy["outputs"]["clip_export"]["timeline"], legacy["artifacts"], strict=True):
+        row["output_path"] = media[row.pop("artifact_id")].path
+        artifact["ref"]["media_id"] = None
+    replay, _ = PipelineContext.from_checkpoint(legacy)
+    assert TaskResult(success=True, artifacts=replay.artifacts, outputs=replay.outputs) == restored
+
+
+def test_published_clip_batch_is_recovered_after_pause_at_final_callback(monkeypatch, output_workspace):
+    from backend.core.task_control import TaskPauseRequested
+    source = output_workspace / "source.mp4"
+    source.write_bytes(b"video")
+    _mock_source_probe(monkeypatch, 10)
+    monkeypatch.setattr(clip_export_service.MediaProber, "get_duration", lambda _: 2)
+    renderer = _FakeSynthesis()
+    def pause(_, code, _params):
+        if code == "clip_export_completed":
+            raise TaskPauseRequested("pause after publication")
+    args = dict(task_id="clip-pause", video_synthesis=renderer, video_ref=_media_ref(source),
+                segments=[ClipExportSegment(id="a", start=0, end=2, title="one")],
+                render_mode="burned", srt_ref=None, watermark_ref=None,
+                options={"skip_subtitles": True}, output_dir=str(output_workspace / "clips"))
+    with pytest.raises(TaskPauseRequested):
+        clip_export_service.export_clips(**args, progress_callback=pause)
+    files = clip_export_service.export_clips(**args)
+    assert len(files) == len(renderer.calls) == 1
+    assert len(list((output_workspace / "clips").iterdir())) == 1
+    Path(files[0].path).write_bytes(b"changed clip")
+    from backend.models.application_errors import ConflictError
+    with pytest.raises(ConflictError):
+        clip_export_service.export_clips(**args)
 
 
 def test_export_clips_burned_uses_synthesis_timeline(monkeypatch, tmp_path):
@@ -94,7 +158,8 @@ def test_export_clips_burned_uses_synthesis_timeline(monkeypatch, tmp_path):
     assert call["options"]["font_size"] == 30
     assert progress_events == [
         (0.0, "clip_exporting", {"current": 1, "total": 1}),
-        (90.0, "synthesis_encoding", {"percent": 100, "speed": "1.0x"}),
+        (pytest.approx(89.1), "synthesis_encoding", {"percent": 100, "speed": "1.0x"}),
+        (90.0, "clip_exporting", {"current": 1, "total": 1}),
         (100, "clip_export_completed", {}),
     ]
 
@@ -141,12 +206,20 @@ def test_source_export_uses_stream_copy_without_starting_encoder(monkeypatch, tm
     synthesis = _FakeSynthesis()
     _mock_source_probe(monkeypatch, 10.0)
 
-    def stream_copy(_source_path, output_path, _segment):
-        Path(output_path).write_bytes(b"copied")
-        return True
+    probes = []
 
-    monkeypatch.setattr(clip_export_service, "_try_stream_copy", stream_copy)
-    monkeypatch.setattr(clip_export_service.MediaProber, "get_duration", lambda _path: 1.0)
+    def copy_process(command, **_kwargs):
+        assert "copy" in command
+        Path(command[-1]).write_bytes(b"copied")
+        return subprocess.CompletedProcess(command, 0)
+
+    def probe(path):
+        probes.append(path)
+        return 1.0
+
+    monkeypatch.setattr("backend.services.video.clip_renderer._starts_on_keyframe", lambda *_: True)
+    monkeypatch.setattr("backend.services.video.clip_renderer.run_process", copy_process)
+    monkeypatch.setattr(clip_export_service.MediaProber, "get_duration", probe)
 
     files = clip_export_service.export_clips(
         video_synthesis=synthesis,
@@ -160,6 +233,7 @@ def test_source_export_uses_stream_copy_without_starting_encoder(monkeypatch, tm
     )
 
     assert Path(files[0].path).read_bytes() == b"copied"
+    assert len(probes) == 1
     assert synthesis.calls == []
 
 
@@ -170,6 +244,7 @@ def test_source_stream_copy_runs_in_parallel_and_preserves_requested_order(monke
     lock = threading.Lock()
     active = 0
     peak_active = 0
+    progress = []
 
     def stream_copy(_source_path, output_path, segment):
         nonlocal active, peak_active
@@ -182,7 +257,7 @@ def test_source_stream_copy_runs_in_parallel_and_preserves_requested_order(monke
             active -= 1
         return True
 
-    monkeypatch.setattr(clip_export_service, "_try_stream_copy", stream_copy)
+    monkeypatch.setattr("backend.services.video.clip_renderer._try_stream_copy", stream_copy)
     monkeypatch.setattr(clip_export_service.MediaProber, "get_duration", lambda _path: 1.0)
     segments = [
         ClipExportSegment(id=f"clip-{index}", start=float(index), end=float(index + 1))
@@ -198,9 +273,11 @@ def test_source_stream_copy_runs_in_parallel_and_preserves_requested_order(monke
         watermark_ref=None,
         options=None,
         output_dir=str(tmp_path / "clips"),
+        progress_callback=lambda value, *_: progress.append(value),
     )
-
     assert peak_active >= 2
+    assert progress == sorted(progress)
+    assert sorted(set(progress)) == [0, 22.5, 45, 67.5, 90, 100]
     assert [Path(file.path).read_bytes().decode("utf-8") for file in files] == [
         segment.id for segment in segments
     ]
@@ -336,6 +413,7 @@ def test_repeated_exports_publish_to_distinct_batch_directories(monkeypatch, tmp
     second = clip_export_service.export_clips(**export_kwargs)
 
     assert Path(first[0].path).parent != Path(second[0].path).parent
+    assert clip_reference(first[0], str(video_path)).media_id != clip_reference(second[0], str(video_path)).media_id
     assert Path(first[0].path).is_file()
     assert Path(second[0].path).is_file()
 
@@ -416,3 +494,18 @@ def test_source_export_is_exact_and_ignores_incompatible_mkv_attachments(monkeyp
     assert next(stream for stream in probe["streams"] if stream["codec_type"] == "video")[
         "avg_frame_rate"
     ] == "60/1"
+
+    transformed = clip_export_service.export_clips(
+        video_synthesis=synthesis, video_ref=_media_ref(mp4_path),
+        segments=[ClipExportSegment(id=str(i), start=t, end=t + 0.5, title="square")
+                  for i, t in enumerate((0, 2.25))],
+        render_mode="source", srt_ref=None, watermark_ref=None,
+        options={"crop_x": 40, "crop_y": 10, "crop_w": 160, "crop_h": 160,
+                 "target_resolution": "720p", "use_gpu": False, "preset": "ultrafast"},
+        output_dir=str(tmp_path / "square"),
+    )
+    for ref in transformed:
+        info = ffmpeg.probe(ref.path, cmd=settings.FFPROBE_PATH)
+        stream = next(s for s in info["streams"] if s["codec_type"] == "video")
+        assert (stream["width"], stream["height"]) == (720, 720)
+        assert float(info["format"]["duration"]) == pytest.approx(0.5, abs=0.15)

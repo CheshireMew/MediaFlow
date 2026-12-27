@@ -1,18 +1,16 @@
+import { resolveDevRuntime, checkDevBackend, loadDevFrontend } from "./dev-runtime.mjs";
 import { access, rm } from "node:fs/promises";
 import { constants } from "node:fs";
-import { createRequire } from "node:module";
+import { stopOwnedBackend } from "../frontend/electron/backend/processShutdown.ts";
+import { parseOptionalPort, resolvePort } from "../frontend/electron/backend/ports.ts";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const frontendRoot = path.join(projectRoot, "frontend");
-const frontendRequire = createRequire(path.join(frontendRoot, "package.json"));
-const { createServer } = await import(pathToFileURL(frontendRequire.resolve("vite")).href);
-const electron = frontendRequire("electron");
 
 const rendererHost = process.env.MEDIAFLOW_RENDERER_DEV_HOST?.trim() || "127.0.0.1";
 const backendHost = process.env.MEDIAFLOW_BACKEND_DEV_HOST?.trim() || process.env.HOST?.trim() || "127.0.0.1";
@@ -23,7 +21,6 @@ const requestedBackendPort = parseOptionalPort(
 );
 const defaultBackendPort = 8800;
 const readyFile = path.join(frontendRoot, "dist-electron", ".dev-build-ready");
-const execFileAsync = promisify(execFile);
 
 let stopping = false;
 let viteServer = null;
@@ -31,66 +28,8 @@ let electronProcess = null;
 let backendProcess = null;
 let buildProcess = null;
 
-function parseOptionalPort(value, name) {
-  if (!value?.trim()) {
-    return null;
-  }
-
-  const port = Number(value);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid ${name}: ${value}`);
-  }
-  return port;
-}
-
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isPortAvailable(host, port) {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.once("error", () => resolve(false));
-    server.listen(port, host, () => {
-      server.close(() => resolve(true));
-    });
-  });
-}
-
-function allocatePort(host) {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.once("error", reject);
-    server.listen(0, host, () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Could not resolve an available port.")));
-        return;
-      }
-      const port = address.port;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function resolvePort({ host, requestedPort, defaultPort, strictName }) {
-  if (requestedPort !== null) {
-    if (!(await isPortAvailable(host, requestedPort))) {
-      throw new Error(`${strictName} ${requestedPort} is already in use.`);
-    }
-    return requestedPort;
-  }
-
-  if (defaultPort && (await isPortAvailable(host, defaultPort))) {
-    return defaultPort;
-  }
-
-  const port = await allocatePort(host);
-  if (defaultPort) {
-    console.log(`[dev] ${host}:${defaultPort} is unavailable; using ${host}:${port} for backend.`);
-  }
-  return port;
 }
 
 async function waitForFile(filePath, shouldAbort) {
@@ -102,18 +41,6 @@ async function waitForFile(filePath, shouldAbort) {
       await wait(50);
     }
   }
-}
-
-function resolveBackendPython() {
-  const configuredPython = process.env.MEDIAFLOW_PYTHON?.trim();
-  if (configuredPython) {
-    return configuredPython;
-  }
-
-  if (process.platform === "win32") {
-    return path.join(projectRoot, ".venv", "Scripts", "python.exe");
-  }
-  return path.join(projectRoot, ".venv", "bin", "python");
 }
 
 function backendHealthUrl(port) {
@@ -158,9 +85,17 @@ async function stopProcesses(exitCode) {
   stopping = true;
 
   electronProcess?.kill();
-  backendProcess?.kill();
   buildProcess?.kill();
-  await viteServer?.close();
+  const results = await Promise.allSettled([
+    backendProcess && stopOwnedBackend(backendProcess),
+    viteServer?.close(),
+  ]);
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.error("[dev] Shutdown failed:", result.reason);
+      exitCode = 1;
+    }
+  }
 
   process.exit(exitCode);
 }
@@ -182,16 +117,20 @@ function stopOnProcessError(name, child) {
 }
 
 async function main() {
-  const python = resolveBackendPython();
-  try {
-    const { stdout } = await execFileAsync(python, [
-      "-c",
-      "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-    ], { cwd: projectRoot, timeout: 10_000, windowsHide: true });
-    console.log(`[dev] backend Python ${stdout.trim()}: ${python}`);
-  } catch (error) {
-    throw new Error(`MediaFlow requires Python 3.11+. Check ${python} or set MEDIAFLOW_PYTHON. ${error.stdout?.trim() || error.message}`);
-  }
+  const { python, runtime } = resolveDevRuntime(projectRoot);
+  process.env.MEDIAFLOW_RUNTIME_DIR = runtime;
+  await checkDevBackend(projectRoot, python);
+  const { createServer, electron } = await loadDevFrontend(frontendRoot);
+  // The watcher and readiness marker are shared even with different ports.
+  const guard = net.createServer(socket => socket.destroy());
+  const endpoint = process.platform === "win32"
+    ? "\\\\.\\pipe\\mediaflow-dev-" + encodeURIComponent(projectRoot.toLowerCase())
+    : "\0mediaflow-dev-" + projectRoot;
+  await new Promise((resolve, reject) => {
+    guard.once("error", error => reject(error.code === "EADDRINUSE"
+      ? new Error("MediaFlow development server is already running.") : error));
+    guard.listen(endpoint, resolve);
+  });
   await rm(readyFile, { force: true });
 
   const backendPort = await resolvePort({
@@ -200,6 +139,9 @@ async function main() {
     defaultPort: defaultBackendPort,
     strictName: requestedBackendPort === null ? "Backend port" : "Configured backend port",
   });
+  if (requestedBackendPort === null && backendPort !== defaultBackendPort) {
+    console.log(`[dev] ${backendHost}:${defaultPort} is unavailable; using ${backendHost}:${backendPort} for backend.`);
+  }
   const rendererPort = await resolvePort({
     host: rendererHost,
     requestedPort: requestedRendererPort,
@@ -237,9 +179,10 @@ async function main() {
   });
   backendProcess = spawn(python, ["run.py"], {
     cwd: projectRoot,
-    stdio: "inherit",
+    stdio: ["pipe", "inherit", "inherit"],
     env: {
       ...process.env,
+      MEDIAFLOW_DESKTOP_CONTROL: "1",
       HOST: backendHost,
       PORT: String(backendPort),
       MEDIAFLOW_RENDERER_DEV_ORIGIN: rendererOrigin,
@@ -253,7 +196,7 @@ async function main() {
     }
   });
 
-  void waitForBackend(backendPort)
+  const backendReady = waitForBackend(backendPort)
     .then(() => {
       console.log(`[dev] backend ready at ${backendHealthUrl(backendPort)}`);
     })
@@ -262,8 +205,9 @@ async function main() {
       void stopProcesses(1);
     });
 
-  await startViteServer(rendererPort);
-  await electronMainReady;
+  await startViteServer(rendererPort, createServer);
+  await Promise.all([electronMainReady, backendReady]);
+  if (stopping) return;
   electronProcess = spawn(electron, ["."], {
     cwd: frontendRoot,
     stdio: "inherit",
@@ -281,7 +225,7 @@ async function main() {
   });
 }
 
-async function startViteServer(rendererPort) {
+async function startViteServer(rendererPort, createServer) {
   viteServer = await createServer({
     root: frontendRoot,
     configFile: path.join(frontendRoot, "vite.config.ts"),

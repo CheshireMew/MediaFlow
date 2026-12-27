@@ -12,6 +12,7 @@ from backend.core.task_control import TaskControlRequested
 from backend.models.glossary_contracts import GlossaryTerm
 from backend.models.subtitle_contracts import SubtitleSegment
 from backend.services.llm_clients import LlmClientProvider
+from backend.services.translator.provider_errors import ProviderUnavailable, provider_completion
 from backend.services.llm_io_logger import log_llm_messages, log_llm_response
 from backend.services.translator.intelligent_timing import map_intelligent_timing
 from backend.services.translator.structured_request import request_structured
@@ -98,7 +99,7 @@ class LLMTranslator:
                 )
                 request_label = f"{mode_label} single [{segment.id}]"
                 log_llm_messages(request_label, messages)
-                completion = client.chat.completions.create(
+                completion = provider_completion(client, cancel_check=cancel_check,
                     model=model_name,
                     messages=messages,
                     temperature=0.3,
@@ -118,11 +119,11 @@ class LLMTranslator:
                 else:
                     logger.warning(f"[LLM] Single-line returned empty text for [{segment.id}]")
                     failed_ids.append(str(segment.id))
-            except TaskControlRequested:
+            except (TaskControlRequested, ProviderUnavailable):
                 raise
             except Exception as exc:  # noqa: BLE001 - provider SDK errors require fallback
                 self._checkpoint(cancel_check)
-                logger.warning(f"[LLM] Single-line failed for [{segment.id}]: {exc}")
+                logger.warning(f"[LLM] Single-line failed for [{segment.id}]: {type(exc).__name__}")
                 failed_ids.append(str(segment.id))
         if failed_ids:
             raise RuntimeError(
@@ -154,11 +155,11 @@ class LLMTranslator:
                 temperature=0.3, response_parser=self._response_parser,
                 cancel_check=cancel_check,
             )
-        except TaskControlRequested:
+        except (TaskControlRequested, ProviderUnavailable):
             raise
         except Exception as exc:
             self._checkpoint(cancel_check)
-            logger.warning(f"[LLM] {mode_label}: batch request failed, falling back to single-line: {exc}")
+            logger.warning(f"[LLM] {mode_label}: batch request failed, falling back to single-line: {type(exc).__name__}")
             return self._translate_single_fallback(
                 client, model_name, segments, target_language, mode_label,
                 cancel_check=cancel_check,
@@ -166,11 +167,11 @@ class LLMTranslator:
 
         logger.info(f"[LLM IO] {mode_label}: input {segment_count}, output {len(resp.segments)}")
 
-        is_valid, error_msg, mapped = self._response_validator.validate(resp, segments, target_language)
+        is_valid, _, mapped = self._response_validator.validate(resp, segments, target_language)
         if is_valid:
             return TranslationOutcome(segments=mapped, cacheable=True)
 
-        logger.warning(f"[LLM] {mode_label}: validation failed, falling back to single-line: {error_msg}")
+        logger.warning(f"[LLM] {mode_label}: validation failed, falling back to single-line")
         return self._translate_single_fallback(
             client,
             model_name,

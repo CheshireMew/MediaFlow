@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type React from "react";
 import { PLAYBACK_RATES } from "../../utils/videoPlayback";
 import { useVideoPlaybackShortcuts } from "./useVideoPlaybackShortcuts";
@@ -63,13 +63,25 @@ export function useVideoPreviewPlayback({
     setDuration(video.duration || 0);
   }, [videoRef]);
 
-  const handleLoadedMetadata = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
-    const video = event.currentTarget;
+  const initializedVideo = useRef<HTMLVideoElement | null>(null);
+  const syncMetadata = useCallback((video: HTMLVideoElement) => {
+    if (video !== videoRef.current || initializedVideo.current === video) return;
+    initializedVideo.current = video;
     setMediaSize({ width: video.videoWidth || 0, height: video.videoHeight || 0 });
     setDuration(video.duration || 0);
     setPlaybackRate(video.playbackRate);
     onLoadedMetadata?.();
-  }, [onLoadedMetadata]);
+  }, [onLoadedMetadata, videoRef]);
+
+  // A cached preview may already have metadata by the time React attaches the ref.
+  useLayoutEffect(() => {
+    const video = videoRef.current;
+    if (video && video.readyState >= 1) syncMetadata(video);
+  }, [mediaUrl, syncMetadata, videoRef]);
+
+  const handleLoadedMetadata = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
+    syncMetadata(event.currentTarget);
+  }, [syncMetadata]);
 
   const playPause = useCallback(() => {
     const video = videoRef.current;

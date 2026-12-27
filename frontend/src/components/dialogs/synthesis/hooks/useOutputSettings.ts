@@ -19,6 +19,7 @@ export interface OutputSettingsState {
   useGpu: boolean;
   setUseGpu: (v: boolean) => void;
   outputFilename: string;
+  customFilename?: boolean;
   setOutputFilename: (v: string) => void;
   outputDir: string | null;
   setOutputDir: (v: string | null) => void;
@@ -146,6 +147,7 @@ export function useOutputSettings(
     useGpu,
     setUseGpu,
     outputFilename,
+    customFilename: outputFilename !== initialOutput.filename,
     setOutputFilename,
     outputDir,
     setOutputDir,

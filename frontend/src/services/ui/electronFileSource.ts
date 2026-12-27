@@ -15,6 +15,11 @@ export function attachElectronFileSource<T extends ElectronFile>(
 ): T {
   return {
     ...file,
+    // Native File fields are prototype accessors, absent from the spread.
+    name: file.name,
+    path: file.path,
+    type: file.type,
+    size: file.size,
     __mediaflow_source: source,
   };
 }

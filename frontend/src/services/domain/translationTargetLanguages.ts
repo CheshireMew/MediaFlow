@@ -41,8 +41,18 @@ export function getTranslationTargetLanguageBySuffix(
     ?.value ?? null;
 }
 
+export function parseTranslationStem(stem: string) {
+  const version = stem.match(/ \(\d+\)$/)?.[0] ?? "";
+  const base = stem.slice(0, stem.length - version.length);
+  const upper = base.toUpperCase();
+  const language = TRANSLATION_TARGET_LANGUAGES.find(({ suffix }) => upper.endsWith(suffix.toUpperCase()));
+  const suffix = language?.suffix ?? (upper.endsWith("_PR") ? "_PR" : "");
+  return {
+    language: language?.value ?? null,
+    sourceStem: suffix ? base.slice(0, -suffix.length) + version : stem,
+  };
+}
+
 export function getTranslationTargetLanguageFromPath(path?: string | null): TranslationTargetLanguage | null {
-  if (!path) return null;
-  const stem = path.replace(/\.(srt|vtt|ass|ssa)$/i, "").toUpperCase();
-  return TRANSLATION_TARGET_LANGUAGES.find(({ suffix }) => stem.endsWith(suffix.toUpperCase()))?.value ?? null;
+  return path ? parseTranslationStem(path.replace(/\.(srt|vtt|ass|ssa)$/i, "")).language : null;
 }

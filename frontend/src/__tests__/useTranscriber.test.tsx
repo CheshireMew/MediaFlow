@@ -115,6 +115,10 @@ describe("useTranscriber", () => {
   });
 
   it("recovers an active pipeline task containing a transcribe step", async () => {
+    writeWorkspaceStateValue("transcriber_snapshot", JSON.stringify({
+      schema_version: 2,
+      payload: { file: { path: "E:/sample.mp4", name: "sample.mp4", size: 1024 }, result: null },
+    }));
     const pipelineTask: Task = {
       ...BACKEND_TASK_CONTRACT_FIELDS,
       id: "pipeline-123",
@@ -285,17 +289,18 @@ describe("useTranscriber", () => {
       message_params: {},
     });
 
-    installElectronMock();
-
+    const file = new File([new Uint8Array(1024)], "sample.mp4", { type: "video/mp4" });
+    const getPathForFile = vi.fn(() => "E:/sample.mp4");
+    installElectronMock({ getPathForFile });
     const { result } = renderHook(() => useTranscriber());
-
     act(() => {
-      result.current.actions.setFile({
-        name: "sample.mp4",
-        path: "E:/sample.mp4",
-        size: 1024,
-        type: "video/mp4",
-      } as unknown as File);
+      result.current.actions.onFileDrop({
+        dataTransfer: { files: [file] }, preventDefault: vi.fn(),
+      } as unknown as React.DragEvent);
+    });
+    expect(getPathForFile).toHaveBeenCalledWith(file);
+    expect(result.current.state.file).toMatchObject({
+      name: file.name, size: file.size, type: file.type, path: "E:/sample.mp4",
     });
 
     await act(async () => {
@@ -332,6 +337,7 @@ describe("useTranscriber", () => {
 
 
   it("restores transcriber state from the versioned snapshot only", async () => {
+    installElectronMock({ inspectMedia: vi.fn(async () => ({ size: 2048, file_version: "2048:100" })) });
     writeWorkspaceStateValue(
       "transcriber_snapshot",
       JSON.stringify({
@@ -371,6 +377,7 @@ describe("useTranscriber", () => {
 
     await waitFor(() => {
       expect(result.current.state.file?.path).toBe("E:/snapshot.mp4");
+      expect(result.current.state.file?.file_version).toBe("2048:100");
     });
 
     expect(result.current.state.model).toBe("base");
@@ -378,6 +385,45 @@ describe("useTranscriber", () => {
     expect(result.current.state.currentTranscriptionTaskId).toBeNull();
     expect(result.current.state.result?.text).toBe("snapshot");
     expect(readUiStateValue<string>(ASR_EXECUTION_PREFERENCES.key)).toBeNull();
+  });
+
+  it.each([
+    { size: 4096, file_version: "4096:100" },
+    { size: 2048, file_version: "2048:200" },
+  ])("drops a snapshot after its media changed to $file_version", async (current) => {
+    installElectronMock({ inspectMedia: vi.fn(async () => current) });
+    writeWorkspaceStateValue("transcriber_snapshot", JSON.stringify({
+      schema_version: 2,
+      payload: {
+        file: { path: "E:/old.mp4", name: "old.mp4", size: 2048,
+          file_version: current.size === 2048 ? "2048:100" : undefined },
+        result: { segments: [], text: "obsolete", language: "en" },
+      },
+    }));
+    const { result } = renderHook(() => useTranscriber());
+    await waitFor(() => expect(result.current.state.file?.file_version).toBe(current.file_version));
+    expect(result.current.state.result).toBeNull();
+  });
+
+  it("checks the current file before attaching history to a legacy snapshot", async () => {
+    const file = { path: "E:/legacy.mp4", name: "legacy.mp4", size: 2048 };
+    installElectronMock({ inspectMedia: vi.fn(async () => ({ size: 2048, file_version: "2048:2000000000" })) });
+    writeWorkspaceStateValue("transcriber_snapshot", JSON.stringify({
+      schema_version: 2, payload: { file, result: null },
+    }));
+    const task: Task = {
+      ...BACKEND_TASK_CONTRACT_FIELDS,
+      id: "previous", type: "pipeline", primary_operation: "transcribe",
+      status: "completed", progress: 100, created_at: 1000,
+      artifacts: [{ kind: "video", role: "input", ref: file }],
+      result: { success: true, artifacts: [], outputs: {
+        transcription: { task_id: "previous", text: "outdated", language: "en", duration: 2, segments: [] },
+      } },
+    };
+    useTaskContextMock.mockReturnValue({ tasks: [task], tasksSettled: true, addTask: addTaskMock });
+    const { result } = renderHook(() => useTranscriber());
+    await waitFor(() => expect(result.current.state.file?.file_version).toBe("2048:2000000000"));
+    expect(result.current.state.result).toBeNull();
   });
 
   it("persists transcriber document state separately from shared ASR preferences", async () => {

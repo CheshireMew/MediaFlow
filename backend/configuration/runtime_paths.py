@@ -121,6 +121,7 @@ def prepare_runtime_environment(
     python_path: list[str],
 ) -> None:
     initialize_runtime_directories(settings)
+    environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(settings.TOOL_DIR / "playwright"))
     environ.setdefault("HF_HOME", str(settings.HUGGINGFACE_CACHE_DIR))
     environ.setdefault("HUGGINGFACE_HUB_CACHE", str(settings.HUGGINGFACE_CACHE_DIR / "hub"))
     environ.setdefault("MODELSCOPE_CACHE", str(settings.MODELSCOPE_CACHE_DIR))

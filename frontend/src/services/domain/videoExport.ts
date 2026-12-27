@@ -7,6 +7,7 @@ export type VideoExportScope =
 
 export type VideoExportSubmission = {
   options: SynthesizeOptions;
+  overwriteVersion?: string;
   outputRef: MediaReference | null;
   outputDir: string | null;
   watermarkRef: MediaReference | null;
@@ -26,9 +27,11 @@ export function resolveClipRenderMode(
   submission: Pick<
     VideoExportSubmission,
     "subtitleEnabled" | "watermarkEnabled" | "watermarkRef"
-  >,
+  > & Partial<Pick<VideoExportSubmission, "options">>,
 ): "burned" | "source" {
-  return submission.subtitleEnabled ||
+  const options = submission.options;
+  return options?.crop_w != null || (options?.target_resolution ?? "original") !== "original" ||
+    submission.subtitleEnabled ||
     (submission.watermarkEnabled && Boolean(submission.watermarkRef))
     ? "burned"
     : "source";

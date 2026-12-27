@@ -13,6 +13,9 @@ export interface ElectronMessages {
   loadFailureSupport: string;
   loadFailureTargetLabel: string;
   loadFailureErrorLabel: string;
+  discardUnsaved: string;
+  keepEditing: string;
+  discardAndQuit: string;
   shutdownFailureTitle: string;
   shutdownFailureDescription: string;
 }
@@ -34,6 +37,9 @@ const ELECTRON_MESSAGES: Record<ElectronLocale, ElectronMessages> = {
       "Send the diagnostic details below to the developer:",
     loadFailureTargetLabel: "Target",
     loadFailureErrorLabel: "Error",
+    discardUnsaved: "Some changes could not be saved. Keep editing to export your subtitles or retry saving.",
+    keepEditing: "Keep editing",
+    discardAndQuit: "Discard and quit",
     shutdownFailureTitle: "MediaFlow could not close normally",
     shutdownFailureDescription: "Backend shutdown was not confirmed. The window has been restored so you can review the task state and retry closing.",
   },
@@ -51,6 +57,9 @@ const ELECTRON_MESSAGES: Record<ElectronLocale, ElectronMessages> = {
     loadFailureSupport: "请把下面的诊断信息发给开发者：",
     loadFailureTargetLabel: "加载目标",
     loadFailureErrorLabel: "错误",
+    discardUnsaved: "部分修改未保存。可以返回编辑，导出字幕或重试保存。",
+    keepEditing: "返回编辑",
+    discardAndQuit: "放弃修改并退出",
     shutdownFailureTitle: "MediaFlow 未能正常关闭",
     shutdownFailureDescription: "未能确认后端已完成收尾。已恢复窗口，便于检查任务状态并重新尝试关闭。",
   },
@@ -69,6 +78,9 @@ const ELECTRON_MESSAGES: Record<ElectronLocale, ElectronMessages> = {
     loadFailureSupport: "以下の診断情報を開発者に送ってください：",
     loadFailureTargetLabel: "読み込み先",
     loadFailureErrorLabel: "エラー",
+    discardUnsaved: "一部の変更を保存できませんでした。編集に戻ると字幕を書き出すか、保存を再試行できます。",
+    keepEditing: "編集に戻る",
+    discardAndQuit: "変更を破棄して終了",
     shutdownFailureTitle: "MediaFlow を正常に終了できませんでした",
     shutdownFailureDescription: "バックエンドの終了を確認できませんでした。タスクの状態を確認して終了を再試行できるよう、ウィンドウを復元しました。",
   },

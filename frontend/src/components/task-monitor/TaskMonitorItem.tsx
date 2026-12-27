@@ -1,3 +1,4 @@
+import { STEP_OPERATIONS } from "../../contracts/generatedTaskCatalog";
 import {
   Activity,
   AlertCircle,
@@ -39,8 +40,9 @@ import { TaskTraceView } from "../TaskTraceView";
 import { formatTaskDisplayId } from "./taskIdDisplay";
 import { useConfirmation } from "../ui/confirmationContext";
 import { toast } from "../../utils/toast";
-import { translateTaskMessage } from "../../services/ui/taskMessage";
-import { useTaskDetailDemand } from '../../context/taskDetailsContext';
+import { translateMediaError, translateTaskMessage } from "../../services/ui/taskMessage";
+import { hasCurrentTaskDetails } from "../../services/tasks/taskRuntimeState";
+import { useTraceDemand } from '../../context/taskDetailsContext';
 
 type TaskMonitorItemProps = {
   task: Task;
@@ -68,14 +70,15 @@ function useTaskTypeInfo(task: Task) {
   const { t } = useTranslation("taskmonitor");
   const { primary_operation } = task;
 
-  if (primary_operation === "download") {
+  if (primary_operation === STEP_OPERATIONS.download) {
     return { icon: <Download size={16} />, label: t("taskTypes.download"), color: "text-blue-400", bg: "bg-blue-400/10", border: "border-blue-400/20" };
   }
 
   switch (primary_operation) {
-    case "transcribe": return { icon: <FileAudio size={16} />, label: t("taskTypes.transcribe"), color: "text-amber-400", bg: "bg-amber-400/10", border: "border-amber-400/20" };
-    case "translate": return { icon: <Languages size={16} />, label: t("taskTypes.translate"), color: "text-purple-400", bg: "bg-purple-400/10", border: "border-purple-400/20" };
-    case "synthesis": return { icon: <Video size={16} />, label: t("taskTypes.synthesize"), color: "text-pink-400", bg: "bg-pink-400/10", border: "border-pink-400/20" };
+    case STEP_OPERATIONS.transcribe: return { icon: <FileAudio size={16} />, label: t("taskTypes.transcribe"), color: "text-amber-400", bg: "bg-amber-400/10", border: "border-amber-400/20" };
+    case STEP_OPERATIONS.translate: return { icon: <Languages size={16} />, label: t("taskTypes.translate"), color: "text-purple-400", bg: "bg-purple-400/10", border: "border-purple-400/20" };
+    case STEP_OPERATIONS.clip_export: return { icon: <Video size={16} />, label: t("taskTypes.clip_export"), color: "text-pink-400", bg: "bg-pink-400/10", border: "border-pink-400/20" };
+    case STEP_OPERATIONS.synthesize: return { icon: <Video size={16} />, label: t("taskTypes.synthesize"), color: "text-pink-400", bg: "bg-pink-400/10", border: "border-pink-400/20" };
     default: return { icon: <Activity size={16} />, label: t("taskTypes.generic"), color: "text-slate-400", bg: "bg-slate-400/10", border: "border-slate-400/20" };
   }
 }
@@ -114,13 +117,15 @@ export function TaskMonitorItem({
   onDelete,
   onResume,
 }: TaskMonitorItemProps) {
-  useTaskDetailDemand([expanded ? task.id : null]);
+  const trace = useTraceDemand(expanded ? task.id : null);
   const { t } = useTranslation("taskmonitor");
   const confirmAction = useConfirmation();
   const typeInfo = useTaskTypeInfo(task);
-  const hasVideo = task.status === "completed" && hasTaskVideoMedia(task);
-  const hasTranscribableMedia = task.status === "completed" && hasTaskTranscribableMedia(task);
-  const hasSubtitle = task.status === "completed" && hasTaskSubtitleMedia(task);
+  const displayName = !task.name || task.name === `Pipeline ${task.id}` ? typeInfo.label : task.name;
+  const mediaReady = task.status === "completed" || (task.status === "failed" && task.artifacts?.some(a => a.role === "output"));
+  const hasVideo = mediaReady && hasTaskVideoMedia(task);
+  const hasTranscribableMedia = mediaReady && hasTaskTranscribableMedia(task);
+  const hasSubtitle = mediaReady && hasTaskSubtitleMedia(task);
   const canPauseTask =
     task.status === "pending" ||
     task.status === "running";
@@ -128,7 +133,7 @@ export function TaskMonitorItem({
 
   return (
     <article
-      aria-label={t("taskCardLabel", { type: typeInfo.label, name: task.name || task.type })}
+      aria-label={t("taskCardLabel", { type: typeInfo.label, name: displayName })}
       className="p-4 border-b border-white/5 hover:bg-white/[0.02] transition-colors group relative"
     >
       <div className="flex items-start gap-4">
@@ -197,10 +202,10 @@ export function TaskMonitorItem({
                 <Trash2 size={14} />
               </button>
 
-              {task.status === "completed" && (
+              {mediaReady && (
                 <div className="flex items-center gap-1 ml-2">
                   <div aria-hidden="true" className="w-px h-3 bg-white/10 mx-1" />
-                  {(hasVideo || hasSubtitle) && (
+                  {(hasTranscribableMedia || hasSubtitle) && (
                     <button
                       type="button"
                       aria-label={t("actions.showFolder.tooltip")}
@@ -227,12 +232,12 @@ export function TaskMonitorItem({
                       <FolderOpen size={14} />
                     </button>
                   )}
-                  {hasTranscribableMedia && task.primary_operation !== "transcribe" && (
+                  {hasTranscribableMedia && task.primary_operation !== STEP_OPERATIONS.transcribe && (
                     <TaskNavigationButton task={task} destination="transcriber" title={t("actions.transcribe.tooltip")}>
                       <FileAudio size={14} />
                     </TaskNavigationButton>
                   )}
-                  {hasSubtitle && task.primary_operation !== "translate" && (
+                  {hasSubtitle && task.primary_operation !== STEP_OPERATIONS.translate && (
                     <TaskNavigationButton task={task} destination="translator" title={t("actions.translate.tooltip")}>
                       <Languages size={14} />
                     </TaskNavigationButton>
@@ -245,7 +250,7 @@ export function TaskMonitorItem({
                 </div>
               )}
 
-              {task.result?.execution_trace?.length ? (
+              {task.status === "completed" || task.status === "failed" || task.status === "cancelled" || task.result?.execution_trace?.length ? (
                 <button
                   type="button"
                   aria-label={expanded ? t("actions.collapse.tooltip") : t("actions.expand.tooltip")}
@@ -260,8 +265,8 @@ export function TaskMonitorItem({
             </div>
           </div>
 
-          <div className="font-medium text-slate-200 text-sm leading-relaxed truncate pr-8" title={task.name || task.type}>
-            {task.name || (task.primary_operation === "download" ? t("messages.downloading") : t("taskTypes.generic"))}
+          <div className="font-medium text-slate-200 text-sm leading-relaxed truncate pr-8" title={displayName}>
+            {displayName}
           </div>
 
           <div className="mt-3 flex min-w-0 flex-col gap-2">
@@ -270,7 +275,7 @@ export function TaskMonitorItem({
                 {task.error ? (
                   <>
                     <AlertCircle size={12} className="mt-0.5 shrink-0 text-rose-400" aria-hidden="true" />
-                    <span className="min-w-0 text-rose-400">{task.error}</span>
+                    <span className="min-w-0 text-rose-400">{translateMediaError(t, task.message_params?.error_code, task.error)}</span>
                   </>
                 ) : (
                   translateTaskMessage(t, task)
@@ -311,10 +316,16 @@ export function TaskMonitorItem({
         </div>
       </div>
 
-      {expanded && task.result?.execution_trace?.length ? (
+      {expanded ? (
         <div id={traceId} className="mt-3 pl-[52px]">
           <div className="bg-black/30 rounded-lg overflow-hidden border border-white/5">
-            <TaskTraceView trace={task.result.execution_trace} />
+            {task.result?.execution_trace?.length && hasCurrentTaskDetails(task)
+              ? <TaskTraceView trace={task.result.execution_trace} />
+              : <div className="p-3 text-xs text-slate-300" role="status">
+                  {hasCurrentTaskDetails(task) ? t("traceEmpty") : trace.failed
+                    ? <button type="button" onClick={trace.retry}>{t("traceRetry")}</button>
+                    : t("traceLoading")}
+                </div>}
           </div>
         </div>
       ) : null}
@@ -339,7 +350,7 @@ function TaskNavigationButton({
       type="button"
       aria-label={title}
       onClick={() => {
-        void resolveTaskNavigationPayload(task).then((payload) => {
+        void resolveTaskNavigationPayload(task, destination).then((payload) => {
           const hasRequiredMedia =
             destination === "translator"
               ? Boolean(payload.subtitle_ref?.path)

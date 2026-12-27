@@ -42,6 +42,7 @@ export const VideoExportDialog: React.FC<VideoExportDialogProps> = ({
     const videoPath = video?.path ?? null;
     const { t } = useTranslation('synthesis');
     const isClipExport = exportScope.kind === "clips";
+    const [panel, setPanel] = React.useState<"style" | "watermark" | "output">("style");
     const clipDuration = getVideoExportClipDuration(exportScope);
     const preferences = useSynthesisDialogPreferences(isOpen, regions);
     const preview = useSynthesisPreviewSession({ isOpen, video, mediaUrl, regions, exportScope });
@@ -117,41 +118,45 @@ export const VideoExportDialog: React.FC<VideoExportDialogProps> = ({
             ariaLabel={isClipExport ? t('clipExport.title') : t('title')}
             busy={submission.isSubmitting}
             closeOnBackdrop={false}
-            overlayClassName="z-[100] bg-black/80 p-2 backdrop-blur-sm sm:p-4"
-            className="relative flex h-[90vh] w-[95vw] overflow-hidden rounded-lg border border-white/10 bg-[#0a0a0a] shadow-2xl ring-1 ring-white/5 max-[900px]:h-[95vh] max-[900px]:flex-col"
+            overlayClassName="export-overlay z-[100] bg-black/70 backdrop-blur-sm"
+            className="export-dialog relative flex min-h-0 overflow-hidden rounded-2xl border border-white/10 shadow-2xl"
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties & { WebkitAppRegion: 'no-drag' }}
         >
-                {/* Left: Settings Panel */}
-                <div className="z-10 flex min-h-0 w-[340px] shrink-0 flex-col border-r border-white/5 bg-[#161616] max-[900px]:max-h-[43%] max-[900px]:w-full max-[900px]:border-r-0 max-[900px]:border-b">
-                    <div className="p-6 pb-4 max-[900px]:p-4 max-[900px]:pb-3">
-                        <h2 className="text-xl font-bold flex items-center gap-3 text-white tracking-tight">
-                            <div className="p-2 bg-indigo-500/20 rounded-lg">
-                                <MonitorPlay size={20} className="text-indigo-400"/>
-                            </div>
+                <div className="export-inspector">
+                    <div className="shrink-0 px-4 pt-4 pb-3">
+                        <h2 className="flex items-center gap-2.5 text-lg font-semibold text-white">
+                            <MonitorPlay size={19} className="text-indigo-300" />
                             {isClipExport ? t('clipExport.title') : t('title')}
                         </h2>
                         {isClipExport && (
-                            <p className="mt-2 text-xs text-slate-400">
-                                {t('clipExport.summary', {
-                                    count: preview.clipSegments.length,
-                                    duration: clipDuration.toFixed(1),
-                                })}
+                            <p className="mt-1 text-xs text-slate-400">
+                                {t('clipExport.summary', { count: preview.clipSegments.length, duration: clipDuration.toFixed(1) })}
                             </p>
                         )}
                     </div>
-
-                    <div className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6 pt-0 max-[900px]:p-4 max-[900px]:pt-0">
+                    <div className="mode-strip mx-4 mb-2" role="group" aria-label={isClipExport ? t('clipExport.title') : t('title')}>
+                        {(["style", "watermark", "output"] as const).map(id => (
+                            <button type="button" className="flex-1" key={id} aria-pressed={panel === id} onClick={() => setPanel(id)}>
+                                {t(`${id}.sectionTitle`)}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="inspector-scroll custom-scrollbar" hidden={panel !== "style"}>
                         <SubtitleStylePanel
                             style={style}
                             enabled={preferences.subtitleAvailable && preferences.subtitleEnabled}
                             available={preferences.subtitleAvailable}
                             onToggle={preferences.setSubtitleEnabled}
                         />
+                    </div>
+                    <div className="inspector-scroll custom-scrollbar" hidden={panel !== "output"}>
                         <OutputSettingsPanel
                             output={output}
                             batchMode={isClipExport}
                             batchCount={preview.clipSegments.length}
                         />
+                    </div>
+                    <div className="inspector-scroll custom-scrollbar" hidden={panel !== "watermark"}>
                         <WatermarkPanel watermark={watermark} enabled={preferences.watermarkEnabled} onToggle={preferences.setWatermarkEnabled} />
                     </div>
                 </div>

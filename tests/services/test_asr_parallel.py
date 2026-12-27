@@ -25,6 +25,7 @@ from backend.services.asr.cli_prewarm import CliPrewarmManager
 from backend.services.asr.core_strategies import CoreStrategies
 from backend.services.asr.engine_executor import ASREngineExecutor
 from backend.services.asr.service import ASRService
+from backend.services.asr.result import build_transcription_result
 from backend.services.asr.audio_preparation import AsrAudioPreparer
 from backend.services.video.media_prober import MediaInfo, MediaProber
 from backend.utils.segment_refiner import SegmentRefiner
@@ -198,9 +199,9 @@ def test_inference_slot_wait_can_be_cancelled_without_releasing_other_owner():
 
 
 def test_failed_subtitle_write_does_not_report_completion(tmp_path, monkeypatch):
-    monkeypatch.setattr("backend.services.asr.service.SubtitleWriter.save_srt", lambda *_: "")
+    monkeypatch.setattr("backend.services.asr.result.SubtitleWriter.save_srt", lambda *_: "")
     progress = []
-    result = ASRService._build_result([], audio_path=str(tmp_path / "audio.wav"), duration=1, language="en", task_id=None, progress_callback=lambda p, *_: progress.append(p))
+    result = build_transcription_result([], audio_path=str(tmp_path / "audio.wav"), duration=1, language="en", task_id=None, progress_callback=lambda p, *_: progress.append(p))
     assert not result.success
     assert 100 not in progress
 
@@ -210,7 +211,7 @@ def test_final_subtitles_stay_inside_media_and_in_chronological_order(tmp_path):
         SubtitleSegment(id="2", start=953.41, end=960.26, text="最后一句。"),
         SubtitleSegment(id="1", start=-0.02, end=2, text="开头一句。"),
     ]
-    result = ASRService._build_result(
+    result = build_transcription_result(
         segments, audio_path=str(tmp_path / "audio.flac"), duration=960,
         language="zh", task_id=None, progress_callback=None,
     )

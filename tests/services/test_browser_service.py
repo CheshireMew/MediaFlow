@@ -122,3 +122,14 @@ async def test_browser_sniffing(local_server):
     finally:
         await browser_service.stop()
         container.clear()
+
+
+@pytest.mark.asyncio
+async def test_missing_chromium_has_repair_command(tmp_path, monkeypatch):
+    from backend.models.application_errors import DependencyUnavailableError
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "empty"))
+    service = BrowserService()
+    with pytest.raises(DependencyUnavailableError, match="--install-browser") as caught:
+        await service.start()
+    assert caught.value.code == "browser_missing"
+    assert service._playwright is None

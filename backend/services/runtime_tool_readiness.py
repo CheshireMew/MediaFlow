@@ -4,16 +4,20 @@ import os
 import re
 import subprocess
 import wave
+import threading
 from pathlib import Path
 
 from backend.config import settings
+from backend.configuration.cli_path import existing_cli_path
 from backend.core.adapters.faster_whisper import FasterWhisperAdapter, FasterWhisperConfig
 from backend.utils.owned_process import run_process
 
 
 def validation_model() -> Path | None:
+    from backend.services.asr.model_download_service import ModelDownloadService
+    models = ModelDownloadService()
     candidates = [path for path in settings.ASR_MODEL_DIR.glob("faster-whisper-*")
-                  if (path / "model.bin").is_file() and (path / "config.json").is_file()]
+                  if models.is_reusable(path.name.removeprefix("faster-whisper-"), path)]
     if not candidates:
         return None
     return min(candidates, key=lambda path: (path / "model.bin").stat().st_size)
@@ -54,3 +58,63 @@ def validate_faster_whisper_cli(cli_path: Path, work_dir: Path, model: Path | No
     result = json.loads(result_path.read_text(encoding="utf-8-sig"))
     if not isinstance(result.get("segments"), list):
         raise RuntimeError("CLI verification returned an invalid transcription result.")
+
+
+_cli_checks: dict[Path, tuple[tuple[int, int, int], bool]] = {}
+_cli_lock = threading.RLock()
+
+
+def _executable_identity(path: Path):
+    stat = path.stat()
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
+def remember_verified_cli(path: Path):
+    with _cli_lock:
+        _cli_checks[path.resolve()] = (_executable_identity(path), True)
+
+
+def detected_cli_path(value, candidates=()) -> Path | None:
+    """Read settings without starting an executable or waiting for a probe."""
+    for candidate in (value, *candidates):
+        path = existing_cli_path(candidate)
+        if not path:
+            continue
+        try:
+            with _cli_lock:
+                cached = _cli_checks.get(path)
+            if cached is None or cached == (_executable_identity(path), True):
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def usable_cli_path(value, candidates=(), *, retry=False) -> Path | None:
+    """Verify on explicit configuration, prewarm or use, outside settings locks."""
+    for candidate in (value, *candidates):
+        path = existing_cli_path(candidate)
+        if path is None:
+            continue
+        try:
+            identity = _executable_identity(path)
+            with _cli_lock:
+                cached = _cli_checks.get(path)
+            if cached and cached[0] == identity:
+                if cached[1]:
+                    return path
+                if not retry:
+                    continue
+            try:
+                validate_faster_whisper_cli(path, settings.TEMP_DIR, None)
+                valid = True
+            except (RuntimeError, OSError, subprocess.SubprocessError):
+                valid = False
+            if _executable_identity(path) == identity:
+                with _cli_lock:
+                    _cli_checks[path] = (identity, valid)
+                if valid:
+                    return path
+        except OSError:
+            continue
+    return None

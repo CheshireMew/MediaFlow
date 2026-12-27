@@ -1,5 +1,7 @@
 {
   "header": {
+    "openMenu": "打开",
+    "clipExport": "导出片段 · {{count}}",
     "title": "编辑器",
     "subtitle": "时间轴 & 字幕",
     "openFileTooltip": "打开媒体文件 (Ctrl+O)",
@@ -69,7 +71,7 @@
     "validationOverlap": "与以下项重叠"
   },
   "clips": {
-    "detectButton": "AI 查找精彩片段",
+    "detectButton": "AI 找片段",
     "detectTooltip": "发送字幕给 AI 判断精彩片段",
     "requiresSubtitlesTooltip": "请先加载或生成字幕",
     "requiresSubtitlesMessage": "请先加载或生成字幕，再使用 AI 查找精彩片段",

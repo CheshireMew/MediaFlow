@@ -65,7 +65,7 @@ export function TranscriptionConfig({
               value={engine}
               title={t(`config.engines.${engine}`)}
               onChange={(e) => setEngine(e.target.value as "builtin" | "cli")}
-              className="w-full h-10 bg-black/40 border border-white/10 rounded-lg px-3 text-xs text-white focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
+              className="w-full h-10 bg-[var(--surface-input)] border border-[var(--border-subtle)] rounded-lg px-3 text-xs text-white focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
             >
               <option value="builtin" className="bg-[#1a1a1a]">{t('config.engines.builtin')}</option>
               <option value="cli" className="bg-[#1a1a1a]">{t('config.engines.cli')}</option>
@@ -84,7 +84,7 @@ export function TranscriptionConfig({
               value={model} 
               title={selectedModelLabel}
               onChange={(e) => setModel(e.target.value)}
-              className="w-full h-10 bg-black/40 border border-white/10 rounded-lg px-3 text-xs text-white focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
+              className="w-full h-10 bg-[var(--surface-input)] border border-[var(--border-subtle)] rounded-lg px-3 text-xs text-white focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
             >
               <option value="tiny" className="bg-[#1a1a1a]">{t('config.models.tiny')}</option>
               <option value="base" className="bg-[#1a1a1a]">{t('config.models.base')}</option>
@@ -109,7 +109,7 @@ export function TranscriptionConfig({
               value={device} 
               title={t(`config.devices.${device}`)}
               onChange={(e) => setDevice(e.target.value)}
-              className="w-full h-10 bg-black/40 border border-white/10 rounded-lg px-3 text-xs text-white focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
+              className="w-full h-10 bg-[var(--surface-input)] border border-[var(--border-subtle)] rounded-lg px-3 text-xs text-white focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 appearance-none cursor-pointer hover:bg-black/60 transition-all shadow-sm font-medium truncate pr-8"
             >
               <option value="cpu" className="bg-[#1a1a1a]">{t('config.devices.cpu')}</option>
               <option value="cuda" className="bg-[#1a1a1a]">{t('config.devices.cuda')}</option>
@@ -125,10 +125,10 @@ export function TranscriptionConfig({
         onClick={onTranscribe}
         disabled={isDisabled}
         aria-live="polite"
-        className={`w-full h-12 rounded-lg flex items-center justify-center gap-2.5 font-semibold text-sm transition-colors
+        className={`w-full h-11 rounded-lg flex items-center justify-center gap-2.5 font-semibold text-sm transition-colors
           ${isDisabled
             ? 'bg-slate-800/50 border border-white/5 text-slate-400 cursor-not-allowed shadow-none'
-            : 'bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/30'}
+            : 'brand-button'}
         `}
       >
         <span className="relative z-10 flex items-center gap-2">

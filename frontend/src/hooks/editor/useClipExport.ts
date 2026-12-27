@@ -6,9 +6,8 @@ import { useTaskActions } from "../../context/taskContext";
 import { useTaskById } from "../../context/taskStoreContext";
 import {
   buildSynthesisOptionsFromPreferences,
-  createTaskFromExecutionOutcome,
+  enqueueExecutionTask,
   executionService,
-  getExecutionSubmission,
   resolveClipRenderMode,
   resolveSynthesisWatermarkReference,
   resolveVideoExportOutputDir,
@@ -20,22 +19,15 @@ import type { MediaReference } from "../../services/ui/mediaReference";
 import { resolveTaskOutputPath } from "../../services/ui/taskMedia";
 import type { EditorDocument } from "../../stores/editorDocument";
 import type { ClipExportSegment } from "../../types/api";
-import type { SubtitleSegment } from "../../types/task";
 import { toast } from "../../utils/toast";
 import { countClipExportOutputs, type EditorClipWorkspaceAction } from "./editorClipWorkspace";
-import { resolveSubtitleReferenceForSavedPath } from "./useEditorActions";
-
-export type SaveSubtitleFile = (
-  regions: SubtitleSegment[],
-  saveAs?: boolean,
-) => Promise<string | false>;
+import { editorSubtitleInput } from "./editorFileHelpers";
 
 export function useClipExport({
   document,
   selectedSegments,
   hasSubtitleContent,
   videoElementRef,
-  saveSubtitleFile,
   lastExportTaskId,
   dispatch,
 }: {
@@ -43,29 +35,30 @@ export function useClipExport({
   selectedSegments: ClipExportSegment[];
   hasSubtitleContent: boolean;
   videoElementRef: RefObject<HTMLVideoElement | null>;
-  saveSubtitleFile: SaveSubtitleFile;
   lastExportTaskId: string | null;
   dispatch: Dispatch<EditorClipWorkspaceAction>;
 }) {
   const { t } = useTranslation("editor");
   const { addTask } = useTaskActions();
-  const notifiedTaskId = useRef<string | null>(null);
+  const pendingNotification = useRef<string | null>(null);
   const currentVideoRef = useRef<MediaReference | null>(document.video);
   currentVideoRef.current = document.video;
   const lastExportTask = useTaskById(lastExportTaskId);
   const outputCount = lastExportTask ? countClipExportOutputs(lastExportTask) : 0;
 
+  // A restored terminal task belongs in the history row, not in a new notification.
   useEffect(() => {
-    notifiedTaskId.current = null;
-  }, [document.video]);
-
-  useEffect(() => {
-    if (!lastExportTask || notifiedTaskId.current === lastExportTask.id) return;
-    if (lastExportTask.status === "completed") {
-      notifiedTaskId.current = lastExportTask.id;
+    if (!lastExportTask) return;
+    const { id, status } = lastExportTask;
+    if (status === "running" || status === "pending" || status === "paused") {
+      pendingNotification.current = id;
+      return;
+    }
+    if (pendingNotification.current !== id) return;
+    pendingNotification.current = null;
+    if (status === "completed") {
       toast.success(t("clips.exportCompleted", { count: outputCount }));
-    } else if (lastExportTask.status === "failed") {
-      notifiedTaskId.current = lastExportTask.id;
+    } else if (status === "failed") {
       toast.error(lastExportTask.error || t("clips.exportError"));
     }
   }, [lastExportTask, outputCount, t]);
@@ -93,49 +86,23 @@ export function useClipExport({
     }
 
     try {
-      let subtitleRef: ReturnType<typeof resolveSubtitleReferenceForSavedPath> | null = null;
-      if (submission.subtitleEnabled) {
-        let savedPath: string | false = false;
-        try {
-          savedPath = await saveSubtitleFile(document.regions);
-        } catch (error) {
-          console.error("[EditorClips] Failed to save subtitles before clip export", error);
-        }
-        if (!savedPath) {
-          toast.error(t("clips.exportSubtitleError"));
-          return false;
-        }
-        subtitleRef = resolveSubtitleReferenceForSavedPath({
-          video: submittedVideo,
-          subtitle: document.subtitle,
-          savedPath,
-        });
-      }
-
       const params = {
         video_ref: submittedVideo,
         render_mode: resolveClipRenderMode(submission),
-        srt_ref: subtitleRef,
+        ...editorSubtitleInput(submission.subtitleEnabled, document.subtitle, document.regions),
         watermark_ref: submission.watermarkRef,
         options: submission.options,
         output_dir: submission.outputDir,
         segments,
       };
       const outcome = await executionService.exportClips(params);
-      getExecutionSubmission(outcome);
-      const task = createTaskFromExecutionOutcome({
-        outcome,
-        type: "pipeline",
-        name: submittedVideo.name ? `Export clips ${submittedVideo.name}` : "Export clips",
-        request_params: {
-          pipeline_id: "clip_export_tool",
-          steps: [{ step_name: "clip_export", params }],
-        },
+      const receipt = enqueueExecutionTask({
+        addTask, outcome,
+        descriptor: { type: "pipeline", name: submittedVideo.name || t("common:taskNames.exportClips") },
       });
-      addTask(task);
       if (currentVideoRef.current === submittedVideo) {
-        dispatch({ type: "track-export", taskId: task.id });
-        notifiedTaskId.current = null;
+        dispatch({ type: "track-export", taskId: receipt.task_id });
+        pendingNotification.current = receipt.task_id;
         toast.success(t("clips.exportQueued", { count: segments.length }));
       }
       return true;
@@ -144,7 +111,7 @@ export function useClipExport({
       toast.error(t("clips.exportError"));
       return false;
     }
-  }, [addTask, dispatch, document.regions, document.subtitle, document.video, saveSubtitleFile, t]);
+  }, [addTask, dispatch, document.regions, document.subtitle, document.video, t]);
 
   const quickExport = useCallback(async () => {
     const video = document.video;
@@ -186,6 +153,8 @@ export function useClipExport({
         subtitleEnabled: effectivePreferences.subtitleEnabled,
         watermarkEnabled: preferences.watermarkEnabled,
       });
+    } catch {
+      toast.error(t("synthesis:feedback.watermarkProcessingFailed"));
     } finally {
       dispatch({ type: "set-quick-exporting", value: false });
     }

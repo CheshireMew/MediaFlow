@@ -22,8 +22,17 @@ REPORT_THRESHOLD = 300
 ARCHITECTURE_FILE_LIMITS = {
     "backend/config.py": 120,
     "backend/core/database.py": 150,
-    "backend/services/task_manager.py": 260,
-    "backend/services/task_state_store.py": 320,
+    "backend/services/task_manager.py": 225,
+    "backend/services/task_state_store.py": 245,
+    "backend/services/task_repository.py": 230,
+    "backend/services/task_mutations.py": 235,
+    "backend/services/task_admission.py": 120,
+    "backend/application/task_orchestrator.py": 255,
+    "backend/application/clip_export_service.py": 240,
+    "backend/services/video/clip_renderer.py": 215,
+    "backend/services/downloader/service.py": 100,
+    "backend/services/downloader/executor.py": 260,
+    "backend/services/asr/service.py": 280,
     "backend/services/runtime_tool_installer.py": 70,
     "backend/services/runtime_tools/yt_dlp_installer.py": 230,
     "backend/services/runtime_tools/whisper_cli_installer.py": 240,
@@ -39,7 +48,15 @@ ARCHITECTURE_FILE_LIMITS = {
     "backend/api/v1/editor.py": 160,
     "frontend/src/hooks/useDownloaderController.ts": 180,
     "frontend/src/components/dialogs/SynthesisDialog.tsx": 220,
-    "frontend/electron/backend/backendProcess.ts": 360,
+    "frontend/electron/backend/backendProcess.ts": 310,
+    "frontend/src/api/client.ts": 90,
+    "frontend/src/hooks/tasks/useTaskStore.ts": 60,
+    "frontend/src/hooks/tasks/taskUpdates.ts": 180,
+    "frontend/src/services/persistence/workspaceState.ts": 265,
+    "frontend/src/services/domain/executionService.ts": 200,
+    "frontend/src/components/dialogs/synthesis/hooks/useSubtitleStyle.ts": 275,
+    "frontend/src/pages/EditorPage.tsx": 260,
+    "frontend/src/hooks/editor/useEditorController.ts": 195,
 }
 
 
@@ -82,9 +99,9 @@ def find_budget_violations(
 
 def scan_files(repository_root: Path) -> list[tuple[str, int]]:
     candidates = [
-        (path.relative_to(repository_root).as_posix(), count_lines(path))
+        (path.relative_to(repository_root).as_posix(), line_count)
         for path in collect_source_files(repository_root)
-        if count_lines(path) >= REPORT_THRESHOLD
+        if (line_count := count_lines(path)) >= REPORT_THRESHOLD
     ]
     return sorted(candidates, key=lambda item: (-item[1], item[0]))
 

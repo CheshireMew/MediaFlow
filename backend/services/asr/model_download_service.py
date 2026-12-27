@@ -119,15 +119,18 @@ class ModelDownloadService:
         missing = [
             filename
             for filename in ("config.json", "model.bin")
-            if not (target_dir / filename).is_file()
+            if not (target_dir / filename).is_file() or (target_dir / filename).stat().st_size <= 0
         ]
         if missing:
             raise RuntimeError(
                 f"Downloaded ASR model is incomplete; missing: {', '.join(missing)}"
             )
 
-    @staticmethod
-    def _read_complete_model_provenance(target_dir: Path) -> dict[str, str] | None:
+        config = json.loads((target_dir / "config.json").read_text(encoding="utf-8-sig"))
+        if not isinstance(config, dict) or not config:
+            raise RuntimeError("Downloaded ASR model has an invalid config.json")
+
+    def _read_complete_model_provenance(self, target_dir: Path, model_name: str) -> dict[str, str] | None:
         try:
             ModelDownloadService._assert_complete_model_files(target_dir)
             payload = json.loads(
@@ -136,7 +139,8 @@ class ModelDownloadService:
         except (OSError, RuntimeError, ValueError, TypeError, json.JSONDecodeError):
             return None
         if (
-            payload.get("source") not in {"modelscope", "huggingface"}
+            not isinstance(payload, dict)
+            or payload.get("source") not in {"modelscope", "huggingface"}
             or not isinstance(payload.get("repository"), str)
             or not payload["repository"]
             or not isinstance(payload.get("revision"), str)
@@ -144,7 +148,17 @@ class ModelDownloadService:
             or payload["revision"] == "unknown"
         ):
             return None
+        try:
+            expected = (self.model_map.get(model_name, model_name) if payload["source"] == "modelscope"
+                        else self._resolve_huggingface_repo_id(model_name))
+        except (ValueError, ImportError):
+            return None
+        if payload["repository"] != expected:
+            return None
         return payload
+
+    def is_reusable(self, model_name: str, directory: Path) -> bool:
+        return self._read_complete_model_provenance(directory, model_name) is not None
 
     def _download_from_modelscope(
         self,
@@ -274,7 +288,7 @@ class ModelDownloadService:
             settings.ASR_MODEL_DIR.mkdir(parents=True, exist_ok=True)
             target_dir = self.get_cached_model_path(model_name)
 
-            provenance = self._read_complete_model_provenance(target_dir)
+            provenance = self._read_complete_model_provenance(target_dir, model_name)
             if provenance is not None:
                 reuse_identity = (
                     f"{provenance['source']}:{provenance['repository']}@{provenance['revision']}"

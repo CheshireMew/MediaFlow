@@ -16,6 +16,7 @@ describe("useTranslatorFileLoader", () => {
     useTranslatorStore.setState({
       sourceSegments: [],
       targetSegments: [],
+      originalTarget: undefined,
       glossary: [],
       sourceFileRef: null,
       targetLang: "SimplifiedChinese",
@@ -30,6 +31,20 @@ describe("useTranslatorFileLoader", () => {
     installElectronMock({
       readFile: vi.fn(),
     });
+  });
+
+  test("keeps a manual draft across file switches and separates source revisions", async () => {
+    const one = { path: "E:/sub/one.srt", name: "one.srt" };
+    const two = { path: "E:/sub/two.srt", name: "two.srt" };
+    const rows = [{ id: "1", start: 0, end: 1, text: "A" }];
+    const { result } = renderHook(() => useTranslatorFileLoader());
+    await act(() => result.current.handleFileUpload(one, rows));
+    act(() => useTranslatorStore.getState().updateTargetSegment(0, "manual"));
+    await act(() => result.current.handleFileUpload(two, rows));
+    await act(() => result.current.handleFileUpload(one, [{ ...rows[0], text: "changed" }]));
+    expect(useTranslatorStore.getState().targetSegments[0].text).toBe("");
+    await act(() => result.current.handleFileUpload(one, rows));
+    expect(useTranslatorStore.getState().targetSegments[0].text).toBe("manual");
   });
 
   test("does not restore stale translated subtitles when reloading the same path with changed content", async () => {

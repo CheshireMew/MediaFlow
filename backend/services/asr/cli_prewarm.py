@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from backend.utils.owned_process import terminate_process
 import tempfile
 import threading
 import time
@@ -11,7 +12,8 @@ from pathlib import Path
 from loguru import logger
 
 from backend.config import settings
-from backend.configuration.cli_path import resolve_cli_path
+from backend.services.runtime_tool_readiness import usable_cli_path
+from backend.services.asr.model_download_service import ModelDownloadService
 from backend.core.adapters.faster_whisper import FasterWhisperConfig
 from backend.core.asr_execution import INFERENCE_LOCK, check_control
 
@@ -32,7 +34,7 @@ class CliPrewarmManager:
 
     @staticmethod
     def available_cli_path() -> Path | None:
-        cli_path = resolve_cli_path(
+        cli_path = usable_cli_path(
             settings.FASTER_WHISPER_CLI_PATH,
             settings.tool_file_candidates("Faster-Whisper-XXL", "faster-whisper-xxl.exe"),
         )
@@ -114,15 +116,10 @@ class CliPrewarmManager:
             self.JOIN_TIMEOUT_SECONDS,
             reason,
         )
-        if process and process.poll() is None:
-            try:
-                process.terminate()
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
-            except Exception as exc:
-                logger.warning("Failed to stop Faster-Whisper CLI prewarm process: {}", exc)
+        try:
+            terminate_process(process)
+        except Exception as exc:
+            logger.warning("Failed to stop Faster-Whisper CLI prewarm process: {}", exc)
         thread.join(timeout=5)
 
     def stop(self) -> None:
@@ -131,13 +128,7 @@ class CliPrewarmManager:
             self._cancelled_profiles.update(key for key, _thread in threads)
             processes = list(self._processes.values())
         for process in processes:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+            terminate_process(process)
         for _key, thread in threads:
             thread.join(timeout=10)
             if thread.is_alive():
@@ -173,7 +164,7 @@ class CliPrewarmManager:
                 return
             self._model_manager.clear_loaded_model()
             cached_model_path = self._model_manager.get_cached_model_path(model_name)
-            if not cached_model_path.exists() or not any(cached_model_path.iterdir()):
+            if not ModelDownloadService().is_reusable(model_name, cached_model_path):
                 logger.info(
                     "Faster-Whisper CLI prewarm skipped: model is not cached locally: {}",
                     cached_model_path,
@@ -235,13 +226,7 @@ class CliPrewarmManager:
             logger.warning("Faster-Whisper CLI prewarm failed: {}", exc)
         finally:
             try:
-                if process is not None and process.poll() is None:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=5)
+                terminate_process(process)
             finally:
                 if acquired:
                     INFERENCE_LOCK.release()

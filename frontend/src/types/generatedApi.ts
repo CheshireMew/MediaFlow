@@ -51,12 +51,15 @@ export interface ClipCandidate {
 }
 export interface ClipExportOutput {
   count: number;
+  source_version?: string | null;
+  timeline?: ClipTimeline[];
 }
 export interface ClipExportRequest {
   video_ref: MediaReference;
   segments: ClipExportSegment[];
   render_mode?: "burned" | "source";
   srt_ref?: MediaReference | null;
+  subtitle_snapshot?: string | null;
   watermark_ref?: MediaReference | null;
   options?: SynthesisOptions | null;
   output_dir?: string | null;
@@ -70,6 +73,12 @@ export interface ClipExportSegment {
 export interface ClipExportStepRequest {
   step_name: "clip_export";
   params: ClipExportRequest;
+}
+export interface ClipTimeline {
+  segment_id: string;
+  artifact_id: string;
+  source_start: number;
+  source_end: number;
 }
 export interface CookieClearResponse {
   success: boolean;
@@ -236,6 +245,7 @@ export interface MediaReference {
   path: string;
   name: string;
   size?: number | null;
+  file_version?: string | null;
   type?: string | null;
   media_id?: string | null;
   media_kind?: string | null;
@@ -335,6 +345,8 @@ export interface SynthesizeParams {
   watermark_ref?: MediaReference | null;
   output_ref?: MediaReference | null;
   options?: SynthesisOptions;
+  subtitle_snapshot?: string | null;
+  overwrite_version?: string | null;
   video_ref?: MediaReference | null;
 }
 export interface SynthesizeStepRequest {
@@ -346,6 +358,12 @@ export interface TaskArtifact {
   role: "input" | "output" | "context";
   ref: MediaReference;
   producer_step?: string | null;
+}
+export interface TaskBulkDeleteResponse {
+  message_code: string;
+  message_params: Record<string, string | number | boolean | null>;
+  count: number;
+  deleted_revisions: Record<string, number>;
 }
 export interface TaskCountActionResponse {
   message_code: string;
@@ -571,7 +589,7 @@ export interface ApiOperations {
   "patch_ui_state_api_v1_settings_ui_state_patch": ApiOperation<UiStatePatch, UserSettings>;
   "update_yt_dlp_api_v1_settings_update_yt_dlp_post": ApiOperation<void, ToolUpdateResponse>;
   "list_tasks_api_v1_tasks__get": ApiOperation<void, TaskSummaryView[]>;
-  "delete_all_tasks_api_v1_tasks__delete": ApiOperation<void, TaskCountActionResponse>;
+  "delete_all_tasks_api_v1_tasks__delete": ApiOperation<void, TaskBulkDeleteResponse>;
   "cancel_all_tasks_api_v1_tasks_cancel_all_post": ApiOperation<void, TaskCountActionResponse>;
   "pause_all_tasks_api_v1_tasks_pause_all_post": ApiOperation<void, TaskCountActionResponse>;
   "get_queue_summary_api_v1_tasks_queue_summary_get": ApiOperation<void, TaskQueueSummary>;

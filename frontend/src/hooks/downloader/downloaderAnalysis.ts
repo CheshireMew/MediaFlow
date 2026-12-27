@@ -10,12 +10,6 @@ export function downloadExtraInfoFromAnalysis(analysis: AnalyzeResult): Download
   return extraInfo;
 }
 
-export function looksLikeXiaoyuzhouEpisode(url: string): boolean {
-  return /^https?:\/\/(?:www\.)?xiaoyuzhoufm\.com\/episode\/[0-9a-f]{24}\/?(?:[?#].*)?$/i.test(
-    url.trim(),
-  );
-}
-
 function toQueueItem(item: NonNullable<AnalyzeResult["items"]>[number]): DownloadQueueItem {
   return { url: item.url, title: item.title, index: item.index };
 }

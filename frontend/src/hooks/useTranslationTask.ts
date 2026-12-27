@@ -1,3 +1,4 @@
+import { hasSubtitleText } from "../utils/subtitleParser";
 import { useRef, useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -12,7 +13,7 @@ import { useExecutionModeState } from "./execution/useExecutionModeState";
 
 export const useTranslationTask = () => {
   const tasks = useTasks();
-  const { tasksSettled } = useTaskStatus();
+  const { tasksSettled, remoteTasksReady } = useTaskStatus();
   const { executionMode, setExecutionMode } = useExecutionModeState("translator");
   const translatorStore = useTranslatorStore(useShallow((state) => ({
     sourceSegments: state.sourceSegments,
@@ -37,13 +38,14 @@ export const useTranslationTask = () => {
     setTargetLang: state.setTargetLang,
     setMode: state.setMode,
   })));
-  const task = useTaskById(translatorStore.taskId);
+  const lastTask = useTaskById(translatorStore.taskId);
+  const task = tasksSettled || remoteTasksReady ? lastTask : null;
   const taskStatus = translatorStore.localError
     ? "failed"
     : translatorStore.submissionPhase === "submitting"
       ? "starting"
       : task?.status
-        ?? (translatorStore.targetSegments.length > 0 && translatorStore.resultMode
+        ?? (hasSubtitleText(translatorStore.targetSegments) && translatorStore.resultMode
           ? "completed"
           : "");
   const progress = task?.progress ?? (taskStatus === "completed" ? 100 : 0);

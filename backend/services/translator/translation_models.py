@@ -6,6 +6,10 @@ from pydantic import BaseModel, Field, field_validator
 from backend.models.subtitle_contracts import SubtitleSegment
 
 
+class ProviderUnavailable(RuntimeError):
+    """A service failure cannot be repaired by changing the input format."""
+
+
 class TranslatorSegment(BaseModel):
     id: str = Field(..., description="Original subtitle ID - must match input exactly")
     source_text: str = Field(..., description="Original source subtitle text - must match input exactly")

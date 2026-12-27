@@ -1,10 +1,9 @@
 from backend.application.clip_export_service import export_clips
 from backend.application.pipeline_steps.base import PipelineStep
 from backend.core.context import PipelineContext
-from backend.core.task_runtime import TaskRuntimeContext
 from backend.models.editor_contracts import ClipExportRequest
-from backend.models.media_contracts import TaskArtifact
-from backend.models.task_result_contracts import ClipExportOutput
+from backend.models.media_contracts import TaskArtifact, clip_reference
+from backend.models.task_result_contracts import ClipExportOutput, ClipTimeline
 
 
 class ClipExportStep(PipelineStep):
@@ -12,7 +11,7 @@ class ClipExportStep(PipelineStep):
 
     def __init__(self, *, video_synthesis, task_manager):
         self._video_synthesis = video_synthesis
-        self._task_manager = task_manager
+        super().__init__(task_manager=task_manager)
 
     @property
     def name(self) -> str:
@@ -24,15 +23,11 @@ class ClipExportStep(PipelineStep):
         params: dict,
         task_id: str | None = None,
     ) -> None:
-        ctx.begin_step(self.name)
+        runtime = self.step_runtime(ctx, task_id)
         request = ClipExportRequest.model_validate(params)
-        runtime = TaskRuntimeContext(
-            task_id,
-            task_manager=self._task_manager,
-            progress_transform=ctx.project_step_progress,
-        )
         exported = await runtime.run_blocking(
             lambda: export_clips(
+                task_id=task_id,
                 video_synthesis=self._video_synthesis,
                 video_ref=request.video_ref,
                 segments=request.segments,
@@ -44,8 +39,17 @@ class ClipExportStep(PipelineStep):
                 progress_callback=runtime.build_progress_callback(),
             )
         )
-        for media_ref in exported:
+        timeline = []
+        for segment, media_ref in zip(request.segments, exported, strict=True):
+            media_ref = clip_reference(media_ref, request.video_ref.path)
+            timeline.append(ClipTimeline(
+                segment_id=segment.id, artifact_id=media_ref.media_id,
+                source_start=segment.start, source_end=segment.end,
+            ))
             ctx.add_artifact(
                 TaskArtifact(kind="video", role="output", ref=media_ref)
             )
-        ctx.publish_clip_export(ClipExportOutput(count=len(exported)))
+        ctx.publish_clip_export(ClipExportOutput(
+            count=len(exported),
+            source_version=request.video_ref.file_version, timeline=timeline,
+        ))

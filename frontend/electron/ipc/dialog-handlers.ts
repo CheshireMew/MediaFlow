@@ -19,6 +19,7 @@ import {
   resolveDesktopRuntimeDataRoot,
   resolveDesktopWorkspaceDir,
 } from "../desktopRuntime";
+import { resolveElectronLocale } from "../localization";
 import { desktopFileAccess } from "./file-access";
 import { FileVersionConflictError, readTextFileSnapshot, writeTextFileAtomic } from "../persistence/atomicTextFile";
 import { createHash } from "crypto";
@@ -129,7 +130,7 @@ export function registerDialogHandlers() {
       const options: OpenDialogOptions = {
         properties: ["openFile"],
         defaultPath: request.defaultPath || await getDefaultStartPath(),
-        filters: buildOpenFileDialogFilters(request.profile),
+        filters: buildOpenFileDialogFilters(request.profile, resolveElectronLocale(app.getLocale())),
       };
       const { canceled, filePaths } = await dialog.showOpenDialog(options);
       if (canceled || filePaths.length === 0) {
@@ -142,11 +143,12 @@ export function registerDialogHandlers() {
       await rememberFile(filePath);
 
       try {
-        const stats = await fs.promises.stat(filePath);
+        const stats = await fs.promises.stat(filePath, { bigint: true });
         return {
           path: filePath,
           name: path.basename(filePath),
-          size: stats.size,
+          size: Number(stats.size),
+          file_version: `${stats.size}:${stats.mtimeNs}`,
         };
       } catch (error) {
         console.error("Failed to stat file:", error);
@@ -252,23 +254,35 @@ export function registerDialogHandlers() {
       }
     });
 
+  ipcMain.handle(DESKTOP_FILE_SYSTEM_CHANNELS.inspectMedia, async (_event, filePath: string, confirmReplace = false) => {
+    desktopFileAccess.assertRendererReadAccess(filePath, "Inspect media");
+    try {
+      const stat = await fs.promises.stat(filePath, { bigint: true });
+      if (!stat.isFile()) throw new Error("Expected a regular media file.");
+      const version = { size: Number(stat.size), file_version: `${stat.size}:${stat.mtimeNs}` };
+      if (!confirmReplace) return version;
+      const [message, cancel, replace] = {
+        zh: ["要替换已有视频吗？", "取消", "替换"],
+        en: ["Replace the existing video?", "Cancel", "Replace"],
+        ja: ["既存の動画を上書きしますか？", "キャンセル", "上書き"],
+      }[resolveElectronLocale(app.getLocale())];
+      const { response } = await dialog.showMessageBox({
+        type: "warning", message, detail: filePath, buttons: [cancel, replace], defaultId: 0, cancelId: 0,
+      });
+      return { ...version, declined: response !== 1 };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  });
+
   ipcMain.handle(
     DESKTOP_FILE_SYSTEM_CHANNELS.getFileSize,
     async (_event: IpcMainInvokeEvent, filePath: string) => {
-      try {
-        desktopFileAccess.assertRendererReadAccess(filePath, "Get file size");
-        try {
-          return (await fs.promises.stat(filePath)).size;
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-            return 0;
-          }
-          throw error;
-        }
-      } catch (error) {
-        console.error("[IPC] getFileSize error:", error);
-        return 0;
-      }
+      desktopFileAccess.assertRendererReadAccess(filePath, "Get file size");
+      const stat = await fs.promises.stat(filePath);
+      if (!stat.isFile()) throw new Error("Expected a regular media file.");
+      return stat.size;
     },
   );
 }

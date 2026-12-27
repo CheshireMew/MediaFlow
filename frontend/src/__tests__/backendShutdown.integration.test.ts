@@ -4,17 +4,30 @@ import path from "node:path";
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { stopOwnedBackend } from "../../electron/backend/processShutdown";
+import { parseOptionalPort, resolvePort } from "../../electron/backend/ports";
 
-async function freePort(): Promise<number> {
-  const server = net.createServer();
-  return await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address() as net.AddressInfo;
-      server.close(() => resolve(address.port));
+const host = "127.0.0.1";
+
+describe("backend port selection", () => {
+  it("respects an explicit port and falls back only for a busy default", async () => {
+    expect(parseOptionalPort("  ", "PORT")).toBeNull();
+    expect(parseOptionalPort(" 8800 ", "PORT")).toBe(8800);
+    expect(() => parseOptionalPort("65536", "PORT")).toThrow("Invalid PORT");
+    const server = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, host, resolve);
     });
+    try {
+      const port = (server.address() as net.AddressInfo).port;
+      const options = { host, defaultPort: port, strictName: "Configured backend port" };
+      await expect(resolvePort({ ...options, requestedPort: port })).rejects.toThrow("already in use");
+      await expect(resolvePort({ ...options, requestedPort: null })).resolves.not.toBe(port);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
-}
+});
 
 describe("Windows backend shutdown", () => {
   it("reports a failed backend shutdown instead of acknowledging success", async () => {
@@ -58,7 +71,7 @@ describe("Windows backend shutdown", () => {
     const parent = path.join(root, ".temp", "backend-shutdown");
     await fs.mkdir(parent, { recursive: true });
     const runtime = await fs.mkdtemp(path.join(parent, "backend-"));
-    const port = await freePort();
+    const port = await resolvePort({ host, requestedPort: null, defaultPort: null, strictName: "Backend port" });
     // CI supplies the verified backend artifact; local development uses run.py.
     const python = path.join(root, ".venv", "Scripts", "python.exe");
     const hasPython = await fs.access(python).then(() => true, () => false);

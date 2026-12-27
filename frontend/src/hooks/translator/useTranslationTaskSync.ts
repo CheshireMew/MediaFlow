@@ -1,3 +1,6 @@
+import { isTaskActive } from "../../services/tasks/taskRuntimeState";
+import { useTranslatorStore } from "../../stores/translatorStore";
+import { hasSubtitleText } from "../../utils/subtitleParser";
 import { useCallback, useEffect } from "react";
 import { useTaskDetailDemand } from '../../context/taskDetailsContext';
 
@@ -7,11 +10,14 @@ import type { SubtitleSegment } from "../../types/task";
 import type {
   TranslatorExecutionMode,
   TranslatorMode,
+  TranslatorResultMode,
   TranslatorTaskResult,
 } from "../../stores/translatorStore";
 import type { NullableExecutionMode } from "../../services/domain";
 import {
   findCompletedTranslationTask,
+  matchesTranslationDocument,
+  matchesTranslationSource,
   findActiveTranslationTask,
   getTranslationTaskMediaRefs,
   getTranslationTaskMode,
@@ -32,6 +38,7 @@ type UseTranslationTaskSyncParams = {
   mode: TranslatorMode;
   taskId: string | null;
   currentTargetSegments: SubtitleSegment[];
+  resultMode: TranslatorResultMode;
   applyTaskResult: (result: TranslatorTaskResult) => void;
   setTaskId: (id: string | null) => void;
   setLocalError: (error: string | null) => void;
@@ -51,6 +58,7 @@ export function useTranslationTaskSync({
   mode,
   taskId,
   currentTargetSegments,
+  resultMode,
   applyTaskResult,
   setTaskId,
   setLocalError,
@@ -61,19 +69,27 @@ export function useTranslationTaskSync({
   activeTaskModeRef,
   previousTranslateModeRef,
 }: UseTranslationTaskSyncParams) {
+  // A deliberately cleared document already has an edit identity. A fresh placeholder does not.
+  const hasTarget = hasSubtitleText(currentTargetSegments) || (resultMode !== null && currentTargetSegments.length > 0);
   const matchingResult = findCompletedTranslationTask(tasks, sourceFileRef, sourceSegments);
   const matchingActive = findActiveTranslationTask(tasks, sourceFileRef, sourceSegments);
-  const detailCandidate = !taskId ? tasks.find(task => {
-    if (task.primary_operation !== 'translate' || hasCurrentTaskDetails(task)) return false;
-    if (getTranslationTaskMediaRefs(task).sourceSubtitleRef?.path !== sourceFileRef?.path) return false;
-    if (task.status === 'pending' || task.status === 'running' || task.status === 'paused') return !matchingActive;
-    return task.status === 'completed' && !currentTargetSegments.length && !matchingResult;
+  // The newest candidate owns the lookup even if its contents turn out to
+  // differ. Evicting older detail must not start a loop of history requests.
+  const detailCandidate = !taskId && !useTranslatorStore.getState().originalTarget ? tasks.find(task => {
+    if (!matchesTranslationDocument(task, sourceFileRef)) return false;
+    if (isTaskActive(task)) return !matchingActive;
+    return task.status === 'completed' && !hasTarget && !matchingResult;
   }) : undefined;
   useTaskDetailDemand([taskId, detailCandidate?.id]);
   const applyCompletedTask = useCallback((task: Task) => {
     if (!hasCurrentTaskDetails(task)) return;
+    if (sourceSegments?.length && task.request_params && !matchesTranslationSource(task, sourceSegments)) {
+      setTaskId(null);
+      setActiveMode(null);
+      return;
+    }
     const output = getTranslationTaskOutput(task);
-    if (!output || output.segments.length === 0) {
+    if (!output || !hasSubtitleText(output.segments)) {
       setTaskId(task.id);
       setLocalError(MISSING_TRANSLATION_RESULT_ERROR);
       setExecutionMode("task_submission");
@@ -90,13 +106,13 @@ export function useTranslationTaskSync({
       language: getTranslationTaskTargetLanguage(task),
     });
     setExecutionMode("task_submission");
-  }, [activeTaskModeRef, applyTaskResult, setActiveMode, setExecutionMode, setLocalError, setTaskId]);
+  }, [activeTaskModeRef, applyTaskResult, setActiveMode, setExecutionMode, setLocalError, setTaskId, sourceSegments]);
 
   useEffect(() => {
     if (taskId) return;
 
-    const runningTask = findActiveTranslationTask(tasks, sourceFileRef, sourceSegments);
-    if (!runningTask) return;
+    const runningTask = matchingActive;
+    if (!runningTask || useTranslatorStore.getState().originalTarget) return;
 
     const taskMode = getTranslationTaskMode(runningTask);
     const taskMediaRefs = getTranslationTaskMediaRefs(runningTask);
@@ -123,23 +139,21 @@ export function useTranslationTaskSync({
     setSourceFileRef,
     setTaskId,
     setTargetSubtitleRef,
-    sourceFileRef,
-    sourceSegments,
+    matchingActive,
     taskId,
-    tasks,
   ]);
 
   useEffect(() => {
-    if (taskId || currentTargetSegments.length > 0 || !tasksSettled) {
+    if (taskId || hasTarget || !tasksSettled || useTranslatorStore.getState().originalTarget) {
       return;
     }
 
-    const completedTask = findCompletedTranslationTask(tasks, sourceFileRef, sourceSegments);
+    const completedTask = matchingResult;
     if (!completedTask) {
       return;
     }
     applyCompletedTask(completedTask);
-  }, [applyCompletedTask, currentTargetSegments.length, sourceFileRef, sourceSegments, taskId, tasks, tasksSettled]);
+  }, [applyCompletedTask, hasTarget, matchingResult, taskId, tasksSettled]);
 
   useEffect(() => {
     if (!taskId) return;
@@ -184,8 +198,10 @@ export function useTranslationTaskSync({
   }, [activeTaskModeRef, applyCompletedTask, tasksSettled, setActiveMode, setLocalError,
     setExecutionMode, setTaskId, taskId, tasks]);
 
-  // Do not expose an editable result while an active task is still being
-  // identified from the reconnect snapshot or its requested details.
-  return Boolean(sourceSegments?.length && (!tasksSettled || matchingActive ||
-    detailCandidate && ['pending', 'running', 'paused'].includes(detailCandidate.status)));
+  // Only a matching live task locks editing. An unreachable backend cannot
+  // take ownership of a local draft. Manual edits detach stale bindings.
+  return Boolean(tasksSettled && sourceSegments?.length && (matchingActive ||
+    detailCandidate && detailCandidate.request_params === undefined &&
+      ['pending', 'running', 'paused'].includes(detailCandidate.status)));
+
 }

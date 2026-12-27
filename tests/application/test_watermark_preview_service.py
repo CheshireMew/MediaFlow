@@ -42,7 +42,38 @@ def test_watermark_preview_uses_short_temp_input_path(monkeypatch, tmp_path):
 
     assert preview["width"] == 1
     assert preview["height"] == 1
-    assert Path(preview["png_path"]) == user_data_dir / "watermarks" / "latest.png"
+    assert Path(preview["png_path"]).parent == user_data_dir / "watermarks"
+    assert watermark_preview_service.get_latest_watermark_preview() == preview
     assert len(captured_input_paths) == 1
     assert long_name not in str(captured_input_paths[0])
     assert not captured_input_paths[0].parent.exists()
+
+    another = watermark_preview_service.save_watermark_preview("second.png", BytesIO(b"image"))
+    assert Path(preview["png_path"]).is_file()
+    assert another["png_path"] != preview["png_path"]
+    assert watermark_preview_service.get_latest_watermark_preview() == another
+    import pytest
+    Path(another["png_path"]).write_bytes(b"corrupt")
+    with pytest.raises(OSError):
+        watermark_preview_service.get_latest_watermark_preview()
+
+
+def test_maintenance_requires_owned_unmodified_input(tmp_path):
+    from scripts.cleanup_temp import candidates
+    from backend.services.preview_temp import mark_input, remove_input
+    other = tmp_path / "e1d5751a-9ce2-4b0b-bbfb-21ce23df2cf7_photo.psd"
+    other.write_bytes(b"keep")
+    folder = tmp_path / "watermark-preview-case"
+    folder.mkdir()
+    source = folder / "input.png"
+    source.write_bytes(b"image")
+    assert list(candidates(tmp_path)) == []
+    mark_input(source)
+    assert list(candidates(tmp_path)) == [source]
+    source.write_bytes(b"replaced")
+    assert list(candidates(tmp_path)) == []
+    mark_input(source)
+    extra = folder / "unrelated.txt"
+    extra.write_bytes(b"keep")
+    remove_input(source)
+    assert other.is_file() and extra.is_file() and not source.exists()

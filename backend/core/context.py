@@ -35,6 +35,10 @@ class PipelineContext:
         original = self.execution_spec.get("original_refs", {}).get(ref.path)
         return MediaReference.model_validate(original) if original else ref
 
+    @property
+    def active_step_name(self) -> str | None:
+        return self._active_step_name
+
     def begin_step(self, step_name: str) -> None:
         if not step_name:
             raise ValueError("Pipeline step name is required")
@@ -106,7 +110,14 @@ class PipelineContext:
             TaskArtifact.model_validate(item)
             for item in checkpoint.get("artifacts") or []
         ]
-        ctx.outputs = PipelineOutputs.model_validate(checkpoint.get("outputs") or {})
+        outputs = checkpoint.get("outputs") or {}
+        clips = outputs.get("clip_export")
+        if clips and "source_path" in clips:
+            # Old checkpoints recorded paths in both the timeline and the artifacts.
+            from backend.models.media_contracts import upgrade_clip_timeline
+
+            outputs = upgrade_clip_timeline(outputs, ctx.artifacts)
+        ctx.outputs = PipelineOutputs.model_validate(outputs)
         for key in ("audio_ref", "video_ref", "subtitle_ref"):
             raw_ref = checkpoint.get(key)
             if raw_ref is not None:

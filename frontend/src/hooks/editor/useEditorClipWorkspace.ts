@@ -1,8 +1,8 @@
 import { handleExecutionSetupError } from "../../services/ui/executionSetupError";
-import { useCallback, useEffect, useMemo, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { EditorWorkspaceMode } from "../../components/editor/EditorHeader";
+import type { EditorWorkspaceMode } from "../../stores/editorClipState";
 import { editorService } from "../../services/domain";
 import type { EditorDocument } from "../../stores/editorDocument";
 import type { ClipCandidate } from "../../types/task";
@@ -15,7 +15,7 @@ import {
 } from "./editorClipWorkspace";
 import type { EditorContextMenuState } from "./editorClipTypes";
 import { useClipContextMenu } from "./useClipContextMenu";
-import { useClipExport, type SaveSubtitleFile } from "./useClipExport";
+import { useClipExport } from "./useClipExport";
 import { useClipPlayback } from "./useClipPlayback";
 import { useOperationScope } from "../useOperationScope";
 import { EMPTY_CLIP_WORKSPACE, getClipWorkspaceKey, useEditorClipStore } from "../../stores/editorClipStore";
@@ -25,7 +25,6 @@ interface UseEditorClipWorkspaceParams {
   mediaUrl: string | null;
   waveformReady: boolean;
   videoElementRef: RefObject<HTMLVideoElement | null>;
-  saveSubtitleFile: SaveSubtitleFile;
   setContextMenu: (menu: EditorContextMenuState | null) => void;
 }
 
@@ -34,19 +33,27 @@ export function useEditorClipWorkspace({
   mediaUrl,
   waveformReady,
   videoElementRef,
-  saveSubtitleFile,
   setContextMenu,
 }: UseEditorClipWorkspaceParams) {
   const { t } = useTranslation("editor");
   const workspaceKey = getClipWorkspaceKey(document.video);
   const state = useEditorClipStore(store => workspaceKey
     ? store.workspaces[workspaceKey] ?? EMPTY_CLIP_WORKSPACE : EMPTY_CLIP_WORKSPACE);
-  const workspaceMode = state.mode;
+  const [emptyMode, setEmptyMode] = useState<EditorWorkspaceMode>("subtitles");
+  const workspaceMode = state === EMPTY_CLIP_WORKSPACE ? emptyMode : state.mode;
+  useEffect(() => {
+    if (document.video) useEditorClipStore.getState().adoptLegacyWorkspace(document.video);
+    // Carry a mode picked before import into a new file, preserving saved file modes.
+    if (workspaceKey && emptyMode === "clips" && !useEditorClipStore.getState().workspaces[workspaceKey]) {
+      useEditorClipStore.getState().setMode(workspaceKey, emptyMode);
+    }
+  }, [document.video, workspaceKey, emptyMode]);
   const dispatch = useCallback((action: EditorClipWorkspaceAction) => {
     if (workspaceKey) useEditorClipStore.getState().dispatch(workspaceKey, action);
   }, [workspaceKey]);
   const setWorkspaceMode = useCallback((mode: EditorWorkspaceMode) => {
     if (workspaceKey) useEditorClipStore.getState().setMode(workspaceKey, mode);
+    else setEmptyMode(mode);
   }, [workspaceKey]);
   const beginDetection = useOperationScope(document, () => dispatch({ type: "set-detecting", value: false }));
   const hasSubtitleContent = useMemo(
@@ -75,7 +82,6 @@ export function useEditorClipWorkspace({
     selectedSegments,
     hasSubtitleContent,
     videoElementRef,
-    saveSubtitleFile,
     lastExportTaskId: state.lastExportTaskId,
     dispatch,
   });
@@ -177,8 +183,8 @@ export function useEditorClipWorkspace({
       return;
     }
     addManualClip(range.start, range.end);
-    toast.success(t("clips.manualCreateSuccess"));
-  }, [addManualClip, t, videoElementRef]);
+    setWorkspaceMode("clips");
+  }, [addManualClip, setWorkspaceMode, t, videoElementRef]);
 
   const handleClipContextMenu = useClipContextMenu({
     candidates: state.candidates,

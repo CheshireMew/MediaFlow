@@ -129,7 +129,7 @@ class TaskQueueRunner:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                self._faults[key] = f"Queue worker recovering: {exc}"
+                self._faults[key] = f"Queue worker recovering: {type(exc).__name__}"
                 logger.exception("Queue worker {} restarting", worker_index)
                 await asyncio.sleep(0.2)
             finally:
@@ -151,7 +151,7 @@ class TaskQueueRunner:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                self._faults[task_id] = f"Task {task_id} failure could not be persisted: {exc}"
+                self._faults[task_id] = f"Task {task_id} failure could not be persisted: {type(exc).__name__}"
                 logger.error(self._faults[task_id])
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 5.0)
@@ -192,7 +192,7 @@ class TaskQueueRunner:
                 if task is not None and task.status == "running":
                     raise RuntimeError("Task execution ended without publishing a final status")
             except TaskControlRequested as e:
-                logger.info(f"[Queue:{worker_index}] Task {task_id} stopped cooperatively: {e}")
+                logger.info(f"[Queue:{worker_index}] Task {task_id} stopped cooperatively: {type(e).__name__}")
                 task = tasks.get_task(task_id)
                 if task is not None and task.status == "running":
                     control = "pause" if isinstance(e, TaskPauseRequested) else "cancel"
@@ -203,7 +203,7 @@ class TaskQueueRunner:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.exception(f"[Queue:{worker_index}] Task {task_id} crashed: {e}")
+                logger.exception(f"[Queue:{worker_index}] Task {task_id} crashed: {type(e).__name__}")
                 if tasks.get_task(task_id):
                     await self._persist_failure(tasks, task_id, e)
             finally:
@@ -212,3 +212,5 @@ class TaskQueueRunner:
                 if self._execution_specs.get(task_id) is execution:
                     self._execution_specs.pop(task_id, None)
                 self._queue.task_done()
+                # Idle workers must not retain the previous runner closure or input document.
+                task = execution = None

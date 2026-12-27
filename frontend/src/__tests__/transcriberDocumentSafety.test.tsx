@@ -24,10 +24,23 @@ function args(result: TranscribeResult, setResult: (result: TranscribeResult | n
     setFile: vi.fn(), setCurrentTranscriptionTaskId: vi.fn(), setExecutionMode: vi.fn(), setIsUploading: vi.fn(), setIsSmartSplitting: vi.fn() };
 }
 
+test("a smart split sends the saved subtitle version to translation", async () => {
+  const saved = { size: 250, file_version: "250:2" };
+  installElectronMock({ inspectMedia: vi.fn(async () => saved), writeFile: vi.fn(async () => true) });
+  vi.spyOn(settingsService, "getSmartSplitTextLimit").mockResolvedValue(8);
+  const setResult = vi.fn();
+  const source = { ...original, subtitle_ref: { ...original.subtitle_ref!, size: 150, file_version: "150:1" } };
+  const { result } = renderHook(() => useTranscriberCommands(args(source, setResult)));
+  await act(() => result.current.smartSplitSegments());
+  expect(setResult).toHaveBeenCalledWith(expect.objectContaining({
+    subtitle_ref: expect.objectContaining({ path: source.subtitle_ref.path, ...saved }),
+  }));
+});
+
 test("a failed subtitle write leaves the previous transcription result intact and reports failure", async () => {
   installElectronMock();
   vi.spyOn(settingsService, "getSmartSplitTextLimit").mockResolvedValue(8);
-  const write = vi.spyOn(fileService, "writeFile").mockResolvedValue(false);
+  const write = vi.spyOn(fileService, "writeFileIfUnchanged").mockResolvedValue({ status: "error", message: "write failed" });
   const setResult = vi.fn();
   const { result } = renderHook(() => useTranscriberCommands(args(original, setResult)));
   await act(async () => { await result.current.smartSplitSegments(); });
@@ -41,7 +54,7 @@ test("a split awaiting settings cannot write or apply its result after the trans
   installElectronMock();
   let resolve!: (value: number) => void;
   vi.spyOn(settingsService, "getSmartSplitTextLimit").mockReturnValue(new Promise((done) => { resolve = done; }));
-  const write = vi.spyOn(fileService, "writeFile").mockResolvedValue(true);
+  const write = vi.spyOn(fileService, "writeFileIfUnchanged").mockResolvedValue({ status: "saved", version: "v2" });
   const setResult = vi.fn();
   const { result, rerender } = renderHook(({ current }) => useTranscriberCommands(args(current, setResult)), { initialProps: { current: original } });
   let pending!: Promise<void>;
@@ -55,15 +68,26 @@ test("a split awaiting settings cannot write or apply its result after the trans
 
 test("a split already writing the old subtitle cannot replace the newly selected transcription", async () => {
   installElectronMock();
-  let resolve!: (value: boolean) => void;
+  let resolve!: (value: { status: "saved"; version: string }) => void;
   vi.spyOn(settingsService, "getSmartSplitTextLimit").mockResolvedValue(8);
-  const write = vi.spyOn(fileService, "writeFile").mockReturnValue(new Promise((done) => { resolve = done; }));
+  const write = vi.spyOn(fileService, "writeFileIfUnchanged").mockReturnValue(new Promise((done) => { resolve = done; }));
   const setResult = vi.fn();
   const { result, rerender } = renderHook(({ current }) => useTranscriberCommands(args(current, setResult)), { initialProps: { current: original } });
   let pending!: Promise<void>;
   await act(async () => { pending = result.current.smartSplitSegments(); await Promise.resolve(); });
   expect(write).toHaveBeenCalled();
   rerender({ current: { ...original, subtitle_ref: { path: "E:/audit/second.srt", name: "second.srt" } } });
-  await act(async () => { resolve(true); await pending; });
+  await act(async () => { resolve({ status: "saved", version: "v2" }); await pending; });
   expect(setResult).not.toHaveBeenCalled();
+});
+
+test("split keeps an externally edited subtitle untouched", async () => {
+  const api = installElectronMock({ readFile: vi.fn(async () => "external edit") });
+  vi.spyOn(settingsService, "getSmartSplitTextLimit").mockResolvedValue(8);
+  const setResult = vi.fn();
+  const { result } = renderHook(() => useTranscriberCommands(args(original, setResult)));
+  await act(() => result.current.smartSplitSegments());
+  expect(api.writeFileIfUnchanged).not.toHaveBeenCalled();
+  expect(setResult).not.toHaveBeenCalled();
+  expect(toasts.warning).toHaveBeenCalled();
 });

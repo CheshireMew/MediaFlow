@@ -10,6 +10,9 @@ from loguru import logger
 
 from backend.models.media_contracts import MediaReference, TaskArtifact
 from backend.services.media_extensions import MEDIA_EXTENSIONS, media_kind_from_extension
+from backend.config import settings
+from backend.services.video.media_prober import MediaProber
+from backend.utils.owned_process import run_process
 from backend.utils.subtitle_parser import SubtitleParser
 
 
@@ -27,6 +30,30 @@ def infer_media_file_type(path: str) -> str:
     if media_kind == "audio":
         return "audio"
     return "video"
+
+
+def resolve_download_streams(path: Path, audio_only: bool) -> tuple[Path, str]:
+    if not audio_only and path.suffix.lower() != ".webm":
+        return path, infer_media_file_type(str(path))
+    info = MediaProber.probe_media(str(path))
+    video = any(stream.kind == "video" for stream in info.streams)
+    if not info.has_audio:
+        if audio_only or not video:
+            raise ValueError("Downloaded file contains no audio stream")
+        return path, "video"
+    if audio_only and (video or (path.suffix.lower() != ".webm" and infer_media_file_type(str(path)) != "audio")):
+        # Some sites offer only combined streams. Extract into the task staging area.
+        audio = path.with_suffix(".m4a")
+        if audio.exists():
+            audio = path.with_name(path.stem + ".audio.m4a")
+        run_process([settings.FFMPEG_PATH, "-nostdin", "-v", "error", "-n", "-i", str(path),
+                     "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k", str(audio)],
+                    capture_output=True, check=True)
+        verified = MediaProber.probe_media(str(audio))
+        if not verified.has_audio or any(s.kind == "video" for s in verified.streams):
+            raise ValueError("Audio extraction did not produce an audio-only file")
+        return audio, "audio"
+    return path, "video" if video else "audio"
 
 
 def infer_media_mime_type(path: str) -> str:
@@ -55,7 +82,8 @@ class DownloadArtifacts:
                 ref=MediaReference(
                     path=str(self.media_path),
                     name=self.media_path.name,
-                    type=infer_media_mime_type(str(self.media_path)),
+                    type=("audio/webm" if self.media_type == "audio" and self.media_path.suffix.lower() == ".webm"
+                          else infer_media_mime_type(str(self.media_path))),
                     media_kind=self.media_type,
                     role="output",
                     origin="task",
@@ -99,8 +127,10 @@ class DownloadArtifactResolver:
         subtitle_requested: bool,
         preferred_stem: Optional[str] = None,
         subtitle_error: Optional[str] = None,
+        audio_only: bool = False,
     ) -> DownloadArtifacts:
         media_path, recovery = self._resolve_primary_media(Path(prepared_path), info)
+        media_path, media_type = resolve_download_streams(media_path, audio_only)
         subtitle_path, warnings = self._resolve_subtitle(media_path, subtitle_requested, subtitle_error)
         media_path, subtitle_path = self._normalize_names(
             media_path,
@@ -109,7 +139,7 @@ class DownloadArtifactResolver:
         )
         return DownloadArtifacts(
             media_path=media_path,
-            media_type=infer_media_file_type(str(media_path)),
+            media_type=media_type,
             subtitle_path=subtitle_path,
             warnings=warnings,
             recovery=recovery,
@@ -129,7 +159,7 @@ class DownloadArtifactResolver:
         )
         return DownloadArtifacts(
             media_path=normalized_media_path,
-            media_type=infer_media_file_type(str(normalized_media_path)),
+            media_type=resolve_download_streams(normalized_media_path, False)[1],
         )
 
     def _resolve_primary_media(

@@ -1,3 +1,5 @@
+import asyncio
+
 from loguru import logger
 
 from backend.core.container import Services
@@ -7,6 +9,7 @@ from backend.core.shutdown import finish_shutdown
 class ApplicationRuntime:
     def __init__(self, container):
         self._container = container
+        self._prewarm = None
 
     def register_services(self) -> int:
         from backend.runtime.service_registry import register_all_services
@@ -34,8 +37,17 @@ class ApplicationRuntime:
         # Readiness means the database and task queue can accept work. Task
         # history hydration may continue in the background after this boundary.
         await self._container.get(Services.TASK_MANAGER).warm_start_async()
-        self._start_asr_cli_prewarm()
+        self._prewarm = asyncio.create_task(self._prewarm_background())
         return registered_count
+
+    async def _prewarm_background(self):
+        try:
+            if self._container.has(Services.OWNED_WORK):
+                await self._container.get(Services.OWNED_WORK).run(self._start_asr_cli_prewarm, lane="tools")
+            else:
+                await asyncio.to_thread(self._start_asr_cli_prewarm)
+        except Exception as exc:
+            logger.warning("Optional transcription prewarm skipped: {}", exc)
 
     def build_api_dependencies(self):
         from backend.application.audio_service import AudioApplicationService
@@ -105,11 +117,14 @@ class ApplicationRuntime:
             )
 
     async def stop(self) -> None:
-        import asyncio
         from functools import partial
 
         from backend.core.database import shutdown_db
 
+        if self._prewarm is not None:
+            self._prewarm.cancel()
+            await asyncio.gather(self._prewarm, return_exceptions=True)
+            self._prewarm = None
         steps = []
         for key, method, threaded in (
             (Services.TASK_MANAGER, "shutdown_async", False),

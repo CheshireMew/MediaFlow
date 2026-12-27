@@ -21,6 +21,8 @@
   "feedback": {
     "desktopRequired": "需要登录验证，但浏览器访问仅在桌面应用中可用",
     "openingBrowser": "正在打开浏览器窗口，请完成登录后关闭窗口以继续...",
+    "loginRequired": "请登录 {{domain}} 后重新解析。",
+    "loginRetry": "登录并重试",
     "cookiesMissing": "未获取到 {{domain}} 的 Cookie，请在浏览器中登录后重试。",
     "cookiesFailed": "Cookie 获取失败：{{detail}}",
     "queueFailed": "无法将 {{url}} 加入队列：{{detail}}",
@@ -31,7 +33,7 @@
     "backendNotReady": "下载后端尚未就绪"
   },
   "input": {
-    "placeholder": "粘贴视频或播客链接（如 YouTube、Bilibili、小宇宙...）",
+    "placeholder": "粘贴视频或播客链接",
     "pasteTooltip": "从剪贴板粘贴",
     "pasteFailed": "无法读取剪贴板，请在输入框中按 Ctrl+V 粘贴链接。"
   },

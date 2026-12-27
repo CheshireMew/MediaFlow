@@ -99,7 +99,6 @@ def _create_task_orchestrator(container):
 
     return TaskOrchestrator(
         task_manager=container.get(Services.TASK_MANAGER),
-        settings_manager=container.get(Services.SETTINGS_MANAGER),
         pipeline_request_preparer=container.get(Services.PIPELINE_REQUEST_PREPARER),
         pipeline_runner=container.get(Services.PIPELINE),
         task_request_deduplicator=container.get(Services.TASK_REQUEST_DEDUPLICATOR),
@@ -146,9 +145,12 @@ def _create_platform_factory(container):
 
 
 def _create_downloader_service(container):
+    from functools import partial
     from backend.services.downloader.service import DownloaderService
+    from backend.services.downloader.worker import run_download
 
     return DownloaderService(
+        run_worker=partial(container.get(Services.OWNED_WORK).run, run_download),
         platform_factory=container.get(Services.PLATFORM_FACTORY),
         cookie_manager=container.get(Services.COOKIE_MANAGER),
     )

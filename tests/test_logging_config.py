@@ -121,9 +121,22 @@ from loguru import logger
 from backend.runtime.logging_config import configure_console_logging, uvicorn_logging_config
 configure_console_logging()
 configure_console_logging()
+from backend.services.download_errors import YtDlpErrorCapture
 logging.config.dictConfig(uvicorn_logging_config())
 details = []
 logger.add(lambda message: details.append(str(message)), level="DEBUG", format="{message}")
+secret = "https://private.example/sensitive-id?token=hidden-key"
+capture = YtDlpErrorCapture()
+capture.warning("user-text " + secret)
+capture.error("user-text " + secret)
+try:
+    raise ValueError(secret + " user-text")
+except ValueError:
+    logger.exception("download task-73 {}", secret)
+    logging.getLogger("uvicorn.error").exception("test-failure")
+logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/%s" %d', "local", "GET", "/missing?text=user-text", "1.1", 404)
+assert "task-73" in "".join(details) and "ValueError" in "".join(details)
+assert not any(token in "".join(details) for token in ("private.example", "hidden-key", "user-text"))
 for _ in range(20):
     logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/%s" %d', "local", "GET", "/tasks/t", "1.1", 200)
     logger.info("routine-info")
@@ -143,6 +156,8 @@ assert sum("repeated-advisory" in item for item in details) == 3
 '''], capture_output=True, text=True, encoding="utf-8", timeout=15)
     assert result.returncode == 0, result.stderr
     output = result.stdout + result.stderr
+    assert "private.example" not in output and "hidden-key" not in output and "user-text" not in output
+    assert "task-73" in output and "ValueError" in output
     assert "200 OK" not in output
     assert "routine-info" not in output
     assert "routine-debug" not in output

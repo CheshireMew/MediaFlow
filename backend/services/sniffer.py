@@ -5,7 +5,6 @@ from typing import Optional
 
 # Configuration Constants
 MIN_VIDEO_URL_LENGTH = 50       # Minimum length for valid video URLs
-URL_LOG_TRUNCATE_LENGTH = 100   # Truncate URLs in logs for readability
 NETWORK_IDLE_TIMEOUT_MS = 10000 # Timeout for network idle state
 POST_URL_FOUND_MAX_WAIT = 10    # Max iterations to wait for title after URL found
 INTERACTION_INTERVAL = 4        # Every N iterations, try to trigger video playback
@@ -29,7 +28,7 @@ class NetworkSniffer:
         result = {}
         try:
             page = await context.new_page()
-            logger.info(f"[Sniffer] Inspecting page info: {url}")
+            logger.info("[Sniffer] Inspecting page info")
             
             # Anti-detection: Random mouse movements
             await page.mouse.move(random.randint(0, 500), random.randint(0, 500))
@@ -40,18 +39,18 @@ class NetworkSniffer:
                 await asyncio.sleep(random.uniform(1.0, 3.0))
                 await page.wait_for_load_state("networkidle", timeout=10000)
             except Exception as e:
-                logger.warning(f"[Sniffer] Navigation warning: {e}")
+                logger.warning(f"[Sniffer] Navigation warning: {type(e).__name__}")
 
             if custom_js:
                 js_result = await page.evaluate(custom_js)
                 if isinstance(js_result, dict):
                     result = js_result
-                    logger.info(f"[Sniffer] Page Info extracted: {result}")
+                    logger.info("[Sniffer] Page Info extracted")
             else:
                 result = {"title": await page.title(), "content": await page.content()}
                 
         except Exception as e:
-            logger.error(f"[Sniffer] get_page_info failed: {e}")
+            logger.error(f"[Sniffer] get_page_info failed: {type(e).__name__}")
             result = {"error": str(e)}
         finally:
             await context.close()
@@ -77,18 +76,18 @@ class NetworkSniffer:
                     if ".html" not in r_url and "blob:" not in r_url:
                         if len(r_url) > MIN_VIDEO_URL_LENGTH:
                             found_url = r_url
-                            logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
+                            logger.info("[Sniffer] Sniffed candidate")
                             await route.abort() # Save bandwidth
                 elif '.m3u8' in r_url:
                     found_url = r_url
-                    logger.info(f"[Sniffer] Sniffed candidate: {r_url[:URL_LOG_TRUNCATE_LENGTH]}...")
+                    logger.info("[Sniffer] Sniffed candidate")
                     await route.abort()
                 else:
                      await route.continue_()
 
             await page.route("**/*", handle_request_wrapper)
         
-            logger.info(f"[Sniffer] Navigating to {url}...")
+            logger.info("[Sniffer] Navigating")
             await page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
             
             # Try to extract title immediately or after a short wait
@@ -98,7 +97,7 @@ class NetworkSniffer:
                 if "- 抖音" in extracted_title:
                     extracted_title = extracted_title.split("- 抖音")[0].strip()
             except Exception as e:
-                logger.debug(f"[Sniffer] Title extraction warning: {e}")
+                logger.debug(f"[Sniffer] Title extraction warning: {type(e).__name__}")
 
             custom_title_found = False
             post_url_found_steps = 0
@@ -126,9 +125,9 @@ class NetworkSniffer:
                             if t and t != "Douyin Video" and "快手" not in t: 
                                 extracted_title = t
                                 custom_title_found = True
-                                logger.success(f"[Sniffer] Custom title locked: {extracted_title}")
+                                logger.success("[Sniffer] Custom title locked")
                     except Exception as e:
-                        logger.debug(f"[Sniffer] Custom JS execution failed: {e}")
+                        logger.debug(f"[Sniffer] Custom JS execution failed: {type(e).__name__}")
 
                 # Try to play to trigger request (Interaction is crucial for Desktop UA)
                 if step % INTERACTION_INTERVAL == 2:
@@ -149,17 +148,17 @@ class NetworkSniffer:
                         # 3. Generic click
                         await page.evaluate("document.body.click()")
                      except Exception as e:
-                         logger.debug(f"[Sniffer] Interaction step warning: {e}")
+                         logger.debug(f"[Sniffer] Interaction step warning: {type(e).__name__}")
             
             # Loop finished
             if found_url:
-                logger.success(f"[Sniffer] Sniffing success. Title: {extracted_title}")
+                logger.success("[Sniffer] Sniffing success. Title")
                 return {"url": found_url, "title": extracted_title}
             else:
                 logger.warning(f"[Sniffer] Sniffing timed out or nothing found.")
         
         except Exception as e:
-            logger.error(f"[Sniffer] Error sniffing: {e}")
+            logger.error(f"[Sniffer] Error sniffing: {type(e).__name__}")
         finally:
             await context.close()
         

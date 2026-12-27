@@ -4,18 +4,20 @@
  * Handles: shell:showInExplorer, window:minimize, window:maximize, window:close
  */
 import { randomUUID } from "crypto";
-import { BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 
+import { getElectronMessages } from "../localization";
 import { desktopFileAccess } from "./file-access";
 
 const rendererReadyCallbacks = new Map<number, () => void>();
 const rendererReadyContents = new Set<number>();
 const closeAllowed = new WeakSet<BrowserWindow>();
+type FlushResult = "saved" | "failed" | "cancelled";
 const pendingCloseRequests = new Map<
   string,
   {
     webContentsId: number;
-    resolve: (ready: boolean) => void;
+    resolve: (ready: FlushResult) => void;
     timer: ReturnType<typeof setTimeout>;
   }
 >();
@@ -36,31 +38,58 @@ export function bindRendererReadyCallback(
     for (const [requestId, request] of pendingCloseRequests) {
       if (request.webContentsId === webContentsId) {
         clearTimeout(request.timer);
-        request.resolve(false);
+        request.resolve("cancelled");
         pendingCloseRequests.delete(requestId);
       }
     }
   });
 }
 
-async function requestRendererWorkspaceFlush(window: BrowserWindow) {
-  const webContentsId = window.webContents.id;
-  if (!rendererReadyContents.has(webContentsId)) {
-    return true;
+async function prepareAndClose(window: BrowserWindow, webContentsId: number) {
+  if (rendererReadyContents.has(webContentsId)) {
+    const result = await new Promise<FlushResult>((resolve) => {
+      const requestId = randomUUID();
+      const timer = setTimeout(() => {
+        pendingCloseRequests.delete(requestId);
+        console.error("[Desktop] Timed out while waiting for workspace persistence before close.");
+        resolve("cancelled");
+      }, CLOSE_PREPARATION_TIMEOUT_MS);
+      pendingCloseRequests.set(requestId, { webContentsId, resolve, timer });
+      try {
+        window.webContents.send("window:prepare-close", requestId);
+      } catch {
+        clearTimeout(timer);
+        pendingCloseRequests.delete(requestId);
+        resolve("cancelled");
+      }
+    });
+    if (result === "cancelled" || window.isDestroyed()) return false;
+    if (result === "failed") {
+      const messages = getElectronMessages(app.getLocale());
+      const { response } = await dialog.showMessageBox(window, {
+        type: "warning",
+        message: messages.discardUnsaved,
+        buttons: [messages.keepEditing, messages.discardAndQuit],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (response !== 1 || window.isDestroyed()) return false;
+    }
   }
+  closeAllowed.add(window);
+  window.close();
+  return true;
+}
 
+export async function requestGracefulWindowClose(window: BrowserWindow) {
+  if (window.isDestroyed()) return true;
+  const webContentsId = window.webContents.id;
   const existing = closePromiseByWebContents.get(webContentsId);
-  if (existing) return await existing;
-
-  const request = new Promise<boolean>((resolve) => {
-    const requestId = randomUUID();
-    const timer = setTimeout(() => {
-      pendingCloseRequests.delete(requestId);
-      console.error("[Desktop] Timed out while waiting for workspace persistence before close.");
-      resolve(false);
-    }, CLOSE_PREPARATION_TIMEOUT_MS);
-    pendingCloseRequests.set(requestId, { webContentsId, resolve, timer });
-    window.webContents.send("window:prepare-close", requestId);
+  if (existing) return existing;
+  const request = prepareAndClose(window, webContentsId).catch(() => {
+    console.error("[Desktop] Could not complete the close request.");
+    return false;
   });
   closePromiseByWebContents.set(webContentsId, request);
   try {
@@ -70,15 +99,6 @@ async function requestRendererWorkspaceFlush(window: BrowserWindow) {
       closePromiseByWebContents.delete(webContentsId);
     }
   }
-}
-
-export async function requestGracefulWindowClose(window: BrowserWindow) {
-  if (window.isDestroyed()) return true;
-  const ready = await requestRendererWorkspaceFlush(window);
-  if (!ready || window.isDestroyed()) return ready;
-  closeAllowed.add(window);
-  window.close();
-  return true;
 }
 
 export function bindGracefulWindowClose(window: BrowserWindow) {
@@ -128,19 +148,12 @@ export function registerWindowHandlers() {
 
   ipcMain.on(
     "window:close-ready",
-    (event, requestId: string, ready: boolean, error?: string | null) => {
+    (event, requestId: string, ready: boolean) => {
       const request = pendingCloseRequests.get(requestId);
       if (!request || request.webContentsId !== event.sender.id) return;
       clearTimeout(request.timer);
       pendingCloseRequests.delete(requestId);
-      if (!ready) {
-        console.error(
-          `[Desktop] Renderer rejected close because workspace persistence did not finish${
-            error ? `: ${error}` : "."
-          }`,
-        );
-      }
-      request.resolve(Boolean(ready));
+      request.resolve(ready === true ? "saved" : ready === false ? "failed" : "cancelled");
     },
   );
 

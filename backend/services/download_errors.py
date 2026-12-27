@@ -42,14 +42,14 @@ class YtDlpErrorCapture:
         self._warnings: list[str] = []
 
     def debug(self, message: str) -> None:
-        logger.debug("yt-dlp: {}", _concise_ytdlp_message(str(message)))
+        return  # Provider debug output may contain request headers or session data.
 
     def warning(self, message: str) -> None:
         message = _concise_ytdlp_message(str(message))
         if message in self._warnings:
             return
         self._warnings.append(message)
-        logger.bind(console_once=True).warning("yt-dlp: {}", message)
+        logger.bind(console_once=True).warning("yt-dlp warning [{}]", classify_download_error(message).code)
 
     def error(self, message: str) -> None:
         # yt-dlp sends deprecations to warning() and then to stderr/error().
@@ -59,7 +59,7 @@ class YtDlpErrorCapture:
             return
         message = _concise_ytdlp_message(str(message))
         self._errors.append(message)
-        logger.error("yt-dlp: {}", message)
+        logger.error("yt-dlp error [{}]", classify_download_error(message).code)
 
     def clear(self) -> None:
         self._warnings.clear()
@@ -182,6 +182,15 @@ def classify_download_error(
             original=original,
         )
 
+    if _contains_any(normalized, ("http error 403", "forbidden")):
+        return ClassifiedDownloadError(
+            code="access_denied",
+            title="平台拒绝下载请求",
+            cause="服务器返回 403，可能与播放凭证、下载地址或网络出口有关。",
+            action="更新下载组件并检查代理后重试；403 本身不能证明需要登录。",
+            original=original,
+        )
+
     if "bad guest token" in normalized and _is_twitter_domain(domain):
         return ClassifiedDownloadError(
             code="twitter_guest_token",
@@ -211,15 +220,6 @@ def classify_download_error(
             cause="目标内容需要登录、Cookie 或额外权限才能读取。",
             action=f"请先在浏览器登录 {domain or '对应网站'}，再重新解析或下载。",
             cookie_domain=domain,
-            original=original,
-        )
-
-    if _contains_any(normalized, ("http error 403", "forbidden")):
-        return ClassifiedDownloadError(
-            code="access_denied",
-            title="平台拒绝下载请求",
-            cause="服务器返回 403，可能与播放凭证、下载地址或网络出口有关。",
-            action="更新下载组件并检查代理后重试；403 本身不能证明需要登录。",
             original=original,
         )
 
@@ -364,7 +364,7 @@ def _domain_from_url(url: str | None) -> str | None:
     if not url:
         return None
     try:
-        domain = urlparse(url).netloc.lower()
+        domain = (urlparse(url).hostname or '').lower()
     except Exception:
         return None
     if domain.startswith("www."):

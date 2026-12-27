@@ -28,14 +28,14 @@ class DouyinPlatform(BasePlatform):
         return "douyin.com" in url
 
     async def analyze(self, url: str) -> AnalyzeResult:
-        logger.info(f"[Douyin] Analyzing URL: {url}")
+        logger.info("[Douyin] Analyzing URL")
 
         # 1. Basic URL cleanup and ID extraction (Synchronous)
         video_id = self._extract_video_id(url)
         if not video_id:
              raise ValueError("Could not extract video ID from URL")
 
-        logger.info(f"[Douyin] Extracted ID: {video_id}")
+        logger.info("[Douyin] Extracted ID")
 
         # 2. Use Playwright to sniff the real video URL
         logger.info(f"[Douyin] Sniffing video URL via Playwright...")

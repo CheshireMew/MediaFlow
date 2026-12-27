@@ -120,7 +120,8 @@ async def test_pipeline_runner_resume_skips_steps_captured_by_the_checkpoint(tmp
     video.write_bytes(b"completed video")
 
     async def execute_transcription(ctx, _params, _task_id):
-        subtitle = MediaReference(path="/tmp/video.srt", name="video.srt")
+        video.with_suffix(".srt").write_text("hello")
+        subtitle = MediaReference(path=str(video.with_suffix(".srt")), name="video.srt")
         ctx.publish_transcription(
             TranscriptionOutput(
                 task_id="task-123",
@@ -190,3 +191,76 @@ def test_pipeline_context_projects_step_progress_without_regression():
     context.configure_step_progress(step_index=1, step_count=3)
     assert context.project_step_progress(0) == pytest.approx(100 / 3)
     assert context.project_step_progress(50) == pytest.approx(50)
+
+@pytest.mark.asyncio
+async def test_paused_final_checkpoint_preserves_original_identity(tmp_path):
+    from backend.models.application_errors import ConflictError
+    from backend.services.task_assets import checkpoint_identities
+    from backend.services.task_execution_planner import verify_execution_start
+
+    file = tmp_path / "final.mp4"
+    file.write_bytes(b"download")
+    ctx = PipelineContext()
+    ctx.begin_step("download")
+    ctx.publish_download(DownloadOutput(id="d", title="t", duration=1, filename=file.name,
+                                        source_url="https://example.com/video"))
+    ctx.set_media("video_ref", MediaReference(path=str(file), name=file.name), kind="video")
+    ctx.history.append("download")
+    saved = ctx.to_checkpoint(1)
+    refs = {str(file): False}
+    saved["artifact_identities"] = checkpoint_identities(None, refs)
+    step = PipelineStepRequest(step_name="download", params=DownloadParams(url="https://example.com/video"))
+    spec = {"format": "mediaflow-execution-v1", "request": {"steps": [step.model_dump(mode="json")]}, "inputs": []}
+    file.write_bytes(b"changed outside")
+    assert checkpoint_identities(saved, refs) == saved["artifact_identities"]
+    verify_execution_start(spec, saved)
+    runner = PipelineRunner(task_manager=MagicMock(), step_registry=MagicMock())
+    with pytest.raises(ConflictError):
+        await runner.run([step], checkpoint=saved, execution_spec=spec)
+    file.write_bytes(b"")
+    with pytest.raises(RuntimeError, match="missing or empty"):
+        await runner.run([step], checkpoint=saved, execution_spec=spec)
+
+
+@pytest.mark.asyncio
+async def test_download_failure_preserves_machine_code_for_localization(tmp_path, monkeypatch):
+    from backend.application.pipeline_steps.download import DownloadStep
+    from backend.models.application_errors import InvalidInputError
+    from backend.services.downloader.service import DownloaderService
+    from backend.services.cookie_manager import CookieManager
+    from backend.services.platforms.factory import PlatformFactory
+
+    service = DownloaderService(platform_factory=PlatformFactory(), cookie_manager=CookieManager())
+    monkeypatch.setattr(service.executor.transport, "download",
+                        MagicMock(side_effect=RuntimeError("HTTP Error 403: Forbidden")))
+    monkeypatch.setattr("backend.application.pipeline_steps.download.completed_download", lambda _: None)
+    monkeypatch.setattr("backend.application.pipeline_steps.download.download_work_dir", lambda _: tmp_path)
+    manager = AsyncMock()
+    manager.raise_if_control_requested = MagicMock()
+    registry = MagicMock()
+    registry.get_step.return_value = DownloadStep(downloader=service, task_manager=manager)
+    runner = PipelineRunner(task_manager=manager, step_registry=registry)
+    with pytest.raises(InvalidInputError):
+        await runner.run([PipelineStepRequest(step_name="download", params={"url": "https://example.com/video"})],
+                         task_id="task-403")
+    assert manager.update_task.call_args_list[-1].kwargs["message_params"] == {
+        "step": "download", "error_code": "access_denied",
+    }
+
+
+def test_checkpoint_refuses_absent_baseline_and_replaced_media(tmp_path):
+    import os
+    from backend.models.application_errors import ConflictError
+    from backend.services.task_assets import checkpoint_identities, verify_identity
+
+    file = tmp_path / "sample.mp4"
+    refs = {str(file): False}
+    with pytest.raises(ConflictError):
+        checkpoint_identities(None, refs)
+    file.write_bytes(b"before")
+    identity = checkpoint_identities(None, refs)[0]
+    file.rename(tmp_path / "moved.mp4")
+    file.write_bytes(b"after!")
+    os.utime(file, ns=(identity["mtime_ns"], identity["mtime_ns"]))
+    with pytest.raises(ConflictError):
+        verify_identity(identity)

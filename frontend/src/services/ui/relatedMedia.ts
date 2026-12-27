@@ -1,18 +1,11 @@
 import { getMediaExtensionsWithDot } from "../../contracts/openFileContract";
 import { fileService } from "../fileService";
-import { TRANSLATION_TARGET_LANGUAGES } from "../domain/translationTargetLanguages";
+import { parseTranslationStem } from "../domain/translationTargetLanguages";
 
 export const RELATED_VIDEO_EXTENSIONS = getMediaExtensionsWithDot("video");
 
 export function stripTranslationLanguageSuffix(pathWithoutExtension: string): string {
-  const version = pathWithoutExtension.match(/ \(\d+\)$/)?.[0] ?? "";
-  const base = version ? pathWithoutExtension.slice(0, -version.length) : pathWithoutExtension;
-  for (const suffix of [...TRANSLATION_TARGET_LANGUAGES.map((language) => language.suffix), "_PR"]) {
-    if (base.endsWith(suffix)) {
-      return base.slice(0, -suffix.length) + version;
-    }
-  }
-  return pathWithoutExtension;
+  return parseTranslationStem(pathWithoutExtension).sourceStem;
 }
 
 export function buildRelatedVideoCandidatesForSubtitle(subtitlePath: string): string[] {

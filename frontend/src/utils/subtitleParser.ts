@@ -154,12 +154,14 @@ export function parseSubtitleContent(
   return parseSRT(content);
 }
 
-/**
- * Format seconds to SRT timestamp format (HH:MM:SS,mmm)
- */
-export function formatSRTTime(seconds: number): string {
+export function srtMilliseconds(seconds: number): number {
   if (!Number.isFinite(seconds)) throw new Error("Subtitle timestamp must be finite");
-  const totalMs = Math.floor(Math.max(0, seconds) * 1000 + 0.5);
+  return Math.floor(Math.max(0, seconds) * 1000 + 0.5);
+}
+
+/** Format seconds to SRT timestamp format (HH:MM:SS,mmm). */
+export function formatSRTTime(seconds: number): string {
+  const totalMs = srtMilliseconds(seconds);
   const h = Math.floor(totalMs / 3_600_000);
   const m = Math.floor(totalMs / 60_000) % 60;
   const sec = Math.floor(totalMs / 1000) % 60;
@@ -176,4 +178,8 @@ export function toSRT(segments: SubtitleSegment[]): string {
       return `${idx + 1}\n${formatSRTTime(seg.start)} --> ${formatSRTTime(seg.end)}\n${seg.text}`;
     })
     .join("\n\n");
+}
+
+export function hasSubtitleText(segments: readonly { text: string }[]) {
+  return segments.some(segment => segment.text.trim().length > 0);
 }

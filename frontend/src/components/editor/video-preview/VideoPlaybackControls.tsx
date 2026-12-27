@@ -41,6 +41,23 @@ export function VideoPlaybackControls({
   const { t } = useTranslation("editor");
   const [isRateMenuOpen, setIsRateMenuOpen] = useState(false);
   const rateMenuRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const options = useRef<Array<HTMLButtonElement | null>>([]);
+  const [focused, setFocused] = useState(0);
+
+  function openRates() {
+    setFocused(Math.max(0, PLAYBACK_RATES.findIndex(rate => Math.abs(playbackRate - rate) < 0.001)));
+    setIsRateMenuOpen(true);
+  }
+
+  function closeRates() {
+    setIsRateMenuOpen(false);
+    trigger.current?.focus();
+  }
+
+  useEffect(() => {
+    if (isRateMenuOpen) options.current[focused]?.focus();
+  }, [focused, isRateMenuOpen]);
 
   useEffect(() => {
     if (!isRateMenuOpen) return;
@@ -53,7 +70,7 @@ export function VideoPlaybackControls({
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setIsRateMenuOpen(false);
+        closeRates();
       }
     };
     document.addEventListener("pointerdown", closeOutside);
@@ -99,15 +116,26 @@ export function VideoPlaybackControls({
         </span>
        </div>
        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <div ref={rateMenuRef} className="relative z-30 shrink-0">
+        <div ref={rateMenuRef} className="relative z-30 shrink-0"
+          onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsRateMenuOpen(false);
+          }}>
+
           <button
             type="button"
             title={`${t("videoPreview.playbackRate")} (< / >)`}
             aria-label={t("videoPreview.playbackRate")}
             aria-keyshortcuts="Shift+, Shift+."
+            ref={trigger}
             aria-haspopup="menu"
+            onKeyDown={event => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              event.stopPropagation();
+              openRates();
+            }}
             aria-expanded={isRateMenuOpen}
-            onClick={() => setIsRateMenuOpen((open) => !open)}
+            onClick={() => isRateMenuOpen ? closeRates() : openRates()}
             className="flex h-7 min-w-14 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-xs font-semibold text-white/90 transition-colors hover:bg-white/10"
           >
             <Gauge size={14} />
@@ -116,20 +144,37 @@ export function VideoPlaybackControls({
           {isRateMenuOpen && (
             <div
               role="menu"
+              onKeyDown={event => {
+                const last = PLAYBACK_RATES.length - 1;
+                const next: Record<string, number> = {
+                  ArrowDown: focused === last ? 0 : focused + 1,
+                  ArrowUp: focused === 0 ? last : focused - 1,
+                  Home: 0, End: last,
+                };
+                if (event.key === "Escape" || event.key in next) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (event.key === "Escape") closeRates();
+                  else setFocused(next[event.key]);
+                }
+              }}
               aria-label={t("videoPreview.playbackRate")}
               className="absolute bottom-full right-0 z-50 mb-2 max-h-64 w-28 overflow-y-auto rounded-lg border border-white/10 bg-zinc-950/95 py-1 text-sm text-slate-100 shadow-2xl backdrop-blur-md"
             >
-              {PLAYBACK_RATES.map((rate) => {
+              {PLAYBACK_RATES.map((rate, index) => {
                 const isActive = Math.abs(playbackRate - rate) < 0.001;
                 return (
                   <button
                     key={rate}
                     type="button"
                     role="menuitemradio"
+                    ref={button => { options.current[index] = button; }}
+                    tabIndex={focused === index ? 0 : -1}
+                    onFocus={() => setFocused(index)}
                     aria-checked={isActive}
                     onClick={() => {
                       onRateChange(rate);
-                      setIsRateMenuOpen(false);
+                      closeRates();
                     }}
                     className={`flex w-full items-center justify-between px-3 py-2 text-left transition-colors ${
                       isActive ? "bg-indigo-500/20 text-indigo-200" : "text-slate-300 hover:bg-white/10 hover:text-white"

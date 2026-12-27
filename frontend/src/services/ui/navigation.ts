@@ -14,6 +14,8 @@ export type NavigationDestination =
   | "home";
 
 export interface NavigationPayload {
+  task_id?: string;
+  subtitle_segments?: import("../../types/task").SubtitleSegment[];
   video_ref?: MediaReference | null;
   subtitle_ref?: MediaReference | null;
   settings_tab?: "llm" | "general";
@@ -108,6 +110,7 @@ function persistNavigationPayload(
     destination === "transcriber"
   ) {
     writePendingMediaNavigation({
+      ...payload,
       target: destination,
       video_ref: payload.video_ref ?? null,
       subtitle_ref: payload.subtitle_ref ?? null,

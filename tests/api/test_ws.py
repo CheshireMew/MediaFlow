@@ -180,6 +180,8 @@ def test_websocket_connection(isolated_api_client: TestClient):
         # 1. Connection established
         notifier = isolated_api_client.app.state.service_container.get(Services.WS_NOTIFIER)
         assert len(notifier.active_connections) == 1
+        snapshot = websocket.receive_json()
+        assert snapshot["stream_id"] == isolated_api_client.get("/api/v1/tasks/").headers["X-Task-Stream"]
         
         # 2. Simulate task update broadcast
         # Since 'broadcast_task_update' is async, we need to run it. 

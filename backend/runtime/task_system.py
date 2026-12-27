@@ -1,4 +1,5 @@
 """Composition root for the task subsystem; collaborators never receive its facade."""
+from backend.services.task_admission import TaskAdmission
 from backend.services.task_command_coordinator import TaskCommandCoordinator
 from backend.services.task_control_service import TaskControlService
 from backend.services.task_lifecycle_coordinator import TaskLifecycleCoordinator
@@ -31,10 +32,11 @@ def build_task_system(*, repository, event_publisher, queue_view, runtime_state,
     lifecycle = TaskLifecycleCoordinator(
         repository=repository, event_publisher=event_publisher,
         get_tasks=lambda: state.tasks, merge_tasks=state.merge_tasks,
-        get_snapshot=state.get_tasks_snapshot, start_workers=start_workers,
+        get_snapshot=state.queries.get_tasks_snapshot, start_workers=start_workers,
         after_load=state.maintain_history,
     )
     commands = TaskCommandCoordinator(state=state, queue_runner=queue, controls=controls)
     return TaskManager(state=state, queue_runner=queue, progress=progress,
                        control_service=controls, lifecycle=lifecycle, commands=commands,
-                       work_registry=work_registry)
+                       admission=TaskAdmission(state, queue, controls, commands),
+                       repository=repository, event_publisher=event_publisher, work_registry=work_registry)

@@ -1,5 +1,9 @@
+import { createTaskFromExecutionOutcome } from "../services/domain/taskSubmission";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { queueDownloadItems } from "../services/domain/downloadSubmission";
+import { editorService } from "../services/domain/editorService";
+import { isDesktopRuntime } from "../services/desktop";
 import { executionService } from "../services/domain/executionService";
 import { createMockUserSettings } from "./testUtils/mockUserSettings";
 import {
@@ -207,6 +211,31 @@ describe("service media contract", () => {
     }));
   });
 
+  it("shares settings and watermark for a playlist, isolating errors and audio", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    const watermark = vi.spyOn(editorService, "getLatestWatermark").mockResolvedValue(null);
+    try {
+      apiClientMock.getSettings.mockResolvedValue({ ...createMockUserSettings(), auto_execute_flow: true });
+      apiClientMock.runPipeline.mockRejectedValueOnce(new Error("item rejected"));
+      const failed = vi.fn(), addTask = vi.fn();
+      await queueDownloadItems({
+        items: [...Array.from({ length: 100 }, (_, i) => ({ url: `https://example.test/${i}` })),
+          { url: "https://www.xiaoyuzhoufm.com/episode/0123456789abcdef01234567" }],
+        downloadSubs: true, resolution: "best", codec: "best", lastAnalysis: null,
+        remoteTasksReady: true, addTask, addToHistory: vi.fn(), onItemError: failed,
+      });
+      expect(apiClientMock.getSettings).toHaveBeenCalledTimes(1);
+      expect(watermark).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalledTimes(1);
+      expect(addTask).toHaveBeenCalledTimes(100);
+      expect(apiClientMock.runPipeline.mock.calls[99][0].steps.at(-1)?.step_name).toBe("synthesize");
+      expect(apiClientMock.runPipeline.mock.calls[100][0].steps.at(-1)?.step_name).toBe("translate");
+    } finally {
+      vi.mocked(isDesktopRuntime).mockReturnValue(false);
+      watermark.mockRestore();
+    }
+  });
+
   it("preserves typed download params when applying execution settings", async () => {
     await executionService.download(
       {
@@ -246,7 +275,7 @@ describe("service media contract", () => {
       createMockUserSettings({ auto_execute_flow: true }),
     );
 
-    await executionService.transcribe({
+    const outcome = await executionService.transcribe({
       audio_ref: {
         path: "E:/canonical/podcast.mp3",
         name: "podcast.mp3",
@@ -259,6 +288,7 @@ describe("service media contract", () => {
     });
 
     const request = apiClientMock.runPipeline.mock.calls[0]?.[0];
+    expect(createTaskFromExecutionOutcome({ outcome, type: "pipeline" }).request_params).toEqual(request);
     expect(request?.steps.map((step) => step.step_name)).toEqual([
       "transcribe",
       "translate",
@@ -266,11 +296,12 @@ describe("service media contract", () => {
   });
 
   it("keeps synthesis in a video auto flow", async () => {
+    vi.spyOn(editorService, "getLatestWatermark").mockResolvedValueOnce(null);
     apiClientMock.getSettings.mockResolvedValue(
       createMockUserSettings({ auto_execute_flow: true }),
     );
 
-    await executionService.transcribe({
+    const outcome = await executionService.transcribe({
       audio_ref: {
         path: "E:/canonical/interview.mp4",
         name: "interview.mp4",
@@ -283,6 +314,7 @@ describe("service media contract", () => {
     });
 
     const request = apiClientMock.runPipeline.mock.calls[0]?.[0];
+    expect(createTaskFromExecutionOutcome({ outcome, type: "pipeline" }).request_params).toEqual(request);
     expect(request?.steps.map((step) => step.step_name)).toEqual([
       "transcribe",
       "translate",
@@ -291,7 +323,7 @@ describe("service media contract", () => {
   });
 
   it("does not append video synthesis to an audio download auto flow", async () => {
-    await executionService.download(
+    const outcome = await executionService.download(
       {
         pipeline_id: "downloader_tool",
         steps: [{
@@ -309,6 +341,7 @@ describe("service media contract", () => {
     );
 
     const request = apiClientMock.runPipeline.mock.calls[0]?.[0];
+    expect(createTaskFromExecutionOutcome({ outcome, type: "pipeline" }).request_params).toEqual(request);
     expect(request?.steps.map((step) => step.step_name)).toEqual([
       "download",
       "transcribe",

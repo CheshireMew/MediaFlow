@@ -1,14 +1,12 @@
-"""Single owner of task records, revisions, locks, projections and persistence."""
+"""Own task records, mutation locks and atomic publication of committed revisions."""
 import asyncio
-import time
 from collections.abc import Awaitable, Callable, Mapping
 
-from loguru import logger
-
+from backend.core.task_runtime import await_worker
 from backend.contracts import require_task_status_transition
-from backend.core.shutdown import ShutdownError
-from backend.models.task_contracts import TaskSummaryView, TaskView
-from backend.models.task_message import TaskMessageParams, validate_task_message
+from backend.services.task_queries import TaskQueries
+from backend.services.task_progress_checkpoints import TaskProgressCheckpoints
+from backend.models.task_message import TaskMessageParams
 from backend.models.task_model import Task
 from backend.models.task_snapshot import TaskSnapshot, TaskSnapshotMapping
 from backend.services.task_history_maintenance import TaskHistoryMaintenance
@@ -16,16 +14,15 @@ from backend.services.task_history_maintenance import TaskHistoryMaintenance
 
 class TaskStateStore:
     def __init__(self, *, repository, event_publisher, queue_view, runtime_state):
-        self._tasks: dict[str, Task] = {}
+        self._tasks: dict[str, Task | TaskSnapshot] = {}
         self._read_snapshots: dict[str, tuple[Task, int, TaskSnapshot]] = {}
         self._repository = repository
         self._event_publisher = event_publisher
-        self._queue_view = queue_view
+        self.queries = TaskQueries(repository, queue_view, runtime_state, lambda: self._tasks)
+        self.checkpoints = TaskProgressCheckpoints(repository)
         self._runtime_state = runtime_state
         self._task_update_locks: dict[str, asyncio.Lock] = {}
         self._history = TaskHistoryMaintenance(repository, self._evict_history)
-        self._last_progress_persisted_at: dict[str, float] = {}
-        self._dirty_progress_task_ids: set[str] = set()
         self.drain_progress: Callable[[str | None], Awaitable[None]] = self._no_pending_progress
 
     @property
@@ -68,6 +65,8 @@ class TaskStateStore:
         task = self._tasks.get(task_id)
         if task is None:
             return None
+        if isinstance(task, TaskSnapshot):
+            return task
         cached = self._read_snapshots.get(task_id)
         if cached is None or cached[0] is not task or cached[1] != task.revision:
             cached = (task, task.revision, TaskSnapshot.from_task(task))
@@ -76,7 +75,7 @@ class TaskStateStore:
 
     async def get_task_record(self, task_id: str) -> TaskSnapshot | None:
         cached = self.get_task(task_id)
-        if cached is not None:
+        if cached is not None and cached.persistence_scope != "history":
             return cached
         task = await self._repository.get_task(task_id)
         return TaskSnapshot.from_task(task) if task is not None else None
@@ -93,59 +92,21 @@ class TaskStateStore:
             task = self._tasks.get(task_id)
             delete_revision = max(persisted_revision, int(task.revision if task else 0) + 1)
             self.evict_task(task_id)
-            self.discard_progress(task_id)
+            self.checkpoints.discard_progress(task_id)
             await self._event_publisher.publish_delete(task_id, delete_revision)
         self.discard_lock(task_id)
         return True
 
-    async def delete_all_tasks(self) -> int:
-        revisions = await self._repository.delete_all_tasks()
-        self._tasks.clear()
-        self._read_snapshots.clear()
-        self.clear_task_tracking()
-        self.clear_locks()
-        for task_id, revision in revisions.items():
-            await self._event_publisher.publish_delete(task_id, revision)
-        return len(revisions)
+    async def task_ids(self) -> set[str]:
+        return await self._repository.task_ids()
 
-    async def get_history_snapshot(self) -> list[TaskSummaryView]:
-        persisted_tasks = await self._repository.load_history_summaries()
-        summaries = [
-            self._queue_view.serialize_summary(
-                task,
-                running_ids=self._runtime_state.running_ids,
-                queued_ids=self._runtime_state.queued_ids,
-                queued_order=self._runtime_state.queued_order,
-            )
-            for task in persisted_tasks
-        ]
-        summaries_by_id = {summary.id: summary for summary in summaries}
-        for task in self._tasks.values():
-            summaries_by_id[task.id] = self.serialize_summary(task)
-        return sorted(
-            summaries_by_id.values(),
-            key=lambda task: (task.created_at, task.id),
-            reverse=True,
-        )
+    async def delete_all_tasks(self, task_ids: set[str]) -> dict[str, int]:
+        revisions = await self._repository.delete_all_tasks(task_ids)
+        await self._evict_history(revisions)
+        return revisions
 
-    def serialize_summary(self, task: Task | TaskSnapshot) -> TaskSummaryView:
-        return self._queue_view.serialize_summary(
-            task,
-            running_ids=self._runtime_state.running_ids,
-            queued_ids=self._runtime_state.queued_ids,
-            queued_order=self._runtime_state.queued_order,
-        )
-
-    def serialize_task(self, task: Task | TaskSnapshot) -> TaskView:
-        return self._queue_view.serialize_task(
-            task,
-            running_ids=self._runtime_state.running_ids,
-            queued_ids=self._runtime_state.queued_ids,
-            queued_order=self._runtime_state.queued_order,
-        )
-
-    def get_tasks_snapshot(self) -> list[TaskSummaryView]:
-        return [self.serialize_summary(task) for task in self._tasks.values()]
+    async def _publish(self, task):
+        await self._event_publisher.publish_update(self.queries.serialize_summary(task))
 
     async def create_task(
         self,
@@ -163,7 +124,7 @@ class TaskStateStore:
             task_name=task_name,
         )
         self._tasks[new_task.id] = new_task
-        await self._event_publisher.publish_update(self.serialize_summary(new_task))
+        await self._publish(new_task)
         return new_task.id
 
     async def begin_task_execution(self, task_id: str, execution, is_current: Callable[[object], bool]) -> bool:
@@ -190,12 +151,16 @@ class TaskStateStore:
             self._tasks[task_id] = updated_task
             self._runtime_state.unmark_queued(task_id)
             self._runtime_state.mark_running(task_id)
-            self.mark_persisted(task_id)
-            await self._event_publisher.publish_update(self.serialize_summary(updated_task))
+            self.checkpoints.mark_persisted(task_id)
+            await self._publish(updated_task)
             await self.publish_queue_positions()
             return True
 
     async def update_task(self, task_id: str, **kwargs):
+        # Shutdown must observe the database commit and its in-memory revision together.
+        await await_worker(asyncio.create_task(self._commit_update(task_id, **kwargs)))
+
+    async def _commit_update(self, task_id: str, **kwargs):
         if kwargs.get("status") in {"completed", "failed", "cancelled", "paused"}:
             await self.drain_progress(task_id)
         async with self.get_lock(task_id):
@@ -209,16 +174,18 @@ class TaskStateStore:
                 **kwargs,
             )
             if updated_task:
-                self._tasks[task_id] = updated_task
-                self.mark_persisted(task_id)
-                await self._event_publisher.publish_update(self.serialize_summary(updated_task))
+                self._read_snapshots.pop(task_id, None)
+                self._tasks[task_id] = (TaskSnapshot.history_summary(updated_task)
+                                        if updated_task.persistence_scope == "history" else updated_task)
+                self.checkpoints.mark_persisted(task_id)
+                await self._publish(updated_task)
         if updated_task and updated_task.persistence_scope == "history":
             await self._history.request()
 
     async def _evict_history(self, revisions):
         for task_id, revision in revisions.items():
             self.evict_task(task_id)
-            self.discard_progress(task_id)
+            self.checkpoints.discard_progress(task_id)
             await self._event_publisher.publish_delete(task_id, revision)
             self.discard_lock(task_id)
 
@@ -235,68 +202,14 @@ class TaskStateStore:
             return
 
         async with self.get_lock(task_id):
-            tasks = self._tasks
-            task = tasks.get(task_id)
+            task = self._tasks.get(task_id)
             if task is None or task.status in {"completed", "failed", "cancelled", "paused"}:
                 return
-            message_code, message_params = validate_task_message(
-                kwargs["message_code"],
-                kwargs["message_params"],
-            )
-            task.progress = max(
-                float(task.progress or 0.0),
-                max(0.0, min(99.0, float(kwargs["progress"]))),
-            )
-            task.message_code = message_code
-            task.message_params = message_params
-            task.revision = int(task.revision or 0) + 1
-            tasks[task_id] = task
-            self._dirty_progress_task_ids.add(task_id)
-            await self._event_publisher.publish_update(self.serialize_summary(task))
-
-            now = time.monotonic()
-            last_persisted = self._last_progress_persisted_at.get(task_id, 0.0)
-            if now - last_persisted < 1.0:
-                return
-            try:
-                await self._repository.persist_task_snapshot(task)
-            except Exception as exc:  # noqa: BLE001 - UI progress survives checkpoint failure
-                logger.warning("Failed to checkpoint task {} progress: {}", task_id, exc)
-                return
-            self._last_progress_persisted_at[task_id] = now
-            self._dirty_progress_task_ids.discard(task_id)
+            self._read_snapshots.pop(task_id, None)
+            await self.checkpoints.update(task, self._publish, **kwargs)
 
     async def checkpoint_dirty(self) -> None:
-        tasks = self._tasks
-        failures = []
-        for task_id in list(self._dirty_progress_task_ids):
-            async with self.get_lock(task_id):
-                task = tasks.get(task_id)
-                if task is None:
-                    self._dirty_progress_task_ids.discard(task_id)
-                    continue
-                try:
-                    await self._repository.persist_task_snapshot(task)
-                except Exception as exc:  # noqa: BLE001 - continue checkpointing other tasks
-                    failures.append((task_id, exc))
-                    logger.warning(
-                        "Failed to checkpoint task {} during shutdown: {}",
-                        task_id,
-                        exc,
-                    )
-                    continue
-                self._dirty_progress_task_ids.discard(task_id)
-        if failures:
-            raise ShutdownError(failures)
-
-    def mark_persisted(self, task_id: str) -> None:
-        self._dirty_progress_task_ids.discard(task_id)
-        self._last_progress_persisted_at[task_id] = time.monotonic()
-
-    def discard_progress(self, task_id: str) -> None:
-        self._dirty_progress_task_ids.discard(task_id)
-        self._last_progress_persisted_at.pop(task_id, None)
+        await self.checkpoints.checkpoint_dirty(self.get_lock, self._tasks.get)
 
     def clear_task_tracking(self) -> None:
-        self._dirty_progress_task_ids.clear()
-        self._last_progress_persisted_at.clear()
+        self.checkpoints.clear_task_tracking()

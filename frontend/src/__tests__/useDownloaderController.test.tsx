@@ -304,6 +304,41 @@ describe("useDownloaderController", () => {
     expect(executionService.download).not.toHaveBeenCalled();
   });
 
+  it.each(["single", "playlist", "error", "login"])("ignores late %s after changing the URL", async (scenario) => {
+    let finish!: () => void;
+    vi.mocked(downloaderService.analyzeUrl).mockReturnValueOnce(new Promise((resolve, reject) => {
+      finish = () => {
+        if (scenario === "error") return reject(new Error("old"));
+        if (scenario === "login") return reject(new ApiError("old", { kind: "http", endpoint: "/analyze/",
+          code: "auth_required", details: { cookie_domain: "example.com" } }));
+        resolve({ type: scenario === "single" ? "single" : "playlist", media_kind: "audio",
+          title: "old", url: "https://example.com/old", items: [1,2].map(index => ({ index, title: "old", url: String(index) })) });
+      };
+    }));
+    const { result } = renderHook(() => useDownloaderController());
+    act(() => result.current.setUrl("https://example.com/old"));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.analyzeAndDownload(); });
+    act(() => result.current.setUrl("https://example.com/new"));
+    await act(async () => { finish(); await pending; });
+    expect(result.current).toMatchObject({ error: null, analyzing: false, mediaKind: "video",
+      showPlaylistDialog: false, loginDomain: null, playlistInfo: null });
+    expect(executionService.download).not.toHaveBeenCalled();
+  });
+
+  it("never offers a cookie retry for a generic 403 or a different host", async () => {
+    const { result } = renderHook(() => useDownloaderController());
+    act(() => result.current.setUrl("https://example.com/video"));
+    for (const code of ["access_denied", "auth_required"]) {
+      vi.mocked(downloaderService.analyzeUrl).mockRejectedValueOnce(new ApiError("cannot load", {
+        endpoint: "/analyze/", kind: "http", status: 403, code, details: { cookie_domain: "other.example" } }));
+      await act(async () => result.current.analyzeAndDownload());
+      expect(result.current.loginDomain).toBeNull();
+      expect(result.current.error).toBe(`common:mediaErrors.${code}`);
+    }
+    expect(downloaderService.saveCookies).not.toHaveBeenCalled();
+  });
+
   it("uses the same playlist analysis path after a cookie retry", async () => {
     const fetchCookies = vi.fn().mockResolvedValue([
       { name: "session", value: "ready", domain: ".example.com" },
@@ -315,7 +350,7 @@ describe("useDownloaderController", () => {
       cookie_path: "D:/Tools/cookies.txt",
     });
     vi.mocked(downloaderService.analyzeUrl)
-      .mockRejectedValueOnce(new Error("COOKIES_REQUIRED:example.com"))
+      .mockRejectedValueOnce(new ApiError("Login required", { endpoint: "/analyze/", kind: "http", code: "auth_required", details: { cookie_domain: "example.com" } }))
       .mockResolvedValueOnce({
         type: "playlist",
         title: "Recovered playlist",
@@ -330,8 +365,11 @@ describe("useDownloaderController", () => {
     act(() => result.current.setUrl("https://example.com/playlist"));
     await act(async () => result.current.analyzeAndDownload());
 
+    expect(fetchCookies).not.toHaveBeenCalled();
+    expect(result.current.loginDomain).toBe("example.com");
+    await act(async () => result.current.retryWithLogin());
     expect(downloaderService.analyzeUrl).toHaveBeenCalledTimes(2);
-    expect(fetchCookies).toHaveBeenCalledWith("https://www.example.com");
+    expect(fetchCookies).toHaveBeenCalledWith("https://example.com");
     expect(downloaderService.saveCookies).toHaveBeenCalledTimes(1);
     expect(result.current.playlistInfo?.title).toBe("Recovered playlist");
     expect(result.current.showPlaylistDialog).toBe(true);

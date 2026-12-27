@@ -97,6 +97,7 @@ class ClipExportRequest(BaseModel):
     segments: list[ClipExportSegment]
     render_mode: Literal["burned", "source"] = "burned"
     srt_ref: MediaReference | None = None
+    subtitle_snapshot: str | None = None
     watermark_ref: MediaReference | None = None
     options: SynthesisOptions | None = None
     output_dir: str | None = None

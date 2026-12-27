@@ -41,6 +41,10 @@ class TaskCountActionResponse(TaskActionResponse):
     count: int
 
 
+class TaskBulkDeleteResponse(TaskCountActionResponse):
+    deleted_revisions: dict[str, int]
+
+
 class TaskDeleteActionResponse(TaskActionResponse):
     task_id: str
 

@@ -3,6 +3,7 @@ import os
 import queue
 import re
 import subprocess
+from backend.utils.owned_process import terminate_process
 import threading
 import time
 from collections import deque
@@ -268,13 +269,7 @@ class FasterWhisperAdapter(BaseAdapter[FasterWhisperConfig, List[SubtitleSegment
 
             process.wait()
         finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+            terminate_process(process)
             reader.join(timeout=2)
             close = getattr(process.stdout, "close", None)
             if close:

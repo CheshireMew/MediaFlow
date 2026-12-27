@@ -4,7 +4,8 @@ import { fileService } from "../../services/fileService";
 import { TRANSLATION_TARGET_LANGUAGES } from "../../services/domain";
 import { logicalOutputPath } from "../../services/ui/generatedOutputPath";
 
-export const SUPPORTED_EDITOR_SUBTITLE_EXTENSIONS = [".srt"] as const;
+import { EDITOR_SUBTITLES } from "../../contracts/openFileContract";
+export const SUPPORTED_EDITOR_SUBTITLE_EXTENSIONS = EDITOR_SUBTITLES.map(ext => "." + ext);
 
 export function isSupportedEditorSubtitlePath(path: string): boolean {
   const normalized = path.toLowerCase();
@@ -37,6 +38,13 @@ export function buildRelatedSubtitleCandidates(videoPath: string): string[] {
   }
   const bases = [...new Set(paths.map((path) => path.replace(/\.[^.]+$/, "")))];
   return priorities.flatMap((suffix) => bases.map((base) => `${base}${suffix}.srt`));
+}
+
+export function editorSubtitleInput(enabled: boolean, subtitle: import("../../services/ui/mediaReference").MediaReference | null,
+  regions: SubtitleSegment[]) {
+  return enabled
+    ? { srt_ref: subtitle, subtitle_snapshot: serializeEditorSubtitles(regions) }
+    : { srt_ref: null };
 }
 
 export function serializeEditorSubtitles(regions: SubtitleSegment[]): string {

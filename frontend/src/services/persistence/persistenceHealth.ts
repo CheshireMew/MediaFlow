@@ -1,4 +1,5 @@
 export type PersistenceFailureScope =
+  | "workspace-capacity"
   | "workspace-read"
   | "workspace-write"
   | "preferences-write";

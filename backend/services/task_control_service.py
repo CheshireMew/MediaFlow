@@ -34,87 +34,41 @@ class TaskControlService:
         message_code: str | None = None,
         message_params: TaskMessageParams | None = None,
     ) -> None:
-        if request == "pause":
-            await self._state.update_task(
-                task_id,
-                status="paused",
-                cancelled=False,
-                message_code=message_code or "paused",
-                message_params=message_params or {},
-            )
-        elif request == "cancel":
-            await self._state.update_task(
-                task_id,
-                status="cancelled",
-                cancelled=True,
-                message_code=message_code or "cancelled",
-                message_params=message_params or {},
-            )
+        if request in {"pause", "cancel"}:
+            await self._finish_stop(task_id, request, message_code, message_params)
         self.clear_stop_request(task_id)
 
+    async def _finish_stop(self, task_id, request, message_code=None, message_params=None):
+        status = "paused" if request == "pause" else "cancelled"
+        await self._state.update_task(
+            task_id, status=status, cancelled=request == "cancel",
+            message_code=message_code or status, message_params=message_params or {},
+        )
+
     async def pause_task(self, task_id: str) -> bool:
-        task = self._state.get_task(task_id)
-        if not task:
-            return False
-
-        if self._queue.is_running(task_id) or task.status == "running":
-            self.set_stop_request(task_id, "pause")
-            await self._state.update_task(
-                task_id,
-                message_code="pause_requested",
-                message_params={},
-            )
-            return True
-
-        if task.status == "pending":
-            self.set_stop_request(task_id, "pause")
-            await self.unqueue_task(task_id)
-            await self._state.update_task(
-                task_id,
-                status="paused",
-                cancelled=False,
-                message_code="paused_in_queue",
-                message_params={},
-            )
-            return True
-
-        return task.status == "paused"
+        return await self._request_stop(task_id, "pause")
 
     async def cancel_task(self, task_id: str) -> bool:
+        return await self._request_stop(task_id, "cancel")
+
+    async def _request_stop(self, task_id: str, request: str) -> bool:
         task = self._state.get_task(task_id)
         if not task:
             return False
-
+        pause = request == "pause"
         if self._queue.is_running(task_id) or task.status == "running":
-            self.set_stop_request(task_id, "cancel")
-            await self._state.update_task(
-                task_id,
-                message_code="cancellation_requested",
-                message_params={},
-            )
+            self.set_stop_request(task_id, request)
+            code = "pause_requested" if pause else "cancellation_requested"
+            await self._state.update_task(task_id, message_code=code, message_params={})
             return True
-
         if task.status == "pending":
-            self.set_stop_request(task_id, "cancel")
+            # Keep the request visible to workers that have just taken the reservation.
+            self.set_stop_request(task_id, request)
             await self.unqueue_task(task_id)
-            await self._state.update_task(
-                task_id,
-                status="cancelled",
-                cancelled=True,
-                message_code="cancelled_in_queue",
-                message_params={},
-            )
+            await self._finish_stop(task_id, request, "paused_in_queue" if pause else "cancelled_in_queue")
             return True
-
-        if task.status == "paused":
+        if task.status == "paused" and not pause:
             self.clear_stop_request(task_id)
-            await self._state.update_task(
-                task_id,
-                status="cancelled",
-                cancelled=True,
-                message_code="cancelled",
-                message_params={},
-            )
+            await self._finish_stop(task_id, request)
             return True
-
-        return task.status == "cancelled"
+        return task.status == ("paused" if pause else "cancelled")

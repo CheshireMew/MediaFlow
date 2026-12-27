@@ -47,6 +47,7 @@ function createCropState(): CropState {
 
 function createWatermarkState(): WatermarkState {
   return {
+    selectionStatus: "ready",
     watermarkRef: null,
     watermarkPreviewUrl: null,
     wmScale: 0.2,
