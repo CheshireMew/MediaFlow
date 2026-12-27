@@ -63,6 +63,8 @@ release/
 
 # User Data (DB, local config)
 user_data/
+/.mediaflow.lock
+/.mediaflow/.lock
 /workspace-state.json
 /.project-steward/*.local.json
 
