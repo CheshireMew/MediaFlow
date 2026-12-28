@@ -1,5 +1,7 @@
 # 🌊 MediaFlow
 
+**中文** · [한국어](README.ko.md)
+
 **MediaFlow** 是一个现代化的本地视频字幕生成与处理工作站。基于 Electron + React + Python (FastAPI) 构建，旨在提供从视频下载、转录、翻译到合成的一站式解决方案。
 
 ## ✨ 核心特性
